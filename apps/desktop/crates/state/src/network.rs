@@ -187,3 +187,90 @@ impl Network {
         }));
     }
 }
+
+/// Whether the system says the connection costs by the byte: a metered Wi-Fi, a phone hotspot
+/// or a mobile plan. Asked each time the video lane decides whether to start, so a change of
+/// network counts from the next track or the next time the player opens. Linux has no video
+/// yet, so it never asks and reads as unmetered.
+pub fn metered() -> bool {
+    use std::sync::{Mutex, PoisonError};
+    use std::time::Instant;
+
+    /// How long one answer is kept: the lane asks on every playback change.
+    const FRESH: Duration = Duration::from_secs(30);
+    static LAST: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    match *last {
+        Some((asked, metered)) if asked.elapsed() < FRESH => metered,
+        _ => {
+            let metered = os_metered();
+            *last = Some((Instant::now(), metered));
+            metered
+        }
+    }
+}
+
+#[cfg(windows)]
+fn os_metered() -> bool {
+    use windows::Networking::Connectivity::{NetworkCostType, NetworkInformation};
+    let cost = NetworkInformation::GetInternetConnectionProfile()
+        .and_then(|profile| profile.GetConnectionCost());
+    match cost {
+        Ok(cost) => {
+            cost.NetworkCostType().is_ok_and(|kind| {
+                kind != NetworkCostType::Unrestricted && kind != NetworkCostType::Unknown
+            }) || cost.Roaming().unwrap_or(false)
+                || cost.OverDataLimit().unwrap_or(false)
+        }
+        // no internet profile at all: nothing will stream anyway
+        Err(_) => false,
+    }
+}
+
+/// UNTESTED: written on Windows and never run on a Mac. One `NWPathMonitor` for the session
+/// keeps the latest path's `isExpensive || isConstrained`.
+#[cfg(target_os = "macos")]
+fn os_metered() -> bool {
+    use std::ffi::c_void;
+    use std::sync::Once;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    #[link(name = "Network", kind = "framework")]
+    unsafe extern "C" {
+        fn nw_path_monitor_create() -> *mut c_void;
+        fn nw_path_monitor_set_update_handler(
+            monitor: *mut c_void,
+            handler: &block2::Block<dyn Fn(*mut c_void)>,
+        );
+        fn nw_path_monitor_set_queue(monitor: *mut c_void, queue: *mut c_void);
+        fn nw_path_monitor_start(monitor: *mut c_void);
+        fn nw_path_is_expensive(path: *mut c_void) -> bool;
+        fn nw_path_is_constrained(path: *mut c_void) -> bool;
+    }
+    unsafe extern "C" {
+        fn dispatch_get_global_queue(identifier: isize, flags: usize) -> *mut c_void;
+    }
+
+    static EXPENSIVE: AtomicBool = AtomicBool::new(false);
+    static STARTED: Once = Once::new();
+    STARTED.call_once(|| unsafe {
+        let monitor = nw_path_monitor_create();
+        if monitor.is_null() {
+            return;
+        }
+        let handler = block2::RcBlock::new(|path: *mut c_void| {
+            let costly = nw_path_is_expensive(path) || nw_path_is_constrained(path);
+            EXPENSIVE.store(costly, Ordering::Relaxed);
+        });
+        // the monitor copies the block, and stays running for the whole session
+        nw_path_monitor_set_update_handler(monitor, &handler);
+        nw_path_monitor_set_queue(monitor, dispatch_get_global_queue(0, 0));
+        nw_path_monitor_start(monitor);
+    });
+    EXPENSIVE.load(Ordering::Relaxed)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn os_metered() -> bool {
+    false
+}

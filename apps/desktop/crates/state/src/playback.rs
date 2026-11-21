@@ -855,6 +855,12 @@ impl Playback {
         }
     }
 
+    /// Where the sound being heard is, read without a round trip through the engine: what the
+    /// video picture follows. `None` before anything has played on the current engine.
+    pub fn clock(&self) -> Option<music::Clock> {
+        self.active_engine()?.clock()
+    }
+
     fn active_engine(&self) -> Option<&dyn Player> {
         let id = self.track.as_ref()?.id.as_deref()?;
         self.engine_for(id)
