@@ -4,7 +4,6 @@ settings-search-results = Результати пошуку
 
 # where a search result lives: a drill-in page under the page it opens from
 settings-result-place = { $parent } › { $page }
-settings-page-providers = Сервіси
 settings-page-appearance = Вигляд
 settings-page-player-bar = Панель плеєра
 settings-player-bar-layout = Розташування
@@ -26,7 +25,6 @@ settings-page-scrobbling = Скроблінг
 settings-page-general = Загальні
 settings-page-about = Про застосунок
 settings-tab-integrations = Інтеграції
-settings-group-services = Стримінгові сервіси
 settings-group-local-files = Локальні файли
 settings-group-background = Тло
 settings-group-controls = Керування
@@ -270,10 +268,6 @@ settings-group-text = Текст
 settings-group-motion = Анімація
 settings-adaptive-menu = Адаптивне контекстне меню
 settings-adaptive-menu-detail = Прибирає пункти, які вже видно в рядку, — наприклад альбом чи виконавця
-settings-accounts = Керування акаунтами
-settings-accounts-detail = Сервіси, з яких цей пристрій може відтворювати музику
-settings-provider-current = Відтворення з цього сервісу
-settings-provider-sign-in = Увійти
 settings-profile-account = { $provider } · { $account }
 settings-sign-out = Вийти
 settings-lastfm = Last.fm

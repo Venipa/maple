@@ -15,8 +15,8 @@ use gpui::{
 use gpui::{Window, div, px};
 use music::Shape;
 use router::{
-    Destination, LibraryTab, NavEntry, Navigation, NavigationEvent, SettingsPage, navigate,
-    open_settings,
+    Destination, LibraryTab, NavEntry, Navigation, NavigationEvent, SettingsPage, SettingsTab,
+    leave_settings, navigate, open_settings,
 };
 use state::{AppSettings, Leaving, Library, Maple, Origin, PinSort, Pins, Playback, Shelf};
 
@@ -53,7 +53,7 @@ pub(crate) const NAV: [(NavEntry, &str, Destination); 6] = [
     (
         NavEntry::Settings,
         "icons/settings.svg",
-        Destination::Settings(SettingsPage::Providers),
+        Destination::Settings(SettingsPage::Account),
     ),
 ];
 
@@ -318,6 +318,59 @@ impl SidebarLeft {
         if !rows.is_empty() {
             rows.push(self.gap(cx));
         }
+        rows
+    }
+
+    /// The settings rail: the way back to the music, one row per group with the current one lit,
+    /// and About Maple pinned to the foot.
+    fn settings_rail(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let theme = *cx.theme();
+        let accent = theme.sidebar_accent;
+        let folded = self.folded();
+        let current = self
+            .trail
+            .read(cx)
+            .current()
+            .settings_page()
+            .map(SettingsPage::tab);
+        let row = |id: &'static str, key: &'static str, icon: &'static str| {
+            let active = current.is_some_and(|tab| tab.id() == id);
+            let tint = match active {
+                true => theme.foreground,
+                false => theme.muted_foreground,
+            };
+            let id = SharedString::from(format!("settings-rail-{id}"));
+            match folded {
+                true => nav_icon(id, key, icon, tint, accent),
+                false => nav_row(id, key, tint, accent).icon(icon),
+            }
+            .lit(active, accent)
+            .when(active, |button| button.aria_selected(true))
+        };
+
+        let mut rows = vec![
+            row("back", "settings-back-to-music", "icons/chevron-left.svg")
+                .on_click(|_, _, cx| leave_settings(cx))
+                .into_any_element(),
+            self.gap(cx),
+        ];
+        rows.extend(
+            SettingsTab::ALL
+                .into_iter()
+                .filter(|tab| *tab != SettingsTab::About)
+                .map(|tab| {
+                    row(tab.id(), tab.key(), tab.icon())
+                        .on_click(move |_, _, cx| navigate(Destination::Settings(tab.lead()), cx))
+                        .into_any_element()
+                }),
+        );
+        let about = SettingsTab::About;
+        rows.push(div().flex_1().into_any_element());
+        rows.push(
+            row(about.id(), about.key(), about.icon())
+                .on_click(move |_, _, cx| navigate(Destination::Settings(about.lead()), cx))
+                .into_any_element(),
+        );
         rows
     }
 
@@ -738,8 +791,17 @@ impl Render for SidebarLeft {
         }
         let closing = self.closing;
 
-        let mut rows = self.navigation(cx);
-        rows.extend(self.pins(window, cx));
+        // Settings take over the sidebar: the music navigation and the pins give way to the
+        // settings rail until the listener goes back to the music.
+        let in_settings = self.trail.read(cx).current().in_settings();
+        let rows = match in_settings {
+            true => self.settings_rail(cx),
+            false => {
+                let mut rows = self.navigation(cx);
+                rows.extend(self.pins(window, cx));
+                rows
+            }
+        };
 
         let overlaid = self.overlays();
         let rail = self.folded();
@@ -802,6 +864,9 @@ impl Render for SidebarLeft {
                                     .gap_1()
                                     .w_full()
                                     .py_3()
+                                    // the rail pins About to the foot, so it stands as tall as
+                                    // the sidebar
+                                    .when(in_settings, |column| column.min_h_full())
                                     .map(|column| match rail {
                                         true => column.px_2(),
                                         false => column.px_3(),

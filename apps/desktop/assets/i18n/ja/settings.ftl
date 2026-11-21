@@ -4,7 +4,6 @@ settings-search-results = 検索結果
 
 # where a search result lives: a drill-in page under the page it opens from
 settings-result-place = { $parent } › { $page }
-settings-page-providers = サービス
 settings-page-appearance = 外観
 settings-page-player-bar = プレイヤーバー
 settings-player-bar-layout = レイアウト
@@ -26,7 +25,6 @@ settings-page-scrobbling = Scrobble
 settings-page-general = 一般
 settings-page-about = 情報
 settings-tab-integrations = 連携
-settings-group-services = ストリーミングサービス
 settings-group-local-files = ローカルファイル
 settings-group-background = 背景
 settings-group-controls = コントロール
@@ -265,10 +263,6 @@ settings-group-text = テキスト
 settings-group-motion = モーション
 settings-adaptive-menu = アダプティブコンテキストメニュー
 settings-adaptive-menu-detail = アルバムやアーティストなど、行に既に表示されている項目を省く
-settings-accounts = アカウント管理
-settings-accounts-detail = このデバイスで再生に使えるサービス
-settings-provider-current = このサービスから再生中
-settings-provider-sign-in = サインイン
 settings-profile-account = { $provider } · { $account }
 settings-sign-out = サインアウト
 settings-lastfm = Last.fm

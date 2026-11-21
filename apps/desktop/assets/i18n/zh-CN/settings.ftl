@@ -4,7 +4,6 @@ settings-search-results = 搜索结果
 
 # where a search result lives: a drill-in page under the page it opens from
 settings-result-place = { $parent } › { $page }
-settings-page-providers = 服务提供商
 settings-page-appearance = 外观
 settings-page-player-bar = 播放栏
 settings-player-bar-layout = 布局
@@ -26,7 +25,6 @@ settings-page-scrobbling = 听歌记录
 settings-page-general = 通用
 settings-page-about = 关于
 settings-tab-integrations = 集成
-settings-group-services = 流媒体服务
 settings-group-local-files = 本地文件
 settings-group-background = 背景
 settings-group-controls = 控件
@@ -267,10 +265,6 @@ settings-group-text = 文字
 settings-group-motion = 动画
 settings-adaptive-menu = 自适应上下文菜单
 settings-adaptive-menu-detail = 省略行中已显示的项，例如专辑或歌手
-settings-accounts = 管理账户
-settings-accounts-detail = 此设备可以播放的服务
-settings-provider-current = 正在从此服务播放
-settings-provider-sign-in = 登录
 settings-profile-account = { $provider } · { $account }
 settings-sign-out = 退出登录
 settings-lastfm = Last.fm

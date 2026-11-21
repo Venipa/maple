@@ -11,16 +11,20 @@ pub struct Navigation {
     at: usize,
     /// The settings destination last on show, which opening settings again returns to.
     last_settings: Option<Destination>,
+    /// The destination outside settings last on show, which "Back to music" returns to.
+    last_music: Option<Destination>,
 }
 
 impl EventEmitter<NavigationEvent> for Navigation {}
 
 impl Navigation {
     pub fn new(start: Destination) -> Self {
+        let last_music = Some(start.clone()).filter(|start| !start.in_settings());
         Self {
             trail: vec![start],
             at: 0,
             last_settings: None,
+            last_music,
         }
     }
 
@@ -90,7 +94,13 @@ impl Navigation {
         let destination = self
             .last_settings
             .clone()
-            .unwrap_or_else(|| Destination::Settings(crate::SettingsTab::General.lead()));
+            .unwrap_or_else(|| Destination::Settings(crate::SettingsTab::Account.lead()));
+        self.go(destination, cx);
+    }
+
+    /// Leaves settings for the destination last shown outside them, or Home when there was none.
+    pub fn leave_settings(&mut self, cx: &mut Context<Self>) {
+        let destination = self.last_music.clone().unwrap_or(Destination::Home);
         self.go(destination, cx);
     }
 
@@ -103,8 +113,11 @@ impl Navigation {
     }
 
     fn arrive(&mut self, cx: &mut Context<Self>) {
-        if self.current().in_settings() {
-            self.last_settings = Some(self.current());
+        let current = self.current();
+        match (current.in_settings(), current == Destination::Fullscreen) {
+            (true, _) => self.last_settings = Some(current),
+            (false, false) => self.last_music = Some(current),
+            (false, true) => {}
         }
         cx.emit(NavigationEvent::Moved(self.current()));
         cx.notify();

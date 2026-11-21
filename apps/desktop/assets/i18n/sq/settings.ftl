@@ -4,7 +4,6 @@ settings-search-results = Rezultatet e kërkimit
 
 # where a search result lives: a drill-in page under the page it opens from
 settings-result-place = { $parent } › { $page }
-settings-page-providers = Ofruesit
 settings-page-appearance = Pamja
 settings-page-player-bar = Shiriti i luajtësit
 settings-player-bar-layout = Paraqitja
@@ -26,7 +25,6 @@ settings-page-scrobbling = Scrobbling
 settings-page-general = Të përgjithshme
 settings-page-about = Rreth
 settings-tab-integrations = Integrimet
-settings-group-services = Shërbimet e transmetimit
 settings-group-local-files = Skedarët lokalë
 settings-group-background = Sfondi
 settings-group-controls = Kontrollet
@@ -267,10 +265,6 @@ settings-group-text = Teksti
 settings-group-motion = Lëvizja
 settings-adaptive-menu = Menu kontekstuale adaptive
 settings-adaptive-menu-detail = Lë jashtë zërat që rreshti tregon tashmë, si albumi ose artisti
-settings-accounts = Menaxho llogaritë
-settings-accounts-detail = Shërbimet nga të cilat ky pajisje mund të luajë
-settings-provider-current = Duke luajtur nga ky shërbim
-settings-provider-sign-in = Hyr
 settings-profile-account = { $provider } · { $account }
 settings-sign-out = Dil
 settings-lastfm = Last.fm

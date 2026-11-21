@@ -4,7 +4,6 @@ settings-search-results = Resultados da pesquisa
 
 # where a search result lives: a drill-in page under the page it opens from
 settings-result-place = { $parent } › { $page }
-settings-page-providers = Serviços
 settings-page-appearance = Aparência
 settings-page-player-bar = Barra do leitor
 settings-player-bar-layout = Layout
@@ -26,7 +25,6 @@ settings-page-scrobbling = Scrobbling
 settings-page-general = Geral
 settings-page-about = Sobre
 settings-tab-integrations = Integrações
-settings-group-services = Serviços de streaming
 settings-group-local-files = Ficheiros locais
 settings-group-background = Fundo
 settings-group-controls = Controlos
@@ -267,10 +265,6 @@ settings-group-text = Texto
 settings-group-motion = Movimento
 settings-adaptive-menu = Menu de contexto adaptável
 settings-adaptive-menu-detail = Omite entradas que a linha já mostra, como o álbum ou o artista
-settings-accounts = Gerir contas
-settings-accounts-detail = Os serviços que este dispositivo pode usar para reproduzir
-settings-provider-current = A reproduzir deste serviço
-settings-provider-sign-in = Iniciar sessão
 settings-profile-account = { $provider } · { $account }
 settings-sign-out = Terminar sessão
 settings-lastfm = Last.fm

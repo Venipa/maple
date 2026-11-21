@@ -65,8 +65,6 @@ const STORAGE_POLL: Duration = Duration::from_secs(2);
 /// a search scores slots by their title and detail, and only visible groups build their rows.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Slot {
-    Accounts,
-    LocalFolder,
     Folders,
     Theme,
     Adaptive,
@@ -102,6 +100,7 @@ enum Slot {
     LyricsForLocal,
     Normalisation,
     Gapless,
+    Autoplay,
     SponsorBlock,
     KeepTracks,
     CacheSize,
@@ -285,10 +284,6 @@ pub struct SettingsView {
     /// sign-in it started is over, so the veil never blinks away between it and the prompt
     /// that follows.
     sign_in_running: bool,
-    /// The card the user just switched to, by slug or `guest`. Its radio fills while the
-    /// session tears the old provider down and brings the new one up, which reports nothing
-    /// active in between.
-    chosen: Option<&'static str>,
     languages: SearchPopup,
     typefaces: SearchPopup,
     typeface_faced: RefCell<HashSet<SharedString>>,
@@ -366,7 +361,6 @@ impl SettingsView {
         let search = cx.new(|cx| {
             Input::new("settings-search", cx)
                 .icon("icons/search.svg")
-                .blurred()
                 .clearable()
         });
         let filter =
@@ -417,7 +411,7 @@ impl SettingsView {
             settings,
             outputs,
             output_picker,
-            page: SettingsTab::General.lead(),
+            page: SettingsTab::Account.lead(),
             search,
             query: String::new(),
             reveal: None,
@@ -439,7 +433,6 @@ impl SettingsView {
             focus,
             grabbed: false,
             sign_in_running: false,
-            chosen: None,
             scrobbling,
             scrobble_first: cx.new(|cx| Input::new("common-api-key", cx)),
             scrobble_second: cx.new(|cx| Input::new("settings-scrobble-secret", cx)),
@@ -500,6 +493,7 @@ impl SettingsView {
             false => {
                 self.previews.closed();
                 self.stop_recording(cx);
+                self.clear_search(cx);
             }
         }
     }
@@ -540,7 +534,7 @@ impl SettingsView {
     /// The groups a page shows, in order.
     fn groups(&self, page: SettingsPage, cx: &App) -> Vec<Group> {
         match page {
-            SettingsPage::Providers => self.accounts_groups(),
+            SettingsPage::Account => self.accounts_groups(),
             SettingsPage::Appearance => self.appearance_groups(cx),
             SettingsPage::PlayerBar => self.player_bar_groups(),
             SettingsPage::NowPlaying => self.now_playing_groups(cx),
@@ -550,11 +544,11 @@ impl SettingsView {
             SettingsPage::Storage => self.storage_groups(cx),
             SettingsPage::Discord => self.discord_groups(cx),
             SettingsPage::Scrobbling => self.scrobbling_groups(cx),
+            SettingsPage::Sessions => self.sessions_groups(cx),
             SettingsPage::General => self.general_groups(cx),
             SettingsPage::About => self.about_groups(),
             SettingsPage::Keybinds => self.keybinds_groups(),
             SettingsPage::LyricsSources => self.lyrics_sources_groups(),
-            SettingsPage::MusicFolders => self.music_folders_groups(),
         }
     }
 
@@ -590,9 +584,9 @@ impl SettingsView {
     /// What a page shows between its title and its groups, built only while visible.
     fn header(&self, page: SettingsPage, cx: &mut Context<Self>) -> Option<AnyElement> {
         match page {
-            SettingsPage::Providers | SettingsPage::About => Some(
+            SettingsPage::Account | SettingsPage::About => Some(
                 self.lazy((page.id(), 0_usize), cx, move |this, _, cx| match page {
-                    SettingsPage::Providers => this.profile(cx).into_any_element(),
+                    SettingsPage::Account => this.profile(cx).into_any_element(),
                     _ => this.mark(cx).into_any_element(),
                 })
                 .into_any_element(),
@@ -699,7 +693,10 @@ impl SettingsView {
     /// of searches.
     fn slot_meta(&self, slot: Slot, cx: &App) -> Option<(SharedString, SharedString)> {
         let meta = match slot {
-            Slot::Folders => return None,
+            Slot::Folders => (
+                t!("settings-music-folders"),
+                t!("settings-local-folder-none"),
+            ),
             Slot::Startup => (t!("settings-startup"), t!("settings-startup-detail")),
             Slot::Provider => (t!("settings-provider"), t!("settings-provider-detail")),
             Slot::Entries => (t!("settings-entries"), t!("settings-entries-detail")),
@@ -716,18 +713,6 @@ impl SettingsView {
             Slot::TaskbarProgress => (
                 t!("settings-taskbar-progress"),
                 t!("settings-taskbar-progress-detail"),
-            ),
-            Slot::Accounts => {
-                let detail = t!("settings-accounts-detail");
-                let names = self.account_words(cx);
-                (t!("settings-accounts"), format!("{detail} {names}").into())
-            }
-            Slot::LocalFolder => (
-                t!("settings-music-folders"),
-                match self.session.read(cx).local_paths().is_empty() {
-                    true => t!("settings-local-folder-empty"),
-                    false => SharedString::default(),
-                },
             ),
             Slot::Theme => (t!("settings-theme"), t!("settings-theme-detail")),
             Slot::Adaptive => (t!("settings-adaptive"), t!("settings-adaptive-detail")),
@@ -841,6 +826,7 @@ impl SettingsView {
                 t!("settings-normalisation-detail"),
             ),
             Slot::Gapless => (t!("settings-gapless"), t!("settings-gapless-detail")),
+            Slot::Autoplay => (t!("player-autoplay"), t!("settings-autoplay-detail")),
             Slot::SponsorBlock => (
                 t!("settings-sponsorblock"),
                 t!("settings-sponsorblock-detail"),
@@ -981,8 +967,6 @@ impl SettingsView {
             Slot::TrayIcon => self.tray_icon_row(cx),
             Slot::NowPlayingOnFileOpen => self.now_playing_on_file_open_row(cx),
             Slot::TaskbarProgress => self.taskbar_progress_row(cx),
-            Slot::Accounts => div().into_any_element(),
-            Slot::LocalFolder => self.local_folder_row(cx),
             Slot::Folders => self.folders(cx),
             Slot::Theme | Slot::Icons | Slot::Corners | Slot::PageWidth => div().into_any_element(),
             Slot::Adaptive => self.adaptive_row(cx),
@@ -1027,6 +1011,7 @@ impl SettingsView {
             Slot::AdaptiveMenu => self.adaptive_menu_row(cx),
             Slot::Normalisation => self.playback_row(cx),
             Slot::Gapless => self.gapless_row(cx),
+            Slot::Autoplay => self.autoplay_row(cx),
             Slot::SponsorBlock => self.sponsorblock_row(cx),
             Slot::KeepTracks => self.keep_tracks_row(cx),
             Slot::CacheSize => self.cache_size_row(cx),
@@ -1082,7 +1067,6 @@ impl SettingsView {
     /// draws its row instead.
     fn cards(&self, slot: Slot, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         match slot {
-            Slot::Accounts => self.accounts_rows(cx),
             Slot::Theme => self.theme_cards(cx),
             Slot::Icons => self.icon_cards(window, cx),
             Slot::Corners => self.corner_cards(window, cx),
