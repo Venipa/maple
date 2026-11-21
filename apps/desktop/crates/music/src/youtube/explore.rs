@@ -1,5 +1,6 @@
 use anyhow::{Context as _, Result};
 use serde_json::{Value, json};
+use ytmusic::nav::Nav as _;
 use ytmusic::{Client, YtMusic, parse};
 
 use crate::youtube::{genres, subscriptions, wire};
@@ -15,6 +16,8 @@ const UPLOADED_ARTISTS: &str = "FEmusic_library_privately_owned_artists";
 const ARTIST_PREFIXES: [&str; 2] = ["UC", "MPLAUC"];
 /// The most pages read of an upload list before it is taken as whole.
 const MAX_PAGES: usize = 50;
+/// The page type of the Related tab a track's watch page links to, whose ids start `MPTRt`.
+const RELATED: &str = "MUSIC_PAGE_TYPE_TRACK_RELATED";
 /// The shelf of music videos, which Maple leaves out.
 const VIDEOS: &str = "Music videos";
 
@@ -33,6 +36,35 @@ pub(crate) async fn new_releases(api: &YtMusic) -> Result<Vec<GenreSection>> {
 /// The shelves of the Charts page: top songs, top artists, trending.
 pub(crate) async fn charts(api: &YtMusic) -> Result<Vec<GenreSection>> {
     shelves(api, CHARTS).await
+}
+
+/// The Related tab of `video_id`'s watch page: songs, playlists and artists like it. The tab's
+/// browse id only comes with the watch page, so that is asked for first. A track without the
+/// tab has no shelves.
+pub(crate) async fn related(api: &YtMusic, video_id: &str) -> Result<Vec<GenreSection>> {
+    let next = api
+        .execute("next", Client::Music, json!({ "videoId": video_id }))
+        .await
+        .with_context(|| format!("cannot load the watch page of {video_id}"))?;
+    let Some(browse_id) = related_id(&next) else {
+        return Ok(Vec::new());
+    };
+    shelves(api, browse_id).await
+}
+
+/// The browse id of the Related tab in a `next` answer.
+fn related_id(next: &Value) -> Option<&str> {
+    parse::find_renderers(next, "browseEndpoint")
+        .into_iter()
+        .find_map(|endpoint| {
+            let kind = endpoint.str_at(&[
+                "browseEndpointContextSupportedConfigs",
+                "browseEndpointContextMusicConfig",
+                "pageType",
+            ]);
+            let id = endpoint.str_at(&["browseId"])?;
+            (kind == Some(RELATED) || id.starts_with("MPTRt")).then_some(id)
+        })
 }
 
 /// Every song the account uploaded. A guest has none and the request is refused.
@@ -210,6 +242,57 @@ mod tests {
             album.id,
             "FEmusic_library_privately_owned_release_detailabc"
         );
+    }
+
+    #[test]
+    fn the_watch_page_names_the_related_tab() {
+        let tab = |id: &str, kind: &str| {
+            json!({ "tabRenderer": { "endpoint": { "browseEndpoint": {
+                "browseId": id,
+                "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": {
+                    "pageType": kind
+                } }
+            } } } })
+        };
+        let next = json!({ "contents": { "singleColumnMusicWatchNextResultsRenderer": {
+            "tabbedRenderer": { "watchNextTabbedResultsRenderer": { "tabs": [
+                { "tabRenderer": { "title": "Up next" } },
+                tab("MPLYt_lyrics", "MUSIC_PAGE_TYPE_TRACK_LYRICS"),
+                tab("MPTRt_related", "MUSIC_PAGE_TYPE_TRACK_RELATED"),
+            ] } }
+        } } });
+        assert_eq!(related_id(&next), Some("MPTRt_related"));
+        assert_eq!(related_id(&json!({ "contents": {} })), None);
+    }
+
+    #[test]
+    fn the_related_page_reads_as_shelves() {
+        let page = json!({ "contents": { "sectionListRenderer": { "contents": [
+            shelf("You might also like", vec![song_row("Holy Roller", "vid12345678")]),
+            shelf("Recommended playlists", vec![album_card("Mix", "VLRDCLAK5uy")]),
+            { "musicDescriptionShelfRenderer": { "description": run("About the artist") } },
+            shelf("Similar artists", vec![]),
+        ] } } });
+        let found = sections(&page);
+        let titles: Vec<_> = found.iter().map(|section| section.title.as_str()).collect();
+        assert_eq!(titles, ["You might also like", "Recommended playlists"]);
+        assert!(matches!(&found[0].items[0], GenreItem::Track(_)));
+    }
+
+    #[tokio::test]
+    #[ignore = "reads the Related tab of a song as a guest"]
+    async fn guest_reads_a_related_tab() -> Result<()> {
+        rustls::crypto::ring::default_provider()
+            .install_default()
+            .ok();
+        let found = related(&YtMusic::anonymous(), "dQw4w9WgXcQ").await?;
+        let titles: Vec<_> = found
+            .iter()
+            .map(|section| format!("{} ({})", section.title, section.items.len()))
+            .collect();
+        println!("related: {titles:?}");
+        assert!(!found.is_empty(), "the related tab has no shelves");
+        Ok(())
     }
 
     #[tokio::test]

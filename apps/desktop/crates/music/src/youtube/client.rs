@@ -532,6 +532,10 @@ impl MusicApi for YouTubeClient {
         explore::charts(&self.api).await
     }
 
+    async fn related(&self, track_id: &str) -> Result<Vec<GenreSection>> {
+        explore::related(&self.api, track_id).await
+    }
+
     async fn uploaded_tracks(&self) -> Result<Vec<Track>> {
         explore::uploaded_tracks(&self.api).await
     }
