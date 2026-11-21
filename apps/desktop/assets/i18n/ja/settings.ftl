@@ -159,6 +159,7 @@ settings-normalisation-detail = 曲ごとの音量を一定に保つ
 settings-gapless = ギャップレス再生
 settings-gapless-detail = アルバムの曲順どおり、間を置かずに次の曲へつなげる
 settings-keep-tracks = 再生した曲を保存
+settings-keep-tracks-detail = 再生した曲をこのコンピューター専用の形で保存し、もう一度再生するときにダウンロードを不要にする。オフにすると保存分を削除するが、ダウンロードした曲は残る。
 settings-cache-size = キャッシュサイズ
 settings-cache-size-detail = 再生した曲が使える容量。再生が古い曲から順に削除され、ダウンロードした曲は含まれない
 settings-cache-used-detail = 再生後に保存された曲がこのコンピューターで使っている容量。消去してもダウンロードした曲は残る
@@ -294,6 +295,7 @@ settings-license = ライセンス
 settings-license-detail = GNU General Public License バージョン 3 以降
 settings-source = ソースコード
 settings-source-detail = このビルドの対応ソース
+settings-notice = Copyright © 2026 Maple Contributors. Maple は完全に無保証です。フリーソフトウェアであり、GNU General Public License バージョン 3 以降の条件のもとで自由に再配布できます。Maple は非公式であり、YouTube とは無関係です。
 
 # themes
 theme-system = システム

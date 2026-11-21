@@ -204,6 +204,7 @@ settings-normalisation-detail = Giữ các bài hát ở mức âm lượng đ�
 settings-gapless = Phát liền mạch
 settings-gapless-detail = Chuyển từ bài hát này sang bài tiếp theo không ngắt quãng, đúng như thứ tự sắp xếp của album
 settings-keep-tracks = Giữ bài hát đã phát
+settings-keep-tracks-detail = Lưu những gì bạn phát, chỉ dùng được trên máy tính này, để khi phát lại không cần tải gì thêm. Tắt tùy chọn này sẽ xóa chúng mà không ảnh hưởng đến bản tải xuống của bạn.
 settings-cache-size = Dung lượng bộ nhớ đệm
 settings-cache-size-detail = Dung lượng tối đa cho các bài hát bạn đã phát. Bài phát lâu nhất sẽ bị xóa trước để nhường chỗ, và bản tải xuống không được tính vào
 settings-cache-used-detail = Dung lượng các bài hát được giữ lại sau khi phát chiếm trên máy tính này. Xóa chúng không ảnh hưởng đến bản tải xuống của bạn
@@ -361,6 +362,7 @@ settings-license = Giấy phép
 settings-license-detail = Giấy phép Công cộng GNU phiên bản 3 trở lên
 settings-source = Mã nguồn
 settings-source-detail = Mã nguồn tương ứng của bản dựng này
+settings-notice = Bản quyền © 2026 Những người đóng góp cho Maple. Maple hoàn toàn không đi kèm bất kỳ bảo hành nào. Đây là phần mềm tự do và bạn được phép phân phối lại theo các điều khoản của Giấy phép Công cộng GNU phiên bản 3 trở lên. Maple là ứng dụng không chính thức và không liên kết với YouTube.
 
 # themes
 theme-system = Hệ thống

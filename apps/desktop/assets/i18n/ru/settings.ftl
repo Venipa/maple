@@ -165,6 +165,7 @@ settings-normalisation-detail = Держит треки на одинаково�
 settings-gapless = Воспроизведение без пауз
 settings-gapless-detail = Переводит трек в следующий без паузы, как задумано в альбоме
 settings-keep-tracks = Хранить прослушанные треки
+settings-keep-tracks-detail = Сохраняет то, что вы слушаете, с привязкой к этому компьютеру, чтобы при повторном прослушивании ничего не скачивалось. Если выключить, сохранённое удалится, а скачанное останется.
 settings-cache-size = Размер кэша
 settings-cache-size-detail = Сколько места могут занимать прослушанные треки. Первыми место освобождают самые давние, скачанное не учитывается
 settings-cache-used-detail = Сколько места на этом компьютере занимают треки, сохранённые после прослушивания. Очистка не затронет скачанное
@@ -308,6 +309,7 @@ settings-license = Лицензия
 settings-license-detail = GNU General Public License версии 3 или новее
 settings-source = Исходный код
 settings-source-detail = Исходный код, соответствующий этой сборке
+settings-notice = Copyright © 2026 Maple Contributors. Maple поставляется без каких-либо гарантий. Это свободное программное обеспечение, и вы можете распространять его на условиях GNU General Public License версии 3 или новее. Maple — неофициальный клиент и не связан со YouTube.
 
 # themes
 theme-system = Системная

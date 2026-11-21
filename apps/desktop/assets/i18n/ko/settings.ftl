@@ -223,6 +223,7 @@ settings-sponsorblock = SponsorBlock
 settings-sponsorblock-detail = SponsorBlock을 사용하여 YouTube Music에서 커뮤니티가 표시한 스폰서, 자체 홍보 및 비음악 구간을 건너뜁니다.
 settings-gapless-detail = 앨범의 원래 트랙 순서대로 곡 사이에 공백 없이 이어서 재생합니다.
 settings-keep-tracks = 재생한 트랙 보관
+settings-keep-tracks-detail = 재생한 곡을 이 컴퓨터에만 저장하여 다시 재생할 때 새로 다운로드하지 않습니다. 이 옵션을 끄면 보관된 파일은 삭제되지만 다운로드한 곡은 그대로 유지됩니다.
 settings-cache-size = 캐시 크기
 settings-cache-size-detail = 재생한 트랙이 차지할 수 있는 최대 용량입니다. 가장 오래전에 재생한 곡부터 먼저 삭제되며, 다운로드 항목은 이 용량에 포함되지 않습니다.
 settings-cache-used-detail = 재생 후 이 컴퓨터에 보관된 트랙이 차지하는 공간입니다. 비워도 다운로드한 항목은 유지됩니다.
@@ -383,6 +384,7 @@ settings-license = 라이선스
 settings-license-detail = GNU 일반 공중 사용 허가서(GPL) 버전 3 이상
 settings-source = 소스 코드
 settings-source-detail = 이 빌드에 해당하는 소스 코드
+settings-notice = Copyright © 2026 Maple Contributors. Maple는 어떠한 보증도 제공하지 않습니다. 본 프로그램은 자유 소프트웨어이며 GNU 일반 공중 사용 허가서(GPL) 버전 3 이상의 조건에 따라 재배포할 수 있습니다. Maple는 비공식 앱이며 YouTube와 제휴 관계가 없습니다.
 
 # themes
 theme-system = 시스템

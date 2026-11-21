@@ -159,6 +159,7 @@ settings-normalisation-detail = Parçaları tutarlı bir ses düzeyinde tutar
 settings-gapless = Boşluksuz çalma
 settings-gapless-detail = Bir parçayı, albüm nasıl kurgulandıysa öyle, araya boşluk koymadan diğerine bağlar
 settings-keep-tracks = Çalınan parçaları sakla
+settings-keep-tracks-detail = Çaldıklarını bu bilgisayara kilitli olarak saklar, böylece yeniden çalınca hiçbir şey indirilmez. Kapatmak bunları siler, indirmelerine dokunmaz.
 settings-cache-size = Önbellek boyutu
 settings-cache-size-detail = Çaldığın parçaların kaplayabileceği alan. En uzun süre önce çalınanlar önce yer açar ve indirmeler buna sayılmaz
 settings-cache-used-detail = Çalındıktan sonra saklanan parçaların bu bilgisayarda kapladığı alan. Temizlemek indirmelerine dokunmaz
@@ -294,6 +295,7 @@ settings-license = Lisans
 settings-license-detail = GNU Genel Kamu Lisansı sürüm 3 ya da sonrası
 settings-source = Kaynak kodu
 settings-source-detail = Bu yapıya karşılık gelen kaynak
+settings-notice = Copyright © 2026 Maple Contributors. Maple kesinlikle hiçbir garanti vermez. Bu özgür bir yazılımdır ve GNU Genel Kamu Lisansı sürüm 3 ya da sonrasının koşulları altında yeniden dağıtabilirsin. Maple resmi değildir ve YouTube ile bağlantısı yoktur.
 
 # themes
 theme-system = Sistem

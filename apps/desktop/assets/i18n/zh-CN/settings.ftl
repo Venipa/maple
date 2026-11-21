@@ -160,6 +160,7 @@ settings-normalisation-detail = 保持歌曲音量一致
 settings-gapless = 无缝播放
 settings-gapless-detail = 歌曲之间无间隙地连续播放，如同专辑原本的编排
 settings-keep-tracks = 保留已播放的歌曲
+settings-keep-tracks-detail = 保存你播放过的内容并锁定在此电脑上，再次播放时无需重新下载。关闭后会删除这些内容，但不影响你的下载。
 settings-cache-size = 缓存大小
 settings-cache-size-detail = 已播放歌曲可占用的空间。最早播放的歌曲最先被清理，下载内容不计入其中
 settings-cache-used-detail = 播放后保留的歌曲在此电脑上占用的空间。清除它们不会影响你的下载
@@ -296,6 +297,7 @@ settings-license = 许可证
 settings-license-detail = GNU 通用公共许可证第 3 版或更高版本
 settings-source = 源代码
 settings-source-detail = 此构建对应的源代码
+settings-notice = 版权所有 © 2026 Maple 贡献者。Maple 不提供任何担保。它是自由软件，你可以根据 GNU 通用公共许可证第 3 版或更高版本的条款重新分发。Maple 是非官方项目，与 YouTube 无关联。
 
 # themes
 theme-system = 系统

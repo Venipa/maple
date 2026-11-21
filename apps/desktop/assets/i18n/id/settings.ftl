@@ -221,6 +221,7 @@ settings-sponsorblock = SponsorBlock
 settings-sponsorblock-detail = Memakai SponsorBlock untuk melewati bagian sponsor, promosi diri, dan bagian non-musik yang ditandai komunitas di YouTube Music
 settings-gapless-detail = Menyambungkan satu trek ke trek berikutnya tanpa jeda hening, sesuai urutan album asli
 settings-keep-tracks = Simpan lagu yang diputar
+settings-keep-tracks-detail = Menyimpan apa yang Anda putar, terkunci ke komputer ini, sehingga memutarnya lagi tidak perlu mengunduh apa pun. Menonaktifkannya akan menghapus simpanan ini tanpa menyentuh unduhan Anda.
 settings-cache-size = Ukuran cache
 settings-cache-size-detail = Ruang maksimal untuk lagu yang sudah Anda putar. Lagu yang paling lama tidak diputar dihapus lebih dulu, dan unduhan tidak dihitung
 settings-cache-used-detail = Ruang yang dipakai lagu tersimpan setelah diputar di komputer ini. Menghapusnya tidak menyentuh unduhan Anda
@@ -380,6 +381,7 @@ settings-license = Lisensi
 settings-license-detail = GNU General Public License versi 3 atau yang lebih baru
 settings-source = Kode sumber
 settings-source-detail = Sumber kode yang sesuai untuk build ini
+settings-notice = Hak cipta © 2026 Maple Contributors. Maple hadir tanpa jaminan apa pun. Ini adalah perangkat lunak bebas, dan Anda dipersilakan untuk mendistribusikannya kembali sesuai dengan ketentuan GNU General Public License versi 3 atau yang lebih baru. Maple bersifat tidak resmi dan tidak berafiliasi dengan YouTube.
 
 # themes
 theme-system = System

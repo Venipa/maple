@@ -160,6 +160,7 @@ settings-normalisation-detail = Maintient un volume constant entre les titres
 settings-gapless = Lecture sans blanc
 settings-gapless-detail = Enchaîne un titre au suivant sans pause, comme l'album a été conçu
 settings-keep-tracks = Garder les titres écoutés
+settings-keep-tracks-detail = Enregistre ce que vous écoutez, verrouillé sur cet ordinateur, pour qu'une nouvelle écoute ne télécharge rien. Le désactiver le supprime sans toucher à vos téléchargements.
 settings-cache-size = Taille du cache
 settings-cache-size-detail = L'espace que peuvent occuper les titres écoutés. Les plus anciens libèrent la place en premier, et les téléchargements n'y sont pas comptés
 settings-cache-used-detail = L'espace qu'occupent sur cet ordinateur les titres gardés après écoute. Les effacer ne touche pas à vos téléchargements
@@ -296,6 +297,7 @@ settings-license = Licence
 settings-license-detail = GNU General Public License version 3 ou ultérieure
 settings-source = Code source
 settings-source-detail = Le code source correspondant à cette version
+settings-notice = Copyright © 2026 Maple Contributors. Maple est fourni sans aucune garantie. C'est un logiciel libre, et vous êtes invité à le redistribuer selon les termes de la GNU General Public License version 3 ou ultérieure. Maple n'est pas officiel et n'est pas affilié à YouTube.
 
 # themes
 theme-system = Système

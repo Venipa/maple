@@ -161,6 +161,7 @@ settings-normalisation-detail = Drží skladby na stejné hlasitosti
 settings-gapless = Plynulé přehrávání
 settings-gapless-detail = Přehrává skladby za sebou bez pauzy, přesně jak byly seřazeny na albu
 settings-keep-tracks = Uchovávat přehrané skladby
+settings-keep-tracks-detail = Ukládá, co přehraješ, uzamčené pro tento počítač, takže se při dalším přehrání nic nestahuje. Vypnutím se uložené smaže a tvoje stažené skladby zůstanou.
 settings-cache-size = Velikost mezipaměti
 settings-cache-size-detail = Kolik místa smějí zabrat skladby, které jsi přehrál. Místo uvolní nejdřív ty přehrané nejdávněji a stažené skladby se do limitu nepočítají
 settings-cache-used-detail = Kolik místa v tomto počítači zabírají skladby uchované po přehrání. Vymazání se tvých stažených skladeb nedotkne
@@ -298,6 +299,7 @@ settings-license = Licence
 settings-license-detail = GNU General Public License verze 3 nebo novější
 settings-source = Zdrojový kód
 settings-source-detail = Zdrojový kód pro toto sestavení
+settings-notice = Copyright © 2026 Přispěvatelé projektu Maple. Maple je poskytována bez jakýchkoli záruk. Jde o svobodný software a můžeš ji šířit za podmínek GNU General Public License verze 3 nebo novější. Maple není oficiální a není spojena se YouTube.
 
 # themes
 theme-system = Podle systému

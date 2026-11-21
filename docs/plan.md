@@ -165,3 +165,11 @@ Mockup `dialogs-settings-menu.html` (generator `F:\tmp\ytm-maple-rs\gen_dsm.py`)
 ## Related tab layout
 
 Owner: propose a Related layout (contents look shifted). Mockup `related-layout.html` (generator `F:\tmp\ytm-maple-rs\gen_related.py`): row 1 A song list + small rails / B vertical lists only / C 3-column grid / D Related takes full width (cover shrinks to a header strip); row 2 A same 620 px column / B up to 760 px. **Picked 1A 2A**: songs as Up next-style rows, other shelves as small rails, same 620 px column aligned to the tabs. Building (agent).
+
+## About page
+
+Mockup `about-page.html`: **picked 1A** (hero badge + Updates/Links/Contributors cards) **2B** (contributors from git history at build time); row 3 (Maple credit) dropped: Maple is a solo app outside the Maple environment. Licence and copyright files stay (GPL). Building (agent).
+
+## YouTube Music 2025 bar
+
+From the owner screenshot `J:\Downloads\yt12.png`. Mockup `ytm-bar-2025.html` (generator `F:\tmp\ytm-maple-rs\gen_ytm_bar_2025.py`): row 1 bar A faithful / B keep ▲ + repeat/shuffle right / C no counts / D faithful, count if available, song block expands; row 2 expanded A underlined tabs + Playing from/Save / B pills + Playing from/Save / C underlined tabs, Save on the tab row; row 3 A replace the old bar / B keep both. **Picked 1D 2B 3A** with tweaks: keep ▲, remove the ⋯ button (right-click menu stays), pill tabs + "Playing from" with a small Save button, replaces the old YouTube Music bar. Building (agent).

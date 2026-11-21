@@ -160,6 +160,7 @@ settings-normalisation-detail = Mantiene le tracce a un volume uniforme
 settings-gapless = Riproduzione senza pause
 settings-gapless-detail = Fa scorrere un brano nell'altro senza pausa, come è stato sequenziato l'album
 settings-keep-tracks = Conserva i brani riprodotti
+settings-keep-tracks-detail = Salva ciò che ascolti, vincolato a questo computer, così riascoltarlo non scarica nulla. Disattivarlo lo elimina e lascia intatti i tuoi download.
 settings-cache-size = Dimensione cache
 settings-cache-size-detail = Quanto spazio possono occupare i brani ascoltati. Quelli ascoltati da più tempo fanno posto per primi, e i download non vengono conteggiati
 settings-cache-used-detail = Lo spazio che i brani conservati dopo l'ascolto occupano su questo computer. Svuotarli lascia intatti i tuoi download
@@ -296,6 +297,7 @@ settings-license = Licenza
 settings-license-detail = GNU General Public License versione 3 o successiva
 settings-source = Codice sorgente
 settings-source-detail = Il codice sorgente corrispondente a questa build
+settings-notice = Copyright © 2026 Maple Contributors. Maple viene fornito senza alcuna garanzia. È software libero e puoi ridistribuirlo secondo i termini della GNU General Public License versione 3 o successiva. Maple è non ufficiale e non è affiliato con YouTube.
 
 # themes
 theme-system = Sistema
