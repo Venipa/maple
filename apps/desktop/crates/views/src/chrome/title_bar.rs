@@ -257,43 +257,16 @@ impl TitleBar {
             )
     }
 
-    /// The account button and the menu it opens: the connected services to switch between, a
-    /// way to manage them, then History and Settings. A guest session shows as guest mode, and
-    /// only while it is the one in use.
+    /// The account button and the menu it opens: managing the YouTube Music accounts, then
+    /// History and Settings. With one service there is nothing to switch between here.
     fn account(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let session = Maple::global(cx).session.clone();
-        let guest = session
-            .read(cx)
-            .providers()
-            .any(|info| info.active && info.guest);
         let avatar = match session.read(cx).state() {
             SessionState::SignedIn(profile) if session.read(cx).authenticated() => {
                 profile.avatar.clone().map(SharedString::from)
             }
             _ => None,
         };
-        let mut services: Vec<MenuItem> = session
-            .read(cx)
-            .connected()
-            .map(|info| {
-                let slug = info.slug;
-                let session = session.clone();
-
-                MenuItem::new(SharedString::from(format!("account-{slug}")), info.name)
-                    .icon(crate::shared::provider_logo(slug))
-                    .selected(info.active)
-                    .on_click(move |_, _, cx| {
-                        session.update(cx, |session, cx| session.switch(slug, cx));
-                    })
-            })
-            .collect();
-        if guest {
-            services.push(
-                MenuItem::new("account-guest", t!("login-guest-title"))
-                    .icon("icons/hat-glasses.svg")
-                    .selected(true),
-            );
-        }
 
         div()
             .flex()
@@ -306,8 +279,6 @@ impl TitleBar {
                     .avatar(avatar)
                     .tooltip("tool-account")
                     .width(Picker::REGULAR)
-                    .items(services)
-                    .item(MenuItem::separator("account-services"))
                     .item(
                         MenuItem::new("account-manage", t!("account-manage"))
                             .icon("icons/user-round.svg")
