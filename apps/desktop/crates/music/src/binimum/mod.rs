@@ -13,7 +13,7 @@ const TRUST: u32 = 180;
 const AGENT: &str = concat!(
     "maple/",
     env!("CARGO_PKG_VERSION"),
-    " (https://github.com/sonorahq/sonora)"
+    " (https://github.com/Venipa/maple)"
 );
 
 pub struct Binimum {

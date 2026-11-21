@@ -18,7 +18,7 @@ use staged::Staged;
 
 pub use staged::start_staged;
 
-const RELEASES: &str = "https://api.github.com/repos/sonorahq/sonora/releases";
+const RELEASES: &str = "https://api.github.com/repos/Venipa/maple/releases";
 const SUMS: &str = "SHA256SUMS";
 /// The tag of the one nightly prerelease. The older `nightly` release is immutable and frozen, so
 /// its tag can never be reused.
@@ -35,7 +35,7 @@ static STAGING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const AGENT: &str = concat!(
     "maple/",
     env!("CARGO_PKG_VERSION"),
-    " (https://github.com/sonorahq/sonora)"
+    " (https://github.com/Venipa/maple)"
 );
 
 /// The builds Maple updates to. Stable follows tagged releases, and Nightly follows the build

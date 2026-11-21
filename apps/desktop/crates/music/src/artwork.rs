@@ -35,7 +35,7 @@ const UPLOAD_LIMITS: CoverLimits = CoverLimits {
 const AGENT: &str = concat!(
     "maple/",
     env!("CARGO_PKG_VERSION"),
-    " (https://github.com/sonorahq/sonora)"
+    " (https://github.com/Venipa/maple)"
 );
 
 /// Finds cover art by name in public catalogues that need no account and serve every image from
