@@ -149,7 +149,7 @@ impl ExpandedPlayer {
         .detach();
         let video = Maple::global(cx).video.clone();
         cx.observe(&video, |_, _, cx| cx.notify()).detach();
-        let picture = cx.new(VideoPicture::new);
+        let picture = cx.new(|cx| VideoPicture::new(false, cx));
         let chrome = Chrome::entity(cx);
         cx.observe(&chrome, |_, _, cx| cx.notify()).detach();
         let up_next = cx.new(|cx| {
@@ -224,7 +224,8 @@ impl ExpandedPlayer {
     fn playing(
         &self,
         side: gpui::Pixels,
-        window: &Window,
+        enlarged: Option<(gpui::Pixels, gpui::Pixels)>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = *cx.theme();
@@ -235,22 +236,37 @@ impl ExpandedPlayer {
             .and_then(|track| track.cover.as_deref())
             .map(|cover| music::cover::enlarged(cover, edge));
         let side = snapped(side, window);
-        self.picture.update(cx, |picture, _| picture.set_side(side));
         let showing = Maple::global(cx).video.read(cx).showing();
-        let pictured = self.picture.read(cx).has_picture(cx);
+        // The video takes the whole area when the tabs are folded, and the cover's square
+        // otherwise. The move between them eases.
+        let slot = match showing {
+            true => {
+                let to = enlarged.unwrap_or((side, side));
+                self.picture.update(cx, |picture, cx| {
+                    picture.resize(to, enlarged.is_some(), window, cx)
+                })
+            }
+            false => {
+                self.picture.update(cx, |picture, _| picture.rest());
+                (side, side)
+            }
+        };
+        let pictured = showing;
 
         div()
             .flex()
             .flex_col()
             .flex_none()
+            .self_center()
             .items_center()
             .gap_4()
-            .w(side)
+            .w(slot.0)
             .children(video::switch(cx))
             .child(
                 div()
                     .relative()
-                    .size(side)
+                    .w(slot.0)
+                    .h(slot.1)
                     .when(!pictured, |this| {
                         this.child(
                             div()
@@ -350,6 +366,9 @@ impl Render for ExpandedPlayer {
                 .min(fits)
                 .max(theme.metrics.cover),
         };
+        // Folded, a video takes everything the cover's column has, letterboxed to its shape.
+        let enlarged = (folded && Maple::global(cx).video.read(cx).showing())
+            .then(|| ((content - pad * 2.).max(cover), fits.max(cover)));
         let bottom = Chrome::bottom(cx);
         let player = div()
             .id("expanded-player")
@@ -372,7 +391,7 @@ impl Render for ExpandedPlayer {
                 },
             )
             .p(pad)
-            .child(self.playing(cover, window, cx))
+            .child(self.playing(cover, enlarged, window, cx))
             .when(!folded, |this| {
                 this.child(
                     div()

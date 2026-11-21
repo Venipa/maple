@@ -1,10 +1,11 @@
+use crate::chrome::video::{VideoPicture, VideoStage};
 use gpui::{AnyView, Context, Entity, MouseButton, NavigationDirection, Render, Task};
 use gpui::{App, Font, FontFallbacks, SharedString, StyleRefinement, font, prelude::*};
 use gpui::{Pixels, Window, deferred, div};
 use input::{
     CloseWindow, MinimizeWindow, NavigateBack, NavigateForward, OpenFilter, OpenSearch,
     OpenSettings, Refresh, ShowMembers, ToggleFullscreen, ToggleLyrics, TogglePowerbar,
-    ToggleQueue, ToggleWindowFullscreen, ZoomWindow,
+    ToggleQueue, ToggleVideoFullscreen, ToggleWindowFullscreen, ZoomWindow,
 };
 use router::{Destination, NavigationEvent, back, forward, navigate};
 use state::{
@@ -158,6 +159,8 @@ pub struct Root {
     title_bar: Entity<TitleBar>,
     /// The expanded player's cover tint, drawn behind the whole window while it is open.
     wash: Entity<ExpandedWash>,
+    /// The music video over the whole window, drawn only while the stage is on.
+    stage: Entity<VideoPicture>,
     ambient: Entity<Ambient>,
     /// The question before a linked theme is installed, drawn over whichever shell is up.
     theme_invite: Entity<ThemeInvite>,
@@ -323,6 +326,7 @@ impl Root {
 
         let title_bar = cx.new(TitleBar::new);
         let wash = cx.new(|cx| ExpandedWash::new(playback.clone(), cx));
+        let stage = cx.new(|cx| VideoPicture::new(true, cx));
         cx.subscribe(&title_bar, |this, _, event, cx| match event {
             TitleBarEvent::ToggleSidebar => this
                 .shells
@@ -401,6 +405,7 @@ impl Root {
             login,
             title_bar,
             wash,
+            stage,
             shells: Shells {
                 workspace,
                 fullscreen,
@@ -661,6 +666,10 @@ impl Root {
     /// on any screen. Otherwise it leaves fullscreen, and on a settings page it closes an open
     /// menu or dialog, then clears the search. It never leaves settings.
     fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if VideoStage::on(cx) {
+            VideoStage::leave(cx);
+            return;
+        }
         let typing = window
             .context_stack()
             .iter()
@@ -1568,6 +1577,7 @@ impl Render for Root {
             .on_action(cx.listener(|this, _: &OpenSettings, _, cx| this.open_settings(cx)))
             .on_action(cx.listener(|this, _: &Refresh, _, cx| this.refresh(cx)))
             .on_action(cx.listener(|this, _: &ToggleFullscreen, _, cx| this.toggle_fullscreen(cx)))
+            .on_action(|_: &ToggleVideoFullscreen, _, cx| VideoStage::toggle(cx))
             .on_action(|_: &CloseWindow, window, _| window.remove_window())
             .on_action(|_: &MinimizeWindow, window, _| window.minimize_window())
             .on_action(|_: &ZoomWindow, window, _| window.zoom_window())
@@ -1613,7 +1623,7 @@ impl Render for Root {
             )
             .when(!show_sign_in, |this| this.child(shell));
         // A closed menu or dialog fades out here, over everything else in the window.
-        let root = root.child(ui::lingers());
+        let root = root.child(self.stage.clone()).child(ui::lingers());
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         let root = root.child(WindowFrame::new());
         root
