@@ -249,3 +249,4 @@ library-source-local = On this computer
 library-no-uploads = No uploads yet. Songs you upload to YouTube Music show up here.
 explore-genres = Moods & genres
 explore-empty = Nothing to explore right now
+spinner-loading = Loading

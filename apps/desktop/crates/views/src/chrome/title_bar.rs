@@ -9,7 +9,7 @@ use gpui::{
 };
 use ui::TrafficLightControls;
 use ui::WindowControls;
-use ui::{ActiveTheme as _, Button, MenuItem, Picker, Popovers, Spin};
+use ui::{ActiveTheme as _, Button, MenuItem, Picker, Popovers, Spinner};
 
 use crate::chrome::SidebarRight;
 use crate::chrome::downloads::DownloadsButton;
@@ -87,7 +87,6 @@ pub(crate) struct TitleBar {
     /// refresh button turns for exactly that long.
     busy: Option<Busy>,
     /// The refresh icon's turn, which springs back to rest once `busy` is gone.
-    spin: Spin,
     downloads: Entity<DownloadsButton>,
     /// The account menu's group, so it closes when another of the bar's menus opens.
     popovers: Popovers,
@@ -120,7 +119,6 @@ impl TitleBar {
             options: TitleBarOptions::default(),
             grabbed: false,
             busy: None,
-            spin: Spin::default(),
             downloads: cx.new(DownloadsButton::new),
             popovers: Popovers::default(),
             centring: Pixels::ZERO,
@@ -167,15 +165,11 @@ impl TitleBar {
         cx.notify();
     }
 
-    fn history(&mut self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn history(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         if self.busy.as_ref().is_some_and(|busy| !busy(cx)) {
             self.busy = None;
         }
-        match self.busy.is_some() {
-            true => self.spin.start(),
-            false => self.spin.stop(),
-        }
-        let turn = self.spin.turn(window, cx);
+        let refreshing = self.busy.is_some();
         let hover = cx.theme().sidebar_accent;
         let navigation = self.navigation.read(cx);
         let (can_back, can_forward) = (navigation.can_go_back(), navigation.can_go_forward());
@@ -231,8 +225,10 @@ impl TitleBar {
                 history.child(
                     Button::new("history-refresh")
                         .ghost()
-                        .icon("icons/refresh-cw.svg")
-                        .turned(turn)
+                        .map(|button| match refreshing {
+                            true => button.leading(Spinner::new("history-refreshing")),
+                            false => button.icon("icons/refresh-cw.svg"),
+                        })
                         .tooltip("app-refresh")
                         .size_8()
                         .px_0()
@@ -466,7 +462,7 @@ impl Render for TitleBar {
                     // toggle when the sidebar is closed or folded.
                     .when(navigation, |this| {
                         this.min_w(sidebar_width)
-                            .child(div().flex_none().ml_auto().child(self.history(window, cx)))
+                            .child(div().flex_none().ml_auto().child(self.history(cx)))
                     }),
             )
             .child(
