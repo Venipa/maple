@@ -31,6 +31,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The title-bar search narrows to fit between a page's own title-bar buttons instead of running under them as the window shrinks.
 - Playing a song further down Up next no longer adds the songs it skipped to the queue's History.
 - With a light theme, the rest of the app no longer turns dark while the fullscreen player opens or closes.
 - Repeat All starts a playlist over even when its last songs are unavailable, instead of stopping at the end.
