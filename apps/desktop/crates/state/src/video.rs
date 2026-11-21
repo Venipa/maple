@@ -46,6 +46,9 @@ pub struct VideoSettings {
     pub max_height: VideoHeight,
     /// Whether a metered connection keeps to audio even with videos on.
     pub audio_only_on_metered: bool,
+    /// Whether the listener last chose Video on the Song | Video switch. It carries over to the
+    /// next track that has a video, across restarts; a track without one plays as a song.
+    pub prefer_video: bool,
 }
 
 impl Default for VideoSettings {
@@ -54,6 +57,7 @@ impl Default for VideoSettings {
             enabled: false,
             max_height: VideoHeight::Auto,
             audio_only_on_metered: true,
+            prefer_video: false,
         }
     }
 }
@@ -89,9 +93,6 @@ pub struct Video {
     track_id: Option<String>,
     pair: Option<Counterpart>,
     mode: VideoMode,
-    /// Whether the listener last chose Video, which carries over to the next track that has
-    /// one. A track without falls back to Song until one with a video comes.
-    sticky: bool,
     lookup: Option<Task<()>>,
     /// Whether the expanded player is open, the one place the picture is drawn.
     visible: bool,
@@ -122,7 +123,6 @@ impl Video {
         cx.subscribe(&session, |this, _, event, cx| {
             if matches!(event, SessionEvent::SignedOut | SessionEvent::WentOffline) {
                 this.clear();
-                this.sticky = false;
                 this.sync(cx);
                 cx.notify();
             }
@@ -135,7 +135,6 @@ impl Video {
             track_id: None,
             pair: None,
             mode: VideoMode::Song,
-            sticky: false,
             lookup: None,
             visible: false,
             lane_id: None,
@@ -158,8 +157,16 @@ impl Video {
     pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
         if self.visible != visible {
             self.visible = visible;
+            if let Some(lane) = &self.lane {
+                lane.pause(!visible);
+            }
             self.sync(cx);
         }
+    }
+
+    /// The track the picture is for, so a painter can tell a new video from a stall.
+    pub fn picture_id(&self) -> Option<&str> {
+        self.lane_id.as_deref()
     }
 
     /// Whether a picture is playing or on its way, so the cover slot shows it.
@@ -220,7 +227,14 @@ impl Video {
             VideoMode::Video => video_id,
         };
         self.mode = mode;
-        self.sticky = mode == VideoMode::Video;
+        let prefer_video = mode == VideoMode::Video;
+        self.settings.update(cx, |settings, cx| {
+            let mut videos = settings.videos();
+            if videos.prefer_video != prefer_video {
+                videos.prefer_video = prefer_video;
+                settings.set_videos(videos, cx);
+            }
+        });
         cx.notify();
         self.playback.update(cx, |playback, cx| {
             let Some(mut track) = playback.track().cloned() else {
@@ -249,9 +263,15 @@ impl Video {
             .and_then(|track| track.id.clone());
         let wanted = playing
             .filter(|id| self.pair.as_ref().is_some_and(|pair| pair.video_id == *id))
-            .filter(|_| self.visible && videos.enabled && Self::supported())
+            .filter(|_| videos.enabled && Self::supported())
             .filter(|_| self.session.read(cx).authenticated())
             .filter(|_| !(videos.audio_only_on_metered && crate::metered()));
+        // A picture already open for this track outlives the player closing, paused, so
+        // reopening shows it at once. Only a new one waits until the player is open.
+        if wanted == self.lane_id {
+            return;
+        }
+        let wanted = wanted.filter(|_| self.visible);
         if wanted == self.lane_id {
             return;
         }
@@ -275,10 +295,12 @@ impl Video {
         self.opening = Some(cx.spawn(async move |this, cx| {
             let asked = id.clone();
             let opened = join(io.spawn(async move {
+                let started = std::time::Instant::now();
                 let feed = client
                     .video_stream(&asked, lines)
                     .await?
                     .context("the provider has no video stream")?;
+                log::debug!("video: {asked} stream resolved in {:?}", started.elapsed());
                 Lane::open(&asked, feed, reader).await
             }))
             .await;
@@ -290,6 +312,7 @@ impl Video {
                     Ok(lane) => {
                         let (width, height) = this.fit;
                         lane.fit(width, height);
+                        lane.pause(!this.visible);
                         this.lane = Some(lane);
                         this.clock = Some(clock);
                     }
@@ -366,8 +389,8 @@ impl Video {
                             Some(pair) if pair.video_id == id => VideoMode::Video,
                             _ => VideoMode::Song,
                         };
-                        let carry =
-                            this.sticky && pair.as_ref().is_some_and(|pair| pair.song_id == id);
+                        let carry = this.settings.read(cx).videos().prefer_video
+                            && pair.as_ref().is_some_and(|pair| pair.song_id == id);
                         this.pair = pair;
                         // Video mode carries over: a song that has a video swaps to it.
                         if carry {
