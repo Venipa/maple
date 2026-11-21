@@ -11,6 +11,7 @@ use gpui::{
 };
 
 use crate::button::Button;
+use crate::glass::{blurring, popover_surface};
 use crate::linger::Linger;
 use crate::menu::{ESCAPE_KEY, menu_open};
 use crate::metrics::{Rounding, Text, snapped};
@@ -31,6 +32,8 @@ const CLOSE_FADE: f32 = 0.7;
 /// the radius a button uses, and scaling it keeps a dialog square when corners are set to square.
 /// The scaled radius never passes what Rounded gives, since Round doubled bulges a dialog.
 const ROUNDING: f32 = 2.;
+/// How far the scrim blurs the window behind a dialog while Blur UI is on.
+const SCRIM_BLUR: Pixels = px(6.);
 
 type Dismiss = Rc<dyn Fn(&(), &mut Window, &mut App)>;
 
@@ -256,6 +259,7 @@ impl RenderOnce for Modal {
                         .absolute()
                         .inset_0()
                         .bg(theme.overlay)
+                        .when(blurring(cx), |this| this.backdrop_blur(SCRIM_BLUR))
                         .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
                         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                             cx.stop_propagation();
@@ -268,7 +272,7 @@ impl RenderOnce for Modal {
             )
             .child({
                 let leaving = ElementId::NamedChild(Arc::new(id.clone()), "leave".into());
-                let mut panel = base
+                let panel = base
                     .id((id, "panel"))
                     .role(gpui::accesskit::Role::Dialog)
                     .aria_label(name)
@@ -283,7 +287,6 @@ impl RenderOnce for Modal {
                     .rounded(corners(theme.radius))
                     .border_1()
                     .border_color(theme.border)
-                    .bg(theme.popover)
                     .shadow_lg()
                     .overflow_hidden()
                     .child(
@@ -395,6 +398,8 @@ impl RenderOnce for Modal {
                                 .children(actions),
                         )
                     });
+                // Blur UI on frosts the panel over the blurred scrim; off it is a solid surface.
+                let mut panel = popover_surface(panel, cx);
                 panel.style().refine(&overrides);
                 Linger::new(leaving, panel.rising("modal-rise"))
             });
