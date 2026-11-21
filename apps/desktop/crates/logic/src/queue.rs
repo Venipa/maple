@@ -5,7 +5,7 @@
 //! next launch. It holds no UI state, so the desktop app wraps it in an entity and a phone can
 //! drive it from another player.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -345,16 +345,43 @@ fn select_upcoming<T>(
     };
 
     past.extend(current.replace(selected));
-    let mut kept = VecDeque::new();
-    for entry in upcoming.drain(..index) {
-        match preserve(&entry) {
-            true => kept.push_back(entry),
-            false => past.push(entry),
-        }
-    }
+    // Songs jumped over were never heard, so they leave the queue instead of joining the past.
+    let mut kept: VecDeque<T> = upcoming.drain(..index).filter(preserve).collect();
     kept.append(upcoming);
     *upcoming = kept;
     true
+}
+
+/// Puts back the collection songs `entries` lacks, each after the song that precedes it in
+/// `source`, so a repeat loop plays the songs a jump ahead left out of the queue.
+fn readmit<O: Clone>(entries: Vec<Entry<O>>, source: &[Entry<O>]) -> Vec<Entry<O>> {
+    let at: HashMap<&str, usize> = entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| (entry.uid.as_str(), index))
+        .collect();
+    let mut after = 0;
+    let mut missing = Vec::new();
+    for entry in source {
+        match at.get(entry.uid.as_str()) {
+            Some(&index) => after = index + 1,
+            None => missing.push((after, entry.clone())),
+        }
+    }
+    if missing.is_empty() {
+        return entries;
+    }
+    missing.sort_by_key(|(after, _)| *after);
+    let mut missing = missing.into_iter().peekable();
+    let mut merged = Vec::with_capacity(entries.len() + missing.len());
+    for (index, entry) in entries.into_iter().enumerate() {
+        while let Some((_, gap)) = missing.next_if(|(after, _)| *after == index) {
+            merged.push(gap);
+        }
+        merged.push(entry);
+    }
+    merged.extend(missing.map(|(_, entry)| entry));
+    merged
 }
 
 fn trim<T>(past: &mut Vec<T>, limit: usize) {
@@ -987,6 +1014,7 @@ impl<O: Clone + PartialEq> Order<O> {
         let mut entries = std::mem::take(&mut self.past);
         entries.extend(self.current.take());
         entries.extend(self.upcoming.drain(..));
+        let mut entries = readmit(entries, &self.source);
         for entry in &mut entries {
             entry.kind = QueueKind::Context;
         }
@@ -1220,7 +1248,7 @@ mod tests {
     }
 
     #[test]
-    fn selecting_upcoming_moves_skipped_tracks_to_the_past() {
+    fn selecting_upcoming_drops_skipped_tracks_instead_of_the_past() {
         let mut past = vec![1];
         let mut current = Some(2);
         let mut upcoming = VecDeque::from([3, 4, 5]);
@@ -1232,7 +1260,7 @@ mod tests {
             1,
             |_| false
         ));
-        assert_eq!(past, [1, 2, 3]);
+        assert_eq!(past, [1, 2]);
         assert_eq!(current, Some(4));
         assert_eq!(upcoming, [5]);
 
@@ -1247,9 +1275,35 @@ mod tests {
             2,
             |entry| *entry == 3
         ));
-        assert_eq!(past, [1, 2, 4]);
+        assert_eq!(past, [1, 2]);
         assert_eq!(current, Some(5));
         assert_eq!(upcoming, [3, 6]);
+    }
+
+    #[test]
+    fn jumping_ahead_keeps_skipped_songs_out_of_the_history() {
+        let names = |order: &super::Order<()>| {
+            order
+                .past()
+                .map(|track| track.name.clone())
+                .collect::<Vec<_>>()
+        };
+        let mut order = super::Order::<()>::new(false);
+        let tracks = ["1", "2", "3", "4", "5"].map(track).to_vec();
+        order.start(tracks, 0, None);
+
+        let jumped = order.select(super::QueuePosition::Upcoming(2));
+
+        assert_eq!(jumped.map(|track| track.name), Some("4".to_owned()));
+        assert_eq!(names(&order), ["1"]);
+        let upcoming: Vec<_> = order.upcoming().map(|track| track.name.clone()).collect();
+        assert_eq!(upcoming, ["5"]);
+
+        // repeat all still loops the whole collection, the skipped songs included
+        order.advance();
+        order.rewind();
+        let looped: Vec<_> = order.tracks().map(|track| track.name.clone()).collect();
+        assert_eq!(looped, ["1", "2", "3", "4", "5"]);
     }
 
     #[test]
