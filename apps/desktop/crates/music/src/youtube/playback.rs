@@ -117,6 +117,13 @@ impl Source for AudioStream {
 }
 
 #[async_trait]
+impl crate::video::Ranges for ytmusic::VideoStream {
+    async fn range(&mut self, start: u64, end: u64) -> Result<Bytes> {
+        ytmusic::VideoStream::range(self, start, end).await
+    }
+}
+
+#[async_trait]
 impl Fetch for YouTube {
     type Loaded = Loaded;
     type Source = Trimmed<rodio::Decoder<Reader>>;
