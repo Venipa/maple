@@ -13,6 +13,7 @@ use music::{
 };
 use tokio::sync::{Semaphore, oneshot};
 
+use crate::guest_likes::GuestLikes;
 use crate::snapshot::{Kind, Remembered, Snapshots};
 use crate::{
     Io, Network, Outcome, Session, SessionEvent, SessionState, Target, Toast, Toasts, join, mosaic,
@@ -752,12 +753,22 @@ impl Library {
         S::hold(self, item.clone(), saved);
         let sweep = (announce && !saved).then(|| self.gather(S::FAMILY, cx));
 
+        // a guest has no account to rate on, so a track like stays on this machine
+        let kept = (!Shelf::of(&id).local() && self.session.read(cx).guest())
+            .then(|| (item.clone(), self.guests.clone()));
         let asked = id.clone();
+
         let answered = id.clone();
         let target = S::target(&id);
         let io = self.io.clone();
         let task = cx.spawn(async move |this, cx| {
-            let result = join(io.spawn(S::ask(client, asked, saved))).await;
+            let result = join(io.spawn(async move {
+                match kept.and_then(|(item, likes)| item.keep(&likes, saved)) {
+                    Some(result) => result,
+                    None => S::ask(client, asked, saved).await,
+                }
+            }))
+            .await;
             this.update(cx, |this, cx| {
                 let succeeded = result.is_ok();
                 S::requests(this).remove(&answered);
@@ -944,6 +955,10 @@ trait Savable: Clone + Send + Sized + 'static {
     fn gone(self) -> Gone;
     fn target(id: &str) -> Option<Target>;
     fn stamp_added(&mut self) {}
+    /// Keeps a guest's favorite on this machine, for the kinds that can be. `None` asks the provider.
+    fn keep(self, _likes: &GuestLikes, _saved: bool) -> Option<anyhow::Result<()>> {
+        None
+    }
     fn saved_now(library: &Library, id: &str) -> Option<Self>;
     fn requests(library: &mut Library) -> &mut HashMap<String, Task<()>>;
     fn hold(library: &mut Library, item: Self, saved: bool);
@@ -979,6 +994,10 @@ impl Savable for Track {
 
     fn stamp_added(&mut self) {
         self.added_at = Some(stamp());
+    }
+
+    fn keep(self, likes: &GuestLikes, saved: bool) -> Option<anyhow::Result<()>> {
+        Some(likes.set(&self, saved))
     }
 
     fn saved_now(library: &Library, id: &str) -> Option<Self> {
@@ -1282,6 +1301,10 @@ pub struct Library {
     reading: HashMap<String, Task<()>>,
     mosaics: HashMap<String, Task<()>>,
     snapshots: Snapshots,
+    /// The likes a guest keeps on this machine.
+    guests: GuestLikes,
+    /// Reads those likes into the shelf when a guest session starts.
+    guest_task: Option<Task<()>>,
     priming: [Option<Task<()>>; 2],
     /// Whether each shelf is done reading the last run's snapshot, found or not.
     primed: [bool; 2],
@@ -1313,6 +1336,7 @@ impl Library {
         session: Entity<Session>,
         io: Io,
         cache: storage::Cache,
+        database: storage::Database,
         cx: &mut Context<Self>,
     ) -> Self {
         cx.subscribe(&session, |this, session, event, cx| match event {
@@ -1325,6 +1349,7 @@ impl Library {
                     this.pin_targets_task = None;
                     this.pin_targets = None;
                     this.held_mut(Shelf::Streaming).clear(Shape::Saved);
+                    this.read_guest_likes(cx);
                     cx.notify();
                     return;
                 }
@@ -1420,6 +1445,8 @@ impl Library {
             reading: HashMap::new(),
             mosaics: HashMap::new(),
             snapshots: Snapshots::new(cache),
+            guests: GuestLikes::new(database),
+            guest_task: None,
             priming: [None, None],
             primed: [true, true],
             epochs: [0, 0],
@@ -1441,6 +1468,38 @@ impl Library {
             false => library.prime(Shelf::Local, cx),
         }
         library
+    }
+
+    /// Fills the streaming shelf with the likes a guest keeps on this machine, so Liked songs
+    /// and the hearts show them. A signed-in account's shelf is the provider's and is left alone.
+    fn read_guest_likes(&mut self, cx: &mut Context<Self>) {
+        let likes = self.guests.clone();
+        let io = self.io.clone();
+        self.guest_task = Some(cx.spawn(async move |this, cx| {
+            let read = io.spawn_blocking(move || likes.all()).await;
+            this.update(cx, |this, cx| {
+                if !this.session.read(cx).guest() {
+                    return;
+                }
+                match read {
+                    Ok(Ok(tracks)) => {
+                        let held = this.held_mut(Shelf::Streaming);
+                        held.state = LibraryState::Ready(Ready {
+                            tracks: tracks.into(),
+                            ..Ready::default()
+                        });
+                    }
+                    Ok(Err(error)) => {
+                        log::warn!("library: cannot read the guest likes: {error:#}");
+                    }
+                    Err(error) => {
+                        log::warn!("library: cannot read the guest likes: {error:#}");
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
     }
 
     /// Puts the last run's rows on a shelf while this run's are still on their way, so a launch
@@ -1993,6 +2052,7 @@ impl Library {
         };
         let sweep = (!present).then(|| self.gather(gone.family(), cx));
         let asked = id.clone();
+
         let answered = id.clone();
         let io = self.io.clone();
         let task = cx.spawn(async move |this, cx| {

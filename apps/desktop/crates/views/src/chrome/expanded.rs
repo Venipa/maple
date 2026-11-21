@@ -2,7 +2,7 @@ use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{
     Animation, AnimationExt as _, App, Context, Entity, Global, Hsla, Render, SharedString,
-    StyleRefinement, Window, div, linear_color_stop, linear_gradient,
+    StyleRefinement, Window, div, linear_color_stop, linear_gradient, px,
 };
 use i18n::t;
 use router::{Destination, navigate};
@@ -16,9 +16,12 @@ use crate::chrome::{Aside, Chrome, PlayerBar};
 
 /// How much of the cover's colour the player's background takes at its brightest corner.
 const TINT: f32 = 0.34;
-/// The share of the content width the cover takes beside the tabs, and the share of the
-/// height it may take when the player stacks.
-const COVER_SHARE: f32 = 0.38;
+/// The widest the cover and the queue column grow, and the gap between them, in logical pixels.
+/// The pair is centred in the content area, so what is left over splits evenly on both sides.
+const COVER_MAX: f32 = 560.;
+const QUEUE_MAX: f32 = 620.;
+const PAIR_GAP: f32 = 56.;
+/// The share of the height the cover may take when the player stacks.
 const STACKED_SHARE: f32 = 0.4;
 /// How far below its place the player starts, as a share of its height, when it slides up.
 const RISE: f32 = 0.12;
@@ -180,7 +183,11 @@ impl ExpandedPlayer {
     fn playing(&self, side: gpui::Pixels, window: &Window, cx: &App) -> impl IntoElement {
         let theme = cx.theme();
         let shown = self.playback.read(cx).shown_track(cx);
-        let cover = shown.as_ref().and_then(|track| track.cover.clone());
+        let edge = (side * window.scale_factor()).ceil().as_f32() as u32;
+        let cover = shown
+            .as_ref()
+            .and_then(|track| track.cover.as_deref())
+            .map(|cover| music::cover::enlarged(cover, edge));
         let side = snapped(side, window);
 
         div()
@@ -275,7 +282,8 @@ impl Render for ExpandedPlayer {
             - pad * 2.;
         let cover = match side_by_side {
             // leave room under the cover for the title and artists
-            true => (content * COVER_SHARE)
+            true => px(COVER_MAX)
+                .min((content - pad * 2. - px(PAIR_GAP)) * 0.45)
                 .min(height - theme.metrics.list_row * 2.)
                 .max(theme.metrics.cover),
             false => (content - pad * 2.)
@@ -297,13 +305,17 @@ impl Render for ExpandedPlayer {
             .role(Role::Group)
             .aria_label(t!("player-expanded"))
             .absolute()
+            .occlude()
             .top_0()
             .left_0()
             .right_0()
             .bottom(bottom)
             .flex()
-            .when_else(side_by_side, |this| this.flex_row(), |this| this.flex_col())
-            .gap(pad)
+            .when_else(
+                side_by_side,
+                |this| this.flex_row().justify_center().gap(px(PAIR_GAP)),
+                |this| this.flex_col().gap(pad),
+            )
             .p(pad)
             .bg(theme.background)
             .when_some(tint, |this, tint| {
@@ -324,6 +336,7 @@ impl Render for ExpandedPlayer {
                     .min_w_0()
                     .min_h_0()
                     .gap_3()
+                    .max_w(px(QUEUE_MAX))
                     .child(self.tabs(tab, cx))
                     .child(div().flex_1().min_h_0().child(self.pane(tab, cx))),
             );
