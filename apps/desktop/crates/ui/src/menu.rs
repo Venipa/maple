@@ -587,6 +587,8 @@ pub struct Menu {
     deferred: bool,
     scrollbar: Option<Entity<Scrollbar>>,
     header: Option<AnyElement>,
+    /// What stays pinned under the scrolling rows.
+    footer: Option<AnyElement>,
     search: Option<MenuSearch>,
     hover_guard: Option<SubmenuState>,
     /// The states of the submenus this submenu sits inside, outermost first.
@@ -611,6 +613,7 @@ impl Menu {
             deferred: true,
             scrollbar: None,
             header: None,
+            footer: None,
             search: None,
             hover_guard: None,
             outer: Vec::new(),
@@ -704,6 +707,12 @@ impl Menu {
         self
     }
 
+    /// Pins `footer` under the rows, which scroll above it.
+    pub fn footer(mut self, footer: impl IntoElement) -> Self {
+        self.footer = Some(footer.into_any_element());
+        self
+    }
+
     /// Draws `search` as the header. The arrow keys and Enter then walk and pick the rows
     /// that can be clicked, and the field keeps focus for as long as the menu is drawn.
     pub fn search(mut self, search: MenuSearch) -> Self {
@@ -758,6 +767,7 @@ impl RenderOnce for Menu {
             deferred: should_defer,
             scrollbar,
             header,
+            footer,
             search,
             hover_guard,
             outer,
@@ -1187,6 +1197,20 @@ impl RenderOnce for Menu {
                 })
                 .child(div().w_full().child(header))
                 .child(body)
+                .into_any_element(),
+            None => body,
+        };
+        let body = match footer {
+            Some(footer) => div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .w_full()
+                .min_w_0()
+                .min_h_0()
+                .gap_1()
+                .child(body)
+                .child(div().w_full().flex_none().child(footer))
                 .into_any_element(),
             None => body,
         };

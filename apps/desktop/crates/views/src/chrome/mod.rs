@@ -1,3 +1,4 @@
+mod account_menu;
 mod aside;
 mod downloads;
 mod expanded;
