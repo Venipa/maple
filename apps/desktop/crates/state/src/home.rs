@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{App, Context, Entity, Task};
-use music::{GenreItem, GenreSection, HomeFeed, MusicApi, Track};
+use music::{GenreItem, GenreSection, HomeChip, HomeFeed, MusicApi, Track};
 
 use crate::{Io, Library, LibraryPart, LibraryState, Network, Session, SessionEvent, Shelf, join};
 
@@ -26,6 +26,16 @@ const PICKS_LIMIT: usize = 30;
 /// lists.
 const RECENT_LIMIT: usize = 10;
 
+/// What the home feed is narrowed to: nothing, the files on this computer, or one of the
+/// provider's mood chips by its params.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum HomeFilter {
+    #[default]
+    All,
+    Local,
+    Chip(String),
+}
+
 pub struct Home {
     library: Entity<Library>,
     session: Entity<Session>,
@@ -35,11 +45,14 @@ pub struct Home {
     /// The tracks that follow the recent ones: the provider's Quick picks, or a mix from the
     /// library when the provider has none.
     picks: Rc<Vec<Track>>,
-    /// `recent` and then `picks`, up to `PICKS_LIMIT`, which is what the page draws as Quick
-    /// picks.
+    /// `picks` without the tracks in `recent`, up to `PICKS_LIMIT`, which is what the page
+    /// draws as Quick picks.
     quick_picks: Rc<Vec<GenreItem>>,
     picks_seed: u64,
     sections: Rc<Vec<GenreSection>>,
+    /// The mood chips of the unnarrowed feed, kept while a filter is chosen so the row holds.
+    chips: Rc<Vec<HomeChip>>,
+    filter: HomeFilter,
     feeding: bool,
     /// Why the last fetch brought nothing, kept until a lot lands.
     error: Option<String>,
@@ -68,6 +81,8 @@ impl Home {
             SessionEvent::SignedIn => this.reload(cx),
             SessionEvent::SignedOut => {
                 this.clear();
+                this.chips = Rc::new(Vec::new());
+                this.filter = HomeFilter::All;
                 cx.notify();
             }
             SessionEvent::LocalChanged => {
@@ -96,6 +111,8 @@ impl Home {
             quick_picks: Rc::new(Vec::new()),
             picks_seed,
             sections: Rc::new(Vec::new()),
+            chips: Rc::new(Vec::new()),
+            filter: HomeFilter::All,
             feeding: false,
             error: None,
             failures: 0,
@@ -116,11 +133,38 @@ impl Home {
         self.feeding
     }
 
+    /// The mood chips the provider offers, empty without an account.
+    pub fn chips(&self) -> Rc<Vec<HomeChip>> {
+        self.chips.clone()
+    }
+
+    pub fn filter(&self) -> &HomeFilter {
+        &self.filter
+    }
+
+    /// Narrows the feed to `filter` and loads it again; choosing the one in place does nothing.
+    pub fn select(&mut self, filter: HomeFilter, cx: &mut Context<Self>) {
+        if self.filter == filter {
+            return;
+        }
+        self.filter = filter;
+        self.reload(cx);
+    }
+
+    /// What the provider listed as played lately, the way it came, up to `RECENT_LIMIT`.
+    pub fn recent(&self) -> Rc<Vec<GenreItem>> {
+        self.recent.clone()
+    }
+
     /// Why the page is empty, when the feed failed rather than came back empty. Nothing while
     /// a fetch is in flight or the page has anything to draw, Quick picks mixed from the library
     /// included, so the failure only shows where there is nothing else.
     pub fn error(&self) -> Option<&str> {
-        match self.feeding || !self.sections.is_empty() || !self.quick_picks.is_empty() {
+        match self.feeding
+            || !self.sections.is_empty()
+            || !self.quick_picks.is_empty()
+            || !self.recent.is_empty()
+        {
             true => None,
             false => self.error.as_deref(),
         }
@@ -135,7 +179,8 @@ impl Home {
 
     fn client(&self, cx: &App) -> Option<Arc<dyn MusicApi>> {
         let session = self.session.read(cx);
-        if session.guest() && session.local_client().is_some() {
+        if (self.filter == HomeFilter::Local || session.guest()) && session.local_client().is_some()
+        {
             session.local_client()
         } else {
             session.client()
@@ -144,7 +189,7 @@ impl Home {
 
     fn shelf(&self, cx: &App) -> Shelf {
         let session = self.session.read(cx);
-        if session.guest() {
+        if session.guest() || self.filter == HomeFilter::Local {
             Shelf::Local
         } else {
             Shelf::Streaming
@@ -195,8 +240,13 @@ impl Home {
         self.feeding = true;
         self.error = None;
         let io = self.io.clone();
+        let chip = match &self.filter {
+            HomeFilter::Chip(params) => Some(params.clone()),
+            _ => None,
+        };
         self.task = Some(cx.spawn(async move |this, cx| {
-            let opened = join(io.spawn(async move { client.home_paged().await })).await;
+            let opened =
+                join(io.spawn(async move { client.home_paged(chip.as_deref()).await })).await;
             let mut feed = match opened {
                 Ok(feed) => feed,
                 Err(error) => {
@@ -265,6 +315,7 @@ impl Home {
             .clone()
             .filter(|picks| picks.starts_with(&self.picks));
         held |= !grown || (feed.quick_picks.is_some() && quick_picks.is_none());
+        let chips = feed.chips.clone();
 
         self.pending = held.then_some(feed);
         self.take(
@@ -272,6 +323,7 @@ impl Home {
                 listen_again,
                 quick_picks,
                 sections,
+                chips,
             },
             cx,
         );
@@ -287,13 +339,16 @@ impl Home {
         }
         self.merge();
         self.sections = Rc::new(pruned(&feed.sections));
+        if self.filter == HomeFilter::All && !feed.chips.is_empty() {
+            self.chips = Rc::new(feed.chips);
+        }
         self.name_playlists(feed.sections, cx);
     }
 
-    /// Rebuilds what the page draws as Quick picks: the recent items, then the picks that are
-    /// not among them already, up to `PICKS_LIMIT`.
+    /// Rebuilds what the page draws as Quick picks: the picks that are not among the recent
+    /// items already, since the page shows those on their own, up to `PICKS_LIMIT`.
     fn merge(&mut self) {
-        let mut quick_picks = self.recent.as_ref().clone();
+        let mut quick_picks = Vec::new();
         let played: HashSet<&str> = self
             .recent
             .iter()
@@ -376,9 +431,8 @@ impl Home {
         }));
     }
 
-    /// What the page draws as Quick picks: what the provider listed as played lately, mixed,
-    /// tracks beside albums, playlists and artists in the provider's own order, and after
-    /// them the provider's picks, up to `PICKS_LIMIT` rows in all.
+    /// What the page draws as Quick picks: the provider's picks, or the library mix in their
+    /// place, without what it listed as played lately, up to `PICKS_LIMIT` rows.
     pub fn quick_picks(&self) -> Rc<Vec<GenreItem>> {
         self.quick_picks.clone()
     }
@@ -397,7 +451,9 @@ impl Home {
     /// while the account is still being restored or the feed is in flight, and never over picks
     /// already there. A signed-out run has no feed, so it mixes as soon as the library is ready.
     fn mix(&mut self, cx: &mut Context<Self>) {
-        if self.feeding || !self.picks.is_empty() || self.session.read(cx).is_pending() {
+        let narrowed = matches!(self.filter, HomeFilter::Chip(_));
+        if narrowed || self.feeding || !self.picks.is_empty() || self.session.read(cx).is_pending()
+        {
             return;
         }
         let shelf = self.shelf(cx);
