@@ -10,6 +10,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - Settings > Player bar > Progress bar style draws the seek bar as a thin line, the Material track or a wavy track that moves while music plays.
+- Settings > Appearance offers Material Symbols Rounded as an icon set.
 - The expanded player tints the whole window, and the Quiet bars open it with a click on the bar.
 - Search sits in the middle of the title bar with YouTube suggestions and top results as you type. Ctrl+K or / focuses it from anywhere.
 - Explore page with new releases, charts and moods and genres.
