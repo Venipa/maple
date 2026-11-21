@@ -70,6 +70,35 @@ pub struct Credit {
     pub id: Option<String>,
 }
 
+/// Where a track's picture streams from: one DASH video-only stream, fetched with ranged
+/// requests like the audio. It carries no sound; the track's audio stream does. The ranges are
+/// inclusive at both ends.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VideoSource {
+    pub url: String,
+    /// The user agent the stream host expects the requests to carry.
+    pub user_agent: &'static str,
+    pub mime: String,
+    pub codec: String,
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub bitrate: u32,
+    pub content_length: Option<u64>,
+    /// Where the container header sits, the fMP4 `moov` or the WebM tracks.
+    pub init_range: Option<(u64, u64)>,
+    /// Where the segment index sits, the fMP4 `sidx` or the WebM cues.
+    pub index_range: Option<(u64, u64)>,
+}
+
+/// The two ids a provider links for its Song | Video switch: the album recording and its music
+/// video. Each plays with its own sound, so swapping is a load of the other id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Counterpart {
+    pub song_id: String,
+    pub video_id: String,
+}
+
 /// A song or episode as a provider lists it. The default is an unplayable track with no id, so a
 /// caller that builds one from `..Default::default()` sets `playable` itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

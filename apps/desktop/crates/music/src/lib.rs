@@ -45,13 +45,15 @@ use async_trait::async_trait;
 use jiff::fmt::temporal::DateTimeParser;
 
 pub use audio::Meter;
+pub use engine::Clock;
 pub use equalizer::Equalizer;
 pub use models::{
     Album, AlbumCatalogue, AlbumDetail, Arrival, Artist, ArtistCatalogue, ArtistProfile, ArtistRef,
-    Contributor, CoverSize, Credit, Found, Genre, GenreDetail, GenreItem, GenreSection, HomeFeed,
-    ImportedPlaylist, Lyrics, LyricsHit, LyricsLane, LyricsLine, LyricsQuery, LyricsWord,
-    PinOutcome, PinTarget, PinTargetKind, Playlist, PlaylistDetail, ReleaseType, RomanizedText,
-    SavedArtist, Track, TrackKey, TrackTags, UserDetail, UserProfile, Voice, WritingSystem,
+    Contributor, Counterpart, CoverSize, Credit, Found, Genre, GenreDetail, GenreItem,
+    GenreSection, HomeFeed, ImportedPlaylist, Lyrics, LyricsHit, LyricsLane, LyricsLine,
+    LyricsQuery, LyricsWord, PinOutcome, PinTarget, PinTargetKind, Playlist, PlaylistDetail,
+    ReleaseType, RomanizedText, SavedArtist, Track, TrackKey, TrackTags, UserDetail, UserProfile,
+    VideoSource, Voice, WritingSystem,
 };
 pub use output::{Server as SoundServer, missing_bridge};
 pub use redact::redact;
@@ -494,6 +496,18 @@ pub trait MusicApi: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// The video-only stream of `track_id`, at most `max_height` lines tall, for a provider that
+    /// serves music videos. Defaults to none, as for local files.
+    async fn video_stream(&self, _track_id: &str, _max_height: u32) -> Result<Option<VideoSource>> {
+        Ok(None)
+    }
+
+    /// The song and music video linked to `track_id`, either of which it may be. Defaults to
+    /// none, as for local files.
+    async fn counterpart(&self, _track_id: &str) -> Result<Option<Counterpart>> {
+        Ok(None)
+    }
+
     /// The songs the account uploaded to the provider. Defaults to none.
     async fn uploaded_tracks(&self) -> Result<Vec<Track>> {
         Ok(Vec::new())
@@ -768,6 +782,12 @@ pub trait Player: Send + Sync {
     fn set_gain(&self, gain: f32);
 
     fn spectrum(&self) -> Option<Spectrum> {
+        None
+    }
+
+    /// A cheap, shared read of where the sound being heard is, for a picture that follows the
+    /// audio every frame. `None` for an engine that keeps no such count.
+    fn clock(&self) -> Option<Clock> {
         None
     }
 

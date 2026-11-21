@@ -183,9 +183,24 @@ pub fn start<F: Fetch>(
     let name = fetch.name();
     let shelf = fetch.shelf().cloned();
     let offline = fetch.plays_offline();
+    let (cue, written) = Cue::new();
+    let heard = Heard::default();
+    let clock = Clock {
+        heard: heard.clone(),
+        cue: cue.clone(),
+    };
     let spawned = std::thread::Builder::new()
         .name(format!("{name}-playback"))
-        .spawn(move || run(Arc::new(fetch), config, command_rx, events, engine_spectrum));
+        .spawn(move || {
+            run(
+                Arc::new(fetch),
+                config,
+                command_rx,
+                events,
+                engine_spectrum,
+                (cue, written, heard),
+            )
+        });
     if let Err(error) = spawned {
         log::error!("playback: cannot spawn the {name} engine thread: {error}");
     }
@@ -195,6 +210,7 @@ pub fn start<F: Fetch>(
             spectrum,
             shelf,
             offline,
+            clock,
         }),
         Box::new(Events(event_rx)),
     )
@@ -262,6 +278,7 @@ struct Handle {
     shelf: Option<Shelf>,
     /// Whether what is on the shelf plays with no network, as [`Fetch::plays_offline`] said.
     offline: bool,
+    clock: Clock,
 }
 
 impl Player for Handle {
@@ -314,6 +331,10 @@ impl Player for Handle {
 
     fn spectrum(&self) -> Option<Spectrum> {
         Some(self.spectrum.clone())
+    }
+
+    fn clock(&self) -> Option<Clock> {
+        Some(self.clock.clone())
     }
 
     fn download(&self, track_id: &str, progress: Fraction) -> BoxFuture<'static, Result<()>> {
@@ -457,6 +478,7 @@ fn run<F: Fetch>(
     commands: UnboundedReceiver<Command>,
     events: UnboundedSender<PlaybackEvent>,
     spectrum: Spectrum,
+    output: Output,
 ) {
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -468,7 +490,9 @@ fn run<F: Fetch>(
             return;
         }
     };
-    runtime.block_on(engine_loop(fetch, config, commands, events, spectrum));
+    runtime.block_on(engine_loop(
+        fetch, config, commands, events, spectrum, output,
+    ));
 }
 
 async fn engine_loop<F: Fetch>(
@@ -477,10 +501,9 @@ async fn engine_loop<F: Fetch>(
     mut commands: UnboundedReceiver<Command>,
     events: UnboundedSender<PlaybackEvent>,
     spectrum: Spectrum,
+    (cue, mut written, heard): Output,
 ) {
-    let (cue, mut written) = Cue::new();
     let (changed, mut gone) = unbounded_channel();
-    let heard = Heard::default();
     let heard_audio = heard.clone();
     let chain = Chain {
         volume: Volume::new(config.gain),
@@ -1052,6 +1075,30 @@ impl Mark {
         let mine = cue.played().saturating_sub(self.offset);
         let frames = mine / u64::from(self.channels).max(1);
         self.base + Duration::from_secs_f64(frames as f64 / f64::from(self.rate).max(1.0))
+    }
+}
+
+/// The output's queue, the receiver its armed writes report to, and the mark of the track
+/// being heard: made by [`start`] so the [`Clock`] it hands out reads the same ones.
+type Output = (Cue, UnboundedReceiver<()>, Heard);
+
+/// Where the sound being heard is, read without asking the engine: what a picture that follows
+/// the audio frame by frame reads. It counts the samples the output has drawn, so it holds
+/// still while paused and stalled. A read takes one uncontended lock and a few atomics.
+#[derive(Clone)]
+pub struct Clock {
+    heard: Heard,
+    cue: Cue,
+}
+
+impl Clock {
+    /// The track being heard and how far into it. `None` while nothing plays and while a load
+    /// or seek has cleared the output and no sound from the new place has been heard yet.
+    pub fn now(&self) -> Option<(String, Duration)> {
+        match self.cue.cleared() {
+            true => None,
+            false => self.heard.position(&self.cue),
+        }
     }
 }
 
@@ -1633,5 +1680,36 @@ mod tests {
         let (cue, _written) = Cue::new();
         cue.arm();
         assert_eq!(mark.at(&cue), Duration::from_secs(10));
+    }
+
+    /// The clock reads the shared mark and sample count, and says nothing across a clear.
+    #[test]
+    fn the_clock_follows_the_samples_heard() {
+        let (cue, _written) = Cue::new();
+        let heard = Heard::default();
+        let clock = Clock {
+            heard: heard.clone(),
+            cue: cue.clone(),
+        };
+        assert_eq!(clock.now(), None);
+        heard.set(Some(Mark {
+            id: "one".to_owned(),
+            channels: 2,
+            rate: 48_000,
+            base: Duration::from_secs(10),
+            offset: 0,
+        }));
+        cue.heard_for_test(2 * 48_000);
+        assert_eq!(
+            clock.now(),
+            Some(("one".to_owned(), Duration::from_secs(11)))
+        );
+        cue.clear();
+        assert_eq!(clock.now(), None);
+        cue.arm();
+        assert_eq!(
+            clock.now(),
+            Some(("one".to_owned(), Duration::from_secs(10)))
+        );
     }
 }

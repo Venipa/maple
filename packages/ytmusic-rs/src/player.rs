@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::client::{NetworkBlocked, YtMusic};
 use crate::context::{Client, random_string};
-use crate::models::AudioFormat;
+use crate::models::{AudioFormat, VideoFormat};
 use crate::stream::AudioStream;
 
 const CHUNK: u64 = 1024 * 1024;
@@ -354,6 +354,77 @@ impl YtMusic {
         client: Client,
         choice: Choice,
     ) -> Result<(Ciphered, Arc<crate::deobf::Solver>)> {
+        let (formats, solver) = self.adaptive_formats(video_id, client).await?;
+        let audio: Vec<Ciphered> = formats
+            .iter()
+            .filter_map(|format| ciphered(format, "audio/"))
+            .collect();
+        log::debug!(
+            "player: {} offers {video_id} as {}",
+            client.name(),
+            offered(audio.iter().map(|format| (format.itag, format.bitrate)))
+        );
+        let chosen = match choice {
+            Choice::Itag(itag) => audio
+                .into_iter()
+                .find(|format| format.itag == itag)
+                .with_context(|| format!("itag {itag} is no longer offered for {video_id}"))?,
+            Choice::Premium => {
+                let premium = audio
+                    .into_iter()
+                    .filter(|format| PREMIUM.contains(&format.itag))
+                    .collect();
+                choose(premium, None, |format| (&format.mime, format.bitrate)).ok_or_else(|| {
+                    anyhow::Error::new(NoPremiumStream)
+                        .context(format!("{} offers no premium stream", client.name()))
+                })?
+            }
+            Choice::Within(ceiling) => {
+                choose(audio, ceiling, |format| (&format.mime, format.bitrate))
+                    .with_context(|| format!("no addressable audio stream for {video_id}"))?
+            }
+        };
+        Ok((chosen, solver))
+    }
+
+    /// The signed-in client's video-only stream for `video_id`, at most `max_height` lines
+    /// tall as [`choose_video`] picks it, deciphered and with a proof-of-origin token on its
+    /// url exactly like an audio stream. Its sound is the track's audio stream. Only a
+    /// signed-in session asks, since that is the one path Maple keeps a token for.
+    pub async fn video_format(&self, video_id: &str, max_height: u32) -> Result<VideoFormat> {
+        if !self.is_cookie_auth() {
+            bail!("video streams are only asked for by a signed-in session");
+        }
+        let (formats, solver) = self.adaptive_formats(video_id, Client::Music).await?;
+        let video: Vec<Ciphered> = formats
+            .iter()
+            .filter_map(|format| ciphered(format, "video/"))
+            .collect();
+        log::debug!(
+            "player: {} offers {video_id} video as {}",
+            Client::Music.name(),
+            video
+                .iter()
+                .map(|format| format!("{}:{}p:{}", format.itag, format.height, format.codec))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        let chosen = choose_video(video, max_height, |format| {
+            (&format.codec, format.height, format.fps, format.bitrate)
+        })
+        .with_context(|| format!("no h.264 or vp9 video stream for {video_id}"))?;
+        let token = self.po_token(video_id).await;
+        let url = decipher(&solver, &chosen).await?;
+        Ok(chosen.into_video(with_pot(&url, &token), Client::Music))
+    }
+
+    /// Every adaptive format `client` offers for `video_id`, audio and video, still ciphered,
+    /// and the solver that deciphers them.
+    async fn adaptive_formats(
+        &self,
+        video_id: &str,
+        client: Client,
+    ) -> Result<(Vec<Value>, Arc<crate::deobf::Solver>)> {
         let solver = self.solver().await?;
         log::debug!(
             "player: asking {} for {video_id}, player {} sts {}",
@@ -388,36 +459,8 @@ impl YtMusic {
         let response = self
             .execute_visiting("player", client, payload, signed_in, visitor.as_deref())
             .await?;
-        let audio: Vec<Ciphered> = playable(&response, video_id)?
-            .iter()
-            .filter_map(ciphered)
-            .collect();
-        log::debug!(
-            "player: {} offers {video_id} as {}",
-            client.name(),
-            offered(audio.iter().map(|format| (format.itag, format.bitrate)))
-        );
-        let chosen = match choice {
-            Choice::Itag(itag) => audio
-                .into_iter()
-                .find(|format| format.itag == itag)
-                .with_context(|| format!("itag {itag} is no longer offered for {video_id}"))?,
-            Choice::Premium => {
-                let premium = audio
-                    .into_iter()
-                    .filter(|format| PREMIUM.contains(&format.itag))
-                    .collect();
-                choose(premium, None, |format| (&format.mime, format.bitrate)).ok_or_else(|| {
-                    anyhow::Error::new(NoPremiumStream)
-                        .context(format!("{} offers no premium stream", client.name()))
-                })?
-            }
-            Choice::Within(ceiling) => {
-                choose(audio, ceiling, |format| (&format.mime, format.bitrate))
-                    .with_context(|| format!("no addressable audio stream for {video_id}"))?
-            }
-        };
-        Ok((chosen, solver))
+        let formats = playable(&response, video_id)?.clone();
+        Ok((formats, solver))
     }
 
     async fn guest_player(&self, video_id: &str) -> Result<Value> {
@@ -554,9 +597,33 @@ struct Ciphered {
     loudness_db: Option<f32>,
     url: String,
     signature: Option<(String, String)>,
+    /// The picture of a video format, zero for audio.
+    width: u32,
+    height: u32,
+    fps: u32,
+    init_range: Option<(u64, u64)>,
+    index_range: Option<(u64, u64)>,
 }
 
 impl Ciphered {
+    /// The video stream once `url` is the deciphered url, fetched as `client` would.
+    fn into_video(self, url: String, client: Client) -> VideoFormat {
+        VideoFormat {
+            itag: self.itag,
+            url,
+            mime: self.mime,
+            codec: self.codec,
+            width: self.width,
+            height: self.height,
+            fps: self.fps,
+            bitrate: self.bitrate,
+            content_length: self.content_length,
+            init_range: self.init_range,
+            index_range: self.index_range,
+            user_agent: client.user_agent(),
+        }
+    }
+
     /// The playable format once `url` is the deciphered url, fetched as `client` would.
     fn into_format(self, url: String, client: Client) -> AudioFormat {
         AudioFormat {
@@ -583,11 +650,18 @@ async fn signed(
     Ok(chosen.into_format(with_pot(&url, token), Client::Music))
 }
 
-fn ciphered(format: &Value) -> Option<Ciphered> {
+/// A format of `kind` (`"audio/"` or `"video/"`) as a player answer lists it, url or cipher.
+fn ciphered(format: &Value, kind: &str) -> Option<Ciphered> {
     let mime = format.get("mimeType").and_then(Value::as_str)?;
-    if !mime.starts_with("audio/") {
+    if !mime.starts_with(kind) {
         return None;
     }
+    let number = |key: &str| format.get(key).and_then(Value::as_u64).unwrap_or(0) as u32;
+    let span = |key: &str| {
+        let range = format.get(key)?;
+        let at = |end: &str| range.get(end)?.as_str()?.parse::<u64>().ok();
+        Some((at("start")?, at("end")?))
+    };
     let (url, signature) = match format.get("signatureCipher").and_then(Value::as_str) {
         Some(cipher) => {
             let held = reqwest::Url::parse(&format!("https://cipher/?{cipher}")).ok()?;
@@ -622,6 +696,11 @@ fn ciphered(format: &Value) -> Option<Ciphered> {
             .map(|db| db as f32),
         url,
         signature,
+        width: number("width"),
+        height: number("height"),
+        fps: number("fps"),
+        init_range: span("initRange"),
+        index_range: span("indexRange"),
     })
 }
 
@@ -769,6 +848,38 @@ fn choose<T>(formats: Vec<T>, ceiling: Option<u32>, key: impl Fn(&T) -> (&str, u
     }
 }
 
+/// The video stream to show out of `formats`, read through `key` as codec, height, frame rate
+/// and bitrate. Only H.264 (`avc1`) and VP9 are candidates, since those are the decoders the
+/// video lane carries; AV1 is never chosen. Among the streams at or below `max_height`, H.264
+/// wins over VP9, then the tallest, then 30 fps or less, then the higher bitrate. When every
+/// stream is taller it takes the shortest one, H.264 first.
+fn choose_video<T>(
+    formats: Vec<T>,
+    max_height: u32,
+    key: impl Fn(&T) -> (&str, u32, u32, u32),
+) -> Option<T> {
+    let vp9 = |format: &T| {
+        let codec = key(format).0;
+        match codec.starts_with("avc1") {
+            true => Some(false),
+            false => (codec.starts_with("vp9") || codec.starts_with("vp09")).then_some(true),
+        }
+    };
+    let (within, above): (Vec<T>, Vec<T>) = formats
+        .into_iter()
+        .filter(|format| vp9(format).is_some())
+        .partition(|format| key(format).1 <= max_height);
+    match within.is_empty() {
+        true => above
+            .into_iter()
+            .min_by_key(|format| (key(format).1, vp9(format))),
+        false => within.into_iter().max_by_key(|format| {
+            let (_, height, fps, bitrate) = key(format);
+            (vp9(format) == Some(false), height, fps <= 30, bitrate)
+        }),
+    }
+}
+
 /// The streams a player answer offered, as `itag@kbps` pairs for a log line.
 fn offered(formats: impl Iterator<Item = (u32, u32)>) -> String {
     formats
@@ -859,6 +970,119 @@ mod tests {
         assert_eq!(parsed.codec, "mp4a.40.2");
         assert_eq!(parsed.duration, Some(Duration::from_secs(185)));
         assert_eq!(parsed.content_length, Some(3_200_000));
+    }
+
+    fn video(itag: u32, codec: &str, height: u32, fps: u32) -> Value {
+        let container = match codec.starts_with("avc1") {
+            true => "mp4",
+            false => "webm",
+        };
+        json!({
+            "itag": itag,
+            "mimeType": format!("video/{container}; codecs=\"{codec}\""),
+            "url": format!("https://example.com/{itag}"),
+            "bitrate": height * 2000,
+            "width": height * 16 / 9,
+            "height": height,
+            "fps": fps,
+            "contentLength": "4000000",
+            "initRange": { "start": "0", "end": "740" },
+            "indexRange": { "start": "741", "end": "1500" },
+        })
+    }
+
+    fn pick(formats: &[Value], max_height: u32) -> Option<u32> {
+        let parsed = formats
+            .iter()
+            .filter_map(|format| ciphered(format, "video/"))
+            .collect();
+        choose_video(parsed, max_height, |format| {
+            (&format.codec, format.height, format.fps, format.bitrate)
+        })
+        .map(|format| format.itag)
+    }
+
+    #[test]
+    fn parses_a_video_format_and_leaves_it_out_of_audio() {
+        let format = video(136, "avc1.4d401f", 720, 30);
+        assert!(ciphered(&format, "audio/").is_none());
+        let parsed = ciphered(&format, "video/").unwrap();
+        assert_eq!((parsed.width, parsed.height, parsed.fps), (1280, 720, 30));
+        assert_eq!(parsed.codec, "avc1.4d401f");
+        assert_eq!(parsed.init_range, Some((0, 740)));
+        assert_eq!(parsed.index_range, Some((741, 1500)));
+        assert_eq!(parsed.content_length, Some(4_000_000));
+        let ciphered_video = json!({
+            "itag": 137,
+            "mimeType": "video/mp4; codecs=\"avc1.640028\"",
+            "signatureCipher": "s=abc&sp=sig&url=https%3A%2F%2Fx%2Fv",
+            "height": 1080,
+        });
+        let parsed = ciphered(&ciphered_video, "video/").unwrap();
+        assert_eq!(parsed.url, "https://x/v");
+        assert_eq!(parsed.signature, Some(("sig".into(), "abc".into())));
+    }
+
+    #[test]
+    fn chooses_h264_within_the_cap_then_vp9() {
+        let ladder = [
+            video(134, "avc1.4d401e", 360, 30),
+            video(136, "avc1.4d401f", 720, 30),
+            video(298, "avc1.4d4020", 720, 60),
+            video(137, "avc1.640028", 1080, 30),
+            video(247, "vp9", 720, 30),
+            video(398, "av01.0.05M.08", 720, 30),
+        ];
+        assert_eq!(pick(&ladder, 720), Some(136));
+        assert_eq!(pick(&ladder, 1080), Some(137));
+        assert_eq!(pick(&ladder, 480), Some(134));
+        // Every stream taller than the cap: the shortest.
+        assert_eq!(pick(&ladder, 240), Some(134));
+        let no_h264 = [
+            video(247, "vp9", 720, 30),
+            video(398, "av01.0.05M.08", 720, 30),
+        ];
+        assert_eq!(pick(&no_h264, 720), Some(247));
+        assert_eq!(pick(&[video(398, "av01.0.05M.08", 720, 30)], 720), None);
+    }
+
+    /// Logs what YouTube offers a signed-out listener for a known music video, through the two
+    /// tokenless clients Maple asks. Run with
+    /// `cargo test -p ytmusic guest_video_formats -- --ignored --nocapture`.
+    #[tokio::test]
+    #[ignore = "asks YouTube over the network"]
+    async fn guest_video_formats() {
+        const MUSIC_VIDEO: &str = "dQw4w9WgXcQ";
+        let api = YtMusic::anonymous();
+        let list = |formats: &[Value]| {
+            formats
+                .iter()
+                .map(|format| {
+                    format!(
+                        "{} {} {}p {}",
+                        format["itag"],
+                        format["mimeType"].as_str().unwrap_or("?"),
+                        format["height"].as_u64().unwrap_or(0),
+                        match format.get("url") {
+                            Some(_) => "url",
+                            None => "cipher",
+                        }
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n  ")
+        };
+        match api.guest_player(MUSIC_VIDEO).await {
+            Ok(response) => match playable(&response, MUSIC_VIDEO) {
+                Ok(formats) => println!("visionos:\n  {}", list(formats)),
+                Err(error) => println!("visionos: {error:#}"),
+            },
+            Err(error) => println!("visionos: {error:#}"),
+        }
+        match api.adaptive_formats(MUSIC_VIDEO, Client::Embedded).await {
+            Ok((formats, _)) => println!("embedded:\n  {}", list(&formats)),
+            Err(error) => println!("embedded: {error:#}"),
+        }
     }
 
     #[test]
