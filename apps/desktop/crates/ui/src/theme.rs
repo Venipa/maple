@@ -547,6 +547,7 @@ impl Theme {
 
     pub fn tinted(mut self, tint: Hsla) -> Self {
         let dark = self.background.l < 0.5;
+        let base = self;
 
         macro_rules! wash {
             ($strength:expr, $($field:ident),+ $(,)?) => {
@@ -573,6 +574,27 @@ impl Theme {
             sidebar_border,
             title_bar_border,
             table_row_border,
+        );
+        // A border keeps the brightness gap to its surface that the base theme gives it, in
+        // whichever direction, so the hue the tint adds cannot leave it level with the surface.
+        self.border = edge(self.border, self.background, base.border, base.background);
+        self.sidebar_border = edge(
+            self.sidebar_border,
+            self.sidebar,
+            base.sidebar_border,
+            base.sidebar,
+        );
+        self.title_bar_border = edge(
+            self.title_bar_border,
+            self.background,
+            base.title_bar_border,
+            base.background,
+        );
+        self.table_row_border = edge(
+            self.table_row_border,
+            self.background,
+            base.table_row_border,
+            base.background,
         );
         wash!(
             TEXT_TINT,
@@ -928,6 +950,43 @@ fn ease_out(delta: f32) -> f32 {
     1. - (1. - delta.clamp(0., 1.)).powi(3)
 }
 
+/// How far apart in brightness two colours have to stay for `edge` to tell them apart.
+const MIN_EDGE: f32 = 0.03;
+
+/// The brightness the eye reads in `color`, from 0 to 1, ignoring its alpha.
+fn luma(color: Hsla) -> f32 {
+    let rgb = gpui::Rgba::from(color);
+    [(rgb.r, 0.2126), (rgb.g, 0.7152), (rgb.b, 0.0722)]
+        .into_iter()
+        .map(|(channel, weight)| channel.powf(2.2) * weight)
+        .sum()
+}
+
+/// `border` moved to the lightness where it sits as far from the tinted `surface` in brightness
+/// as `base_border` sits from `base_surface`, on the same side: darker stays darker and lighter
+/// stays lighter. A gap smaller than `MIN_EDGE` grows to it. Hue, saturation and alpha stay.
+fn edge(border: Hsla, surface: Hsla, base_border: Hsla, base_surface: Hsla) -> Hsla {
+    let gap = luma(base_border) - luma(base_surface);
+    let gap = match gap < 0. {
+        true => gap.min(-MIN_EDGE),
+        false => gap.max(MIN_EDGE),
+    };
+    let target = (luma(surface) + gap).clamp(0., 1.);
+    // Brightness only rises with lightness, so the target is found by halving.
+    let (mut low, mut high) = (0f32, 1f32);
+    for _ in 0..24 {
+        let mid = (low + high) / 2.;
+        match luma(Hsla { l: mid, ..border }) < target {
+            true => low = mid,
+            false => high = mid,
+        }
+    }
+    Hsla {
+        l: (low + high) / 2.,
+        ..border
+    }
+}
+
 fn wash(base: Hsla, tint: Hsla, strength: f32) -> Hsla {
     Hsla {
         h: tint.h,
@@ -970,6 +1029,61 @@ mod tests {
         l: 0.5,
         a: 1.,
     };
+
+    #[test]
+    fn a_border_keeps_its_side_of_a_tinted_surface() {
+        let tint = Hsla {
+            h: 0.15,
+            s: 0.9,
+            l: 0.5,
+            a: 1.,
+        };
+        for base in [Theme::dark(), Theme::light()] {
+            let tinted = base.tinted(tint);
+            for (border, surface, old_border, old_surface) in [
+                (
+                    tinted.border,
+                    tinted.background,
+                    base.border,
+                    base.background,
+                ),
+                (
+                    tinted.sidebar_border,
+                    tinted.sidebar,
+                    base.sidebar_border,
+                    base.sidebar,
+                ),
+            ] {
+                let was = luma(old_border) - luma(old_surface);
+                let is = luma(border) - luma(surface);
+                assert_eq!(was.signum(), is.signum());
+                assert!(is.abs() >= MIN_EDGE - 1e-3);
+            }
+        }
+    }
+
+    #[test]
+    fn edge_follows_a_surface_lighter_or_darker_than_the_old_border() {
+        let surface = |l| Hsla {
+            h: 0.6,
+            s: 0.4,
+            l,
+            a: 1.,
+        };
+        let old = Hsla {
+            h: 0.,
+            s: 0.,
+            l: 0.5,
+            a: 0.4,
+        };
+        // The old surface is darker than the border: the new border stays lighter.
+        let lighter = edge(old, surface(0.7), old, surface(0.2));
+        assert!(luma(lighter) > luma(surface(0.7)));
+        assert_eq!(lighter.a, 0.4);
+        // The old surface is lighter than the border: the new border stays darker.
+        let darker = edge(old, surface(0.3), old, surface(0.9));
+        assert!(luma(darker) < luma(surface(0.3)));
+    }
 
     #[test]
     fn tinting_keeps_surface_contrast() {
