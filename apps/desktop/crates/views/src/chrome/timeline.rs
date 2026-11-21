@@ -156,6 +156,11 @@ impl Render for Timeline {
         let time_left = self.settings.read(cx).player_bar_time_left();
         let clock_width = clock_text * clock_ems(total, time_left);
 
+        let bubble = self
+            .over
+            .or(self.pending)
+            .map(|at| (at, clock(total.mul_f32(at))));
+
         match self.part {
             Part::Full => {}
             Part::Clock => {
@@ -186,6 +191,7 @@ impl Render for Timeline {
                             .enabled(seekable)
                             .edge()
                             .knob(self.over.or(self.pending).is_some())
+                            .when_some(bubble, |this, (at, text)| this.bubble(at, text))
                             .on_move(cx.listener(|this, fraction: &f32, _, cx| {
                                 this.pending = Some(*fraction);
                                 cx.notify();
@@ -197,11 +203,6 @@ impl Render for Timeline {
                     .into_any_element();
             }
         }
-
-        let bubble = self
-            .over
-            .or(self.pending)
-            .map(|at| (at, clock(total.mul_f32(at))));
 
         let clock_label = |id: &'static str, text: SharedString, align_end: bool| {
             ui::spoken(id, text)
@@ -229,7 +230,7 @@ impl Render for Timeline {
                     Scrubber::new(&self.seek, progress)
                         .name(t!("song-position"))
                         .value(clock(elapsed))
-                        .colors(theme.progress_bar, empty, theme.foreground)
+                        .colors(theme.progress_bar, empty, theme.progress_bar)
                         .ranges(
                             Maple::global(cx).sponsorblock.read(cx).ranges(cx),
                             theme.foreground.opacity(0.4),

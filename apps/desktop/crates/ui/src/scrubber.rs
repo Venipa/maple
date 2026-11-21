@@ -1,4 +1,5 @@
 use crate::metrics::Text;
+use crate::motion::HoverFade;
 use crate::theme::ActiveTheme as _;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -18,6 +19,18 @@ const BUBBLE: f32 = 7.;
 const LIFT: Pixels = px(12.);
 /// How far one screen reader step moves the slider, as a share of its length.
 const STEP: f32 = 0.05;
+/// The M3 expressive slider: the track is this many thin lines thick, the bar handle this wide
+/// with this much gap either side of it, the handle stands this many tracks tall, and the
+/// stop dot at the end of the track is this wide. The corners where a track meets the handle
+/// are `NOTCH`.
+const THICK: f32 = 2.;
+const HANDLE: Pixels = px(3.);
+const CUT: Pixels = px(4.);
+const HANDLE_TALL: f32 = 2.5;
+const STOP: Pixels = px(4.);
+const NOTCH: Pixels = px(2.);
+/// How long an edge seek line takes to grow into the thick track under the pointer.
+const GROW: std::time::Duration = std::time::Duration::from_millis(150);
 
 type Slide = Box<dyn Fn(&f32, &mut Window, &mut App) + 'static>;
 type Release = Box<dyn Fn(&MouseUpEvent, &mut Window, &mut App) + 'static>;
@@ -236,15 +249,17 @@ impl Styled for Scrubber {
 }
 
 impl RenderOnce for Scrubber {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let pad = cx.theme().metrics.pad;
         let line = track(pad);
         let pin = thumb(pad);
         let reach = hit(pad);
         let bubble_width = px((pad / px(1.) * BUBBLE).round());
-        let popover = cx.theme().popover;
-        let popover_border = cx.theme().border;
-        let popover_text = cx.theme().popover_foreground;
+        // The value bubble is a plain tooltip in the inverse colours: the ink as its fill and
+        // the ground as its text.
+        let popover = cx.theme().foreground;
+        let popover_border = popover;
+        let popover_text = cx.theme().background;
         let text_size = cx.theme().text(Text::Tiny);
 
         let Self {
@@ -347,7 +362,117 @@ impl RenderOnce for Scrubber {
             .filter(|(start, end, _)| end > start)
             .collect();
 
+        // A slider whose handle shows is drawn as the M3 expressive slider; a seek line on a bar's
+        // edge grows into one over a short ease while hovered (at once under reduced motion) and
+        // stays a thin line at rest.
+        let grow = match edge {
+            true => {
+                let fade =
+                    window.use_keyed_state((ElementId::Name(id.clone()), "grow"), cx, |_, _| {
+                        HoverFade::new(GROW)
+                    });
+                fade.update(cx, |fade, cx| {
+                    fade.set(knob);
+                    fade.level(window, cx)
+                })
+            }
+            false => f32::from(u8::from(knob)),
+        };
+        let expressive = enabled && grow > 0.;
+        let thick = line + (line * THICK - line) * grow;
+        let track = Track {
+            fraction,
+            inset,
+            thick,
+            filled,
+            empty,
+            thumb,
+            vertical,
+        };
         let bar = match vertical {
+            true if expressive => {
+                expressive_track(track, ranges).when_some(bubble, |this, (at, text)| {
+                    this.child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .top(inset)
+                            .bottom(inset)
+                            .child(
+                                div()
+                                    .absolute()
+                                    .map(|this| {
+                                        if lift >= Pixels::ZERO {
+                                            this.right(thick + lift)
+                                        } else {
+                                            this.left(thick - lift)
+                                        }
+                                    })
+                                    .bottom(relative(at))
+                                    .mb(Pixels::ZERO - pin / 2.)
+                                    .h(pin)
+                                    .flex()
+                                    .items_center()
+                                    .child(
+                                        div()
+                                            .px_1p5()
+                                            .rounded_md()
+                                            .bg(popover)
+                                            .border_1()
+                                            .border_color(popover_border)
+                                            .text_color(popover_text)
+                                            .text_size(text_size)
+                                            .whitespace_nowrap()
+                                            .child(text),
+                                    ),
+                            ),
+                    )
+                })
+            }
+            false if expressive => {
+                expressive_track(track, ranges)
+                    // An edge line grows around its resting centre, over the layout, not down.
+                    .when(edge, |this| {
+                        this.absolute().top((line - thick) / 2.).left_0().right_0()
+                    })
+                    .when_some(bubble, |this, (at, text)| {
+                        this.child(
+                            div()
+                                .absolute()
+                                .map(|this| {
+                                    if lift >= Pixels::ZERO {
+                                        this.bottom(lift)
+                                    } else {
+                                        this.top(Pixels::ZERO - lift)
+                                    }
+                                })
+                                .left(inset)
+                                .right(inset)
+                                .child(
+                                    div()
+                                        .absolute()
+                                        .bottom_0()
+                                        .left(relative(at))
+                                        .ml(Pixels::ZERO - bubble_width / 2.)
+                                        .w(bubble_width)
+                                        .flex()
+                                        .justify_center()
+                                        .child(
+                                            div()
+                                                .px_1p5()
+                                                .rounded_md()
+                                                .bg(popover)
+                                                .border_1()
+                                                .border_color(popover_border)
+                                                .text_color(popover_text)
+                                                .text_size(text_size)
+                                                .child(text),
+                                        ),
+                                ),
+                        )
+                    })
+            }
             true => div()
                 .relative()
                 .h_full()
@@ -553,6 +678,126 @@ impl RenderOnce for Scrubber {
         scrubber.style().refine(&overrides);
         scrubber
     }
+}
+
+/// What an expressive track draws: the position, how far the handle's centre sits from the
+/// ends at either extreme, how thick the track is, its colours and which way it runs.
+struct Track {
+    fraction: f32,
+    inset: Pixels,
+    thick: Pixels,
+    filled: Hsla,
+    empty: Hsla,
+    thumb: Hsla,
+    vertical: bool,
+}
+
+/// The M3 expressive slider: a thick active track and a thick inactive one ending in a stop dot,
+/// parted by a tall bar handle with a gap either side. The outer ends are full-round and the
+/// ends at the handle small, so the track's two halves read as one shape cut by the handle. A
+/// vertical track fills from the bottom up.
+fn expressive_track(track: Track, ranges: Vec<(f32, f32, Hsla)>) -> Div {
+    let Track {
+        fraction,
+        inset,
+        thick,
+        filled,
+        empty,
+        thumb,
+        vertical,
+    } = track;
+    let tall = thick * HANDLE_TALL;
+    let cut = CUT + HANDLE / 2.;
+    let end = thick / 2.;
+    let off = (thick - STOP) / 2.;
+    // `start` is where the value grows from (left, or bottom), `stop` the far end; `across`
+    // pins a part to both sides of the track's thickness.
+    let start = move |d: Div, at: gpui::DefiniteLength| match vertical {
+        true => d.bottom(at),
+        false => d.left(at),
+    };
+    let stop = move |d: Div, at: gpui::DefiniteLength| match vertical {
+        true => d.top(at),
+        false => d.right(at),
+    };
+    let across = move |d: Div| match vertical {
+        true => d.left_0().right_0(),
+        false => d.top_0().bottom_0(),
+    };
+    let segment = move |d: Div| match vertical {
+        true => d.flex_col(),
+        false => d,
+    };
+    let long = move |d: Div| match vertical {
+        true => d.w_full(),
+        false => d.h_full(),
+    };
+    let reach = gpui::DefiniteLength::from(Pixels::ZERO - inset);
+    let inner = across(start(stop(div().absolute(), inset.into()), inset.into()));
+    let active = long(div().flex_1()).bg(filled);
+    let active = match vertical {
+        true => active.mt(cut).rounded_b(end).rounded_t(NOTCH),
+        false => active.mr(cut).rounded_l(end).rounded_r(NOTCH),
+    };
+    let rest = long(div().relative().flex_1()).bg(empty);
+    let rest = match vertical {
+        true => rest.mb(cut).rounded_b(NOTCH).rounded_t(end),
+        false => rest.ml(cut).rounded_l(NOTCH).rounded_r(end),
+    };
+    let dot = div()
+        .absolute()
+        .top(off)
+        .size(STOP)
+        .rounded_full()
+        .bg(filled);
+    let dot = match vertical {
+        true => dot.left(off),
+        false => dot.right(off),
+    };
+    let handle = start(div().absolute(), relative(fraction))
+        .rounded_full()
+        .bg(thumb);
+    let handle = match vertical {
+        true => handle
+            .left((thick - tall) / 2.)
+            .mb(Pixels::ZERO - HANDLE / 2.)
+            .h(HANDLE)
+            .w(tall),
+        false => handle
+            .top((thick - tall) / 2.)
+            .ml(Pixels::ZERO - HANDLE / 2.)
+            .w(HANDLE)
+            .h(tall),
+    };
+    let outer = match vertical {
+        true => div().relative().h_full().w(thick),
+        false => div().relative().w_full().h(thick),
+    };
+    outer.child(
+        inner
+            .child(
+                segment(
+                    across(stop(
+                        start(div().absolute(), reach),
+                        relative(1. - fraction),
+                    ))
+                    .flex(),
+                )
+                .child(active),
+            )
+            .child(
+                segment(across(stop(start(div().absolute(), relative(fraction)), reach)).flex())
+                    .child(rest.child(dot)),
+            )
+            .children(ranges.into_iter().map(move |(from, to, color)| {
+                let range = across(start(div().absolute(), relative(from))).bg(color);
+                match vertical {
+                    true => range.h(relative(to - from)),
+                    false => range.w(relative(to - from)),
+                }
+            }))
+            .child(handle),
+    )
 }
 
 #[cfg(test)]

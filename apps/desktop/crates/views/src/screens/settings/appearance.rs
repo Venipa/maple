@@ -7,7 +7,7 @@ use i18n::t;
 use state::{PageWidth, SYSTEM_FONT};
 use ui::{
     ActiveTheme as _, Button, Look, MAX_FONT, MAX_TRANSPARENCY, MIN_FONT, MenuItem, OptionCard,
-    Picker, Rounding, Scrubber, Switch, Theme, ThemeKind,
+    Picker, Rounding, Scrubber, Theme, ThemeKind,
 };
 
 use super::rows::{Announced as _, grid, outward};
@@ -221,19 +221,15 @@ impl SettingsView {
         let look = self.look(cx);
         let overrides = self.settings.read(cx).theme_overrides();
 
-        self.row(
-            t!("settings-blur"),
-            Switch::new("blur", look.blur)
-                .name(t!("settings-blur"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    let blur = !look.blur;
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_blur(blur, cx));
-                    Theme::set(Look { blur, ..look }, &overrides, cx);
-                    cx.notify();
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("blur", t!("settings-blur"), look.blur, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let blur = !look.blur;
+                this.settings
+                    .update(cx, |settings, cx| settings.set_blur(blur, cx));
+                Theme::set(Look { blur, ..look }, &overrides, cx);
+                cx.notify();
+            }))
+            .into_any_element()
     }
 
     /// Asks the platform to blur the desktop behind a see-through window. It needs something to
@@ -244,27 +240,28 @@ impl SettingsView {
         let overrides = self.settings.read(cx).theme_overrides();
         let opaque = !look.transparent && !ui::COMPOSITOR_OPACITY;
 
-        self.row(
+        super::rows::switch_row(
+            "blur-window",
             t!("settings-blur-window"),
-            Switch::new("blur-window", look.blur_window && !opaque)
-                .name(t!("settings-blur-window"))
-                .disabled(opaque)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    let blur_window = !look.blur_window;
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_blur_window(blur_window, cx));
-                    Theme::set(
-                        Look {
-                            blur_window,
-                            ..look
-                        },
-                        &overrides,
-                        cx,
-                    );
-                    cx.notify();
-                }))
-                .into_any_element(),
+            look.blur_window && !opaque,
+            cx,
         )
+        .disabled(opaque)
+        .on_click(cx.listener(move |this, _, _, cx| {
+            let blur_window = !look.blur_window;
+            this.settings
+                .update(cx, |settings, cx| settings.set_blur_window(blur_window, cx));
+            Theme::set(
+                Look {
+                    blur_window,
+                    ..look
+                },
+                &overrides,
+                cx,
+            );
+            cx.notify();
+        }))
+        .into_any_element()
     }
 
     pub(super) fn font_row(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -430,7 +427,7 @@ impl SettingsView {
                         Scrubber::new(&self.opacity, value)
                             .name(t!("settings-opacity"))
                             .value(t!("unit-percent", value = percent))
-                            .colors(theme.progress_bar, theme.muted, theme.foreground)
+                            .colors(theme.progress_bar, theme.muted, theme.progress_bar)
                             .on_move(cx.listener(move |this, fraction: &f32, _, cx| {
                                 let transparency = (1. - *fraction) * MAX_TRANSPARENCY;
                                 let transparent = transparency > 0.;
@@ -483,30 +480,26 @@ impl SettingsView {
         };
         let look = self.look(cx);
 
-        self.row(
-            t!("settings-adaptive"),
-            Switch::new("adaptive-theme", on)
-                .name(t!("settings-adaptive"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    let adaptive = !on;
-                    let reset = adaptive && !neutral;
-                    let kind = match reset {
-                        true => ThemeKind::Dark,
-                        false => look.kind,
-                    };
-                    let overrides = this.settings.update(cx, |settings, cx| {
-                        settings.set_adaptive_theme(adaptive, cx);
-                        if reset {
-                            settings.set_theme(kind.id(), cx);
-                        }
-                        settings.theme_overrides()
-                    });
+        super::rows::switch_row("adaptive-theme", t!("settings-adaptive"), on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let adaptive = !on;
+                let reset = adaptive && !neutral;
+                let kind = match reset {
+                    true => ThemeKind::Dark,
+                    false => look.kind,
+                };
+                let overrides = this.settings.update(cx, |settings, cx| {
+                    settings.set_adaptive_theme(adaptive, cx);
                     if reset {
-                        Theme::fade(Look { kind, ..look }, &overrides, cx);
+                        settings.set_theme(kind.id(), cx);
                     }
-                }))
-                .into_any_element(),
-        )
+                    settings.theme_overrides()
+                });
+                if reset {
+                    Theme::fade(Look { kind, ..look }, &overrides, cx);
+                }
+            }))
+            .into_any_element()
     }
 }
 

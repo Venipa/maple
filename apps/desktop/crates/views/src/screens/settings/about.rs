@@ -6,7 +6,7 @@ use gpui::prelude::*;
 use gpui::{AnyElement, Context, FontWeight, SharedString, div, img};
 use i18n::t;
 use state::Channel;
-use ui::{ActiveTheme as _, Switch, Text};
+use ui::{ActiveTheme as _, Text};
 
 use super::rows::{outward, segmented};
 use super::{Group, SettingsView, Slot, group_heading};
@@ -82,31 +82,23 @@ impl SettingsView {
     pub(super) fn updates_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).check_updates();
 
-        self.row(
-            t!("settings-check-updates"),
-            Switch::new("check-updates", on)
-                .name(t!("settings-check-updates"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_check_updates(!on, cx));
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("check-updates", t!("settings-check-updates"), on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings
+                    .update(cx, |settings, cx| settings.set_check_updates(!on, cx));
+            }))
+            .into_any_element()
     }
 
     pub(super) fn auto_update_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).auto_update();
 
-        self.row(
-            t!("settings-auto-update"),
-            Switch::new("auto-update", on)
-                .name(t!("settings-auto-update"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_auto_update(!on, cx));
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("auto-update", t!("settings-auto-update"), on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings
+                    .update(cx, |settings, cx| settings.set_auto_update(!on, cx));
+            }))
+            .into_any_element()
     }
 
     pub(super) fn channel_row(&self, cx: &mut Context<Self>) -> AnyElement {

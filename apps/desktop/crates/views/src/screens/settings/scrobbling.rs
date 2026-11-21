@@ -49,16 +49,12 @@ impl SettingsView {
         let on = self.settings.read(cx).scrobbles(slug);
         let label = t!("settings-scrobble-provider", provider = name);
 
-        self.row(
-            label.clone(),
-            Switch::new("scrobble-provider", on)
-                .name(label)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_scrobbles(slug, !on, cx));
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("scrobble-provider", label, on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings
+                    .update(cx, |settings, cx| settings.set_scrobbles(slug, !on, cx));
+            }))
+            .into_any_element()
     }
 
     /// A service's name and where its link stands, which the row shows and a search reads.

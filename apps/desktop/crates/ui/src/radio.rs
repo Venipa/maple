@@ -5,11 +5,11 @@ use crate::motion::{Motion, Motioned as _, Movement, mix};
 use crate::theme::ActiveTheme as _;
 
 const SCALE: f32 = 0.6;
-/// How much of the mark's width the hole in the middle takes.
-const HOLE: f32 = 0.34;
+/// How much of the mark's width the dot in the middle takes.
+const HOLE: f32 = 0.5;
 
-/// The round mark that says which one of a set is chosen: filled in the accent colour with a
-/// hole punched in the middle when it is, an empty ring when it is not. It takes no clicks of
+/// The round mark that says which one of a set is chosen: an accent ring around an accent dot
+/// when it is, an empty muted ring when it is not. It takes no clicks of
 /// its own, so the row around it is what the pointer presses.
 #[derive(IntoElement)]
 pub struct Radio {
@@ -69,23 +69,16 @@ impl RenderOnce for Radio {
         let side = px((theme.metrics.control_small / px(1.) * SCALE).round());
         let overrides = std::mem::take(base.style());
 
-        let (fill_was, fill_is) = match selected {
-            true => (theme.primary.opacity(0.), theme.primary),
-            false => (theme.primary, theme.primary.opacity(0.)),
-        };
+        // A ring in the muted ink, turning to the accent around an accent dot once chosen.
+        let clear = theme.primary.opacity(0.);
+        let (fill_was, fill_is) = (clear, clear);
         let (edge_was, edge_is) = match selected {
-            true => (theme.border, theme.primary),
-            false => (theme.primary, theme.border),
+            true => (theme.muted_foreground, theme.primary),
+            false => (theme.primary, theme.muted_foreground),
         };
         let (hole_was, hole_is) = match selected {
-            true => (
-                theme.primary_foreground.opacity(0.),
-                theme.primary_foreground,
-            ),
-            false => (
-                theme.primary_foreground,
-                theme.primary_foreground.opacity(0.),
-            ),
+            true => (clear, theme.primary),
+            false => (theme.primary, clear),
         };
 
         let movement = window.use_keyed_state((id, "movement"), cx, |_, _| Movement::new(selected));
@@ -98,7 +91,7 @@ impl RenderOnce for Radio {
             .justify_center()
             .size(side)
             .rounded_full()
-            .border_1();
+            .border_2();
         let dot = match animates {
             true => dot
                 .motion(

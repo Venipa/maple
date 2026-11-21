@@ -2,7 +2,7 @@ use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, SharedString, Window};
 use i18n::{Language, t};
 use router::{NavEntry, Screen};
-use ui::{MenuItem, OptionCard, Pace, Picker, Rounding, Saver, Stillness, Switch};
+use ui::{MenuItem, OptionCard, Pace, Picker, Rounding, Saver, Stillness};
 
 use super::appearance::corner;
 use super::rows::{Announced as _, grid, segmented};
@@ -216,52 +216,50 @@ impl SettingsView {
     pub(super) fn server_side_decorations_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let enabled = self.settings.read(cx).server_side_decorations();
 
-        self.row(
+        super::rows::switch_row(
+            "server-side-decorations",
             t!("settings-server-side-decorations"),
-            Switch::new("server-side-decorations", enabled)
-                .name(t!("settings-server-side-decorations"))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    let decorations = this.settings.update(cx, |settings, cx| {
-                        settings.set_server_side_decorations(!enabled, cx);
-                        settings.window_decorations()
-                    });
-                    window.request_decorations(decorations);
-                }))
-                .into_any_element(),
+            enabled,
+            cx,
         )
+        .on_click(cx.listener(move |this, _, window, cx| {
+            let decorations = this.settings.update(cx, |settings, cx| {
+                settings.set_server_side_decorations(!enabled, cx);
+                settings.window_decorations()
+            });
+            window.request_decorations(decorations);
+        }))
+        .into_any_element()
     }
 
     #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
     pub(super) fn decorations_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).window_controls();
 
-        self.row(
-            t!("settings-window-controls"),
-            Switch::new("window-controls", on)
-                .name(t!("settings-window-controls"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_window_controls(!on, cx));
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("window-controls", t!("settings-window-controls"), on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings
+                    .update(cx, |settings, cx| settings.set_window_controls(!on, cx));
+            }))
+            .into_any_element()
     }
 
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     pub(super) fn traffic_light_controls_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).traffic_light_controls();
 
-        self.row(
+        super::rows::switch_row(
+            "traffic-light-controls",
             t!("settings-traffic-light-controls"),
-            Switch::new("traffic-light-controls", on)
-                .name(t!("settings-traffic-light-controls"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings.update(cx, |settings, cx| {
-                        settings.set_traffic_light_controls(!on, cx)
-                    });
-                }))
-                .into_any_element(),
+            on,
+            cx,
         )
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.settings.update(cx, |settings, cx| {
+                settings.set_traffic_light_controls(!on, cx)
+            });
+        }))
+        .into_any_element()
     }
 
     /// The window's corners as one card per rounding, each showing a corner at that radius.
@@ -404,77 +402,62 @@ impl SettingsView {
     pub(super) fn adaptive_menu_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).adaptive_menu();
 
-        self.row(
-            t!("settings-adaptive-menu"),
-            Switch::new("adaptive-menu", on)
-                .name(t!("settings-adaptive-menu"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_adaptive_menu(!on, cx));
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("adaptive-menu", t!("settings-adaptive-menu"), on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings
+                    .update(cx, |settings, cx| settings.set_adaptive_menu(!on, cx));
+            }))
+            .into_any_element()
     }
 
     pub(super) fn tray_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).close_to_tray();
 
-        self.row(
-            t!("settings-close-to-tray"),
-            Switch::new("close-to-tray", on)
-                .name(t!("settings-close-to-tray"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_close_to_tray(!on, cx));
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("close-to-tray", t!("settings-close-to-tray"), on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings
+                    .update(cx, |settings, cx| settings.set_close_to_tray(!on, cx));
+            }))
+            .into_any_element()
     }
 
     pub(super) fn tray_icon_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).tray_icon();
 
-        self.row(
-            t!("settings-tray-icon"),
-            Switch::new("tray-icon", on)
-                .name(t!("settings-tray-icon"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_tray_icon(!on, cx));
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("tray-icon", t!("settings-tray-icon"), on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings
+                    .update(cx, |settings, cx| settings.set_tray_icon(!on, cx));
+            }))
+            .into_any_element()
     }
 
     pub(super) fn now_playing_on_file_open_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).now_playing_on_file_open();
 
-        self.row(
+        super::rows::switch_row(
+            "now-playing-on-file-open",
             t!("settings-now-playing-on-file-open"),
-            Switch::new("now-playing-on-file-open", on)
-                .name(t!("settings-now-playing-on-file-open"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings.update(cx, |settings, cx| {
-                        settings.set_now_playing_on_file_open(!on, cx)
-                    });
-                }))
-                .into_any_element(),
+            on,
+            cx,
         )
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.settings.update(cx, |settings, cx| {
+                settings.set_now_playing_on_file_open(!on, cx)
+            });
+        }))
+        .into_any_element()
     }
 
     pub(super) fn taskbar_progress_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).taskbar_progress();
 
-        self.row(
-            t!("settings-taskbar-progress"),
-            Switch::new("taskbar-progress", on)
-                .name(t!("settings-taskbar-progress"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_taskbar_progress(!on, cx));
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("taskbar-progress", t!("settings-taskbar-progress"), on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings
+                    .update(cx, |settings, cx| settings.set_taskbar_progress(!on, cx));
+            }))
+            .into_any_element()
     }
 }
 

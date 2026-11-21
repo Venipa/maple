@@ -176,7 +176,7 @@ pub(crate) fn rising_volume<V: VolumeHost>(
                             .vertical()
                             .name(t!("equalizer-status-volume"))
                             .value(percent(level))
-                            .colors(theme.progress_bar, empty, theme.foreground)
+                            .colors(theme.progress_bar, empty, theme.progress_bar)
                             .lift(VOLUME_BUBBLE_LIFT)
                             .when_some(bubble, |this, (at, text)| this.bubble(at, text))
                             .on_move(cx.listener(|this: &mut V, fraction: &f32, _, cx| {

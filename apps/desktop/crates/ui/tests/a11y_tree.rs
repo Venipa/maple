@@ -41,7 +41,7 @@ use gpui::{
 use ui::{
     ActiveTheme as _, Button, Card, Checkbox, DraggedPin, Field, Form, Glowing as _, Input,
     OptionCard, OtpInput, Pin, PinKind, Pinnable as _, Radio, RangeScrubber, RangeState, Scrubber,
-    ScrubberState, Spot, Theme, Toast,
+    ScrubberState, Spot, SwitchRow, Theme, Toast,
 };
 
 /// Formats what the frame builder would put in the tree for `element`.
@@ -223,6 +223,27 @@ async fn scrubber_advertises_role_and_value(cx: &mut TestAppContext) {
     assert!(
         lines.iter().any(|line| line.contains("0.5")),
         "scrubber exposes no numeric value, screen readers cannot announce position: {lines:?}"
+    );
+}
+
+#[gpui::test]
+async fn expressive_seek_line_keeps_its_slider_role(cx: &mut TestAppContext) {
+    let state = ScrubberState::new("seek");
+    let lines = open_probe(cx, move |window, cx| {
+        let element = Scrubber::new(&state, 0.25)
+            .name("Song position")
+            .edge()
+            .knob(true)
+            .render(window, cx)
+            .into_element();
+        snapshot("seek-line", &element)
+    });
+    let lines = rendered(&lines, "seek-line");
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("role=Slider") && line.contains("Song position")),
+        "the hovered seek line drops its slider role or name: {lines:?}"
     );
 }
 
@@ -790,6 +811,28 @@ async fn silent_radio_stays_out_of_the_tree(cx: &mut TestAppContext) {
     assert!(
         lines.iter().all(|line| line.contains("NO NODE")),
         "a silent radio still adds a nameless radio button beside the row that names it: {lines:?}"
+    );
+}
+
+#[gpui::test]
+async fn switch_row_is_one_named_switch(cx: &mut TestAppContext) {
+    let lines = open_probe(cx, |window, cx| {
+        let element = SwitchRow::new("gapless", "Gapless playback", true)
+            .detail("No silence between tracks")
+            .on_click(|_, _, _| {})
+            .render(window, cx)
+            .into_element();
+        snapshot("switch-row", &element)
+    });
+    let lines = rendered(&lines, "switch-row");
+    assert!(
+        lines.iter().any(|line| line.contains("role=Switch")
+            && line.contains("id=Some(\"Name(\\\"gapless\\\")\")")
+            && line.contains("name=Some(\"Gapless playback\")")
+            && line.contains("toggled=Some(True)")
+            && line.contains("description=Some(\"No silence between tracks\")")
+            && line.contains("click=true")),
+        "a switch row drops its id, role, name, state, description or press: {lines:?}"
     );
 }
 

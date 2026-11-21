@@ -96,17 +96,25 @@ impl RenderOnce for Checkbox {
         let radius = theme.radius.min(side / 3.);
         let overrides = std::mem::take(base.style());
 
+        // An empty box outlined in the muted ink, filled in the accent with a check once ticked.
+        let clear = theme.primary.opacity(0.);
         let (box_was, box_is) = match checked {
-            true => (theme.muted, theme.primary),
-            false => (theme.primary, theme.muted),
+            true => (clear, theme.primary),
+            false => (theme.primary, clear),
         };
         let (edge_was, edge_is) = match checked {
-            true => (theme.border, theme.primary),
-            false => (theme.primary, theme.border),
+            true => (theme.muted_foreground, theme.primary),
+            false => (theme.primary, theme.muted_foreground),
         };
         let (mark_was, mark_is) = match checked {
-            true => (theme.muted, theme.primary_foreground),
-            false => (theme.primary_foreground, theme.muted),
+            true => (
+                theme.primary_foreground.opacity(0.),
+                theme.primary_foreground,
+            ),
+            false => (
+                theme.primary_foreground,
+                theme.primary_foreground.opacity(0.),
+            ),
         };
 
         let movement = window.use_keyed_state((id, "movement"), cx, |_, _| Movement::new(checked));
@@ -132,7 +140,7 @@ impl RenderOnce for Checkbox {
             .justify_center()
             .size(side)
             .rounded(radius)
-            .border_1()
+            .border_2()
             .child(mark);
 
         let square = match animates {

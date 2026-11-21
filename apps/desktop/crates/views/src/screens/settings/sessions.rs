@@ -2,7 +2,7 @@ use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, div};
 use i18n::t;
 use state::Maple;
-use ui::{Button, Field, Form, Picker, Switch};
+use ui::{Button, Field, Form, Picker};
 
 use super::{Group, SettingsView, Slot};
 
@@ -19,36 +19,33 @@ impl SettingsView {
 
     pub(super) fn sessions_button_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).sessions_button();
-        self.row(
-            t!("settings-sessions-button"),
-            Switch::new("sessions-button", on)
-                .name(t!("settings-sessions-button"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_sessions_button(!on, cx));
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("sessions-button", t!("settings-sessions-button"), on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings
+                    .update(cx, |settings, cx| settings.set_sessions_button(!on, cx));
+            }))
+            .into_any_element()
     }
 
     pub(super) fn sessions_official_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).sessions_official();
-        self.row(
+        super::rows::switch_row(
+            "sessions-official",
             t!("settings-sessions-official"),
-            Switch::new("sessions-official", on)
-                .name(t!("settings-sessions-official"))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_sessions_official(!on, cx));
-                    // turning the official server off is asking for an address, so the field
-                    // that takes it gets the keys
-                    if on {
-                        this.sessions_server
-                            .update(cx, |input, cx| input.focus(window, cx));
-                    }
-                }))
-                .into_any_element(),
+            on,
+            cx,
         )
+        .on_click(cx.listener(move |this, _, window, cx| {
+            this.settings
+                .update(cx, |settings, cx| settings.set_sessions_official(!on, cx));
+            // turning the official server off is asking for an address, so the field
+            // that takes it gets the keys
+            if on {
+                this.sessions_server
+                    .update(cx, |input, cx| input.focus(window, cx));
+            }
+        }))
+        .into_any_element()
     }
 
     /// The address of the listener's own server and the button that saves it. Saving checks the

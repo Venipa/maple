@@ -153,20 +153,14 @@ impl SettingsView {
             false => t!("settings-match-rate-direct-only"),
         };
 
-        Row::new(
-            t!("settings-match-rate"),
-            Switch::new("match-rate", on)
-                .name(t!("settings-match-rate"))
-                .disabled(!available || locked)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.outputs
-                        .update(cx, |outputs, cx| outputs.set_match_rate(!on, cx));
-                }))
-                .into_any_element(),
-        )
-        .detail(detail)
-        .disabled(!available)
-        .into_any_element()
+        super::rows::switch_row("match-rate", t!("settings-match-rate"), on, cx)
+            .detail(detail)
+            .disabled(!available || locked)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.outputs
+                    .update(cx, |outputs, cx| outputs.set_match_rate(!on, cx));
+            }))
+            .into_any_element()
     }
 
     /// The buffer Maple asks the device for, in frames, with the buffers the device allows to
