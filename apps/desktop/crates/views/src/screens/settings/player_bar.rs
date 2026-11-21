@@ -2,10 +2,10 @@ use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, Div, Hsla, Pixels, Window, div, relative};
 use i18n::t;
 use state::{PlayerBarLayout, PlayerStyle};
-use ui::{ActiveTheme as _, OptionCard, Switch};
+use ui::{ActiveTheme as _, OptionCard};
 
 use super::rows::{Announced as _, grid, segmented};
-use super::{Group, Row, SettingsView, Slot};
+use super::{Group, SettingsView, Slot};
 
 impl SettingsView {
     /// The Player bar page: layout cards, the bar's material and its clock.
@@ -45,18 +45,18 @@ impl SettingsView {
 
     pub(super) fn player_bar_time_left_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).player_bar_time_left();
-        Row::new(
+        super::rows::switch_row(
+            "player-bar-time-left",
             t!("settings-player-bar-time-left"),
-            Switch::new("player-bar-time-left", on)
-                .name(t!("settings-player-bar-time-left"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings.update(cx, |settings, cx| {
-                        settings.set_player_bar_time_left(!on, cx);
-                    });
-                }))
-                .into_any_element(),
+            on,
+            cx,
         )
         .detail(t!("settings-player-bar-time-left-detail"))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.settings.update(cx, |settings, cx| {
+                settings.set_player_bar_time_left(!on, cx);
+            });
+        }))
         .into_any_element()
     }
 
@@ -100,22 +100,22 @@ impl SettingsView {
         let settings = self.settings.read(cx);
         let on = settings.player_bar_transparent();
         let blur = settings.blur();
-        Row::new(
+        super::rows::switch_row(
+            "player-bar-transparent",
             t!("settings-player-bar-transparent"),
-            Switch::new("player-bar-transparent", on && blur)
-                .name(t!("settings-player-bar-transparent"))
-                .disabled(!blur)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings.update(cx, |settings, cx| {
-                        settings.set_player_bar_transparent(!on, cx);
-                    });
-                }))
-                .into_any_element(),
+            on && blur,
+            cx,
         )
+        .disabled(!blur)
         .detail(match blur {
             true => t!("settings-player-bar-transparent-detail"),
             false => t!("settings-player-bar-transparent-needs-blur"),
         })
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.settings.update(cx, |settings, cx| {
+                settings.set_player_bar_transparent(!on, cx);
+            });
+        }))
         .into_any_element()
     }
 }

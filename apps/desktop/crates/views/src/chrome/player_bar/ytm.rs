@@ -132,6 +132,15 @@ impl PlayerBar {
             .child(middle)
             .child(right)
             .child(
+                div()
+                    .absolute()
+                    .top(-BORDER)
+                    .left_0()
+                    .right_0()
+                    .h(BORDER)
+                    .bg(cx.theme().border),
+            )
+            .child(
                 // The line lies on the top edge, over the bar's border, with its hit area below.
                 guarded(self.edge.clone())
                     .absolute()

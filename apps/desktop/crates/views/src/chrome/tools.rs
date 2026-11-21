@@ -110,7 +110,7 @@ pub(crate) fn filters(
                             .name(axis.label.clone())
                             .values(unit.say(axis.value.0), unit.say(axis.value.1))
                             .stops(axis.stops())
-                            .colors(theme.progress_bar, theme.muted, theme.foreground)
+                            .colors(theme.progress_bar, theme.muted, theme.progress_bar)
                             .on_change(move |share: &(f32, f32), _, cx| {
                                 filter_fn(FilterChange::Range(key, copy.at(*share)), cx);
                             }),

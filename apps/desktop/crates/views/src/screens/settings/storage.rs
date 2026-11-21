@@ -2,7 +2,7 @@ use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, SharedString, div};
 use i18n::t;
 use state::{Maple, Network};
-use ui::{ActiveTheme as _, Button, Switch};
+use ui::{ActiveTheme as _, Button};
 
 use super::rows::outward;
 use super::{Group, SettingsView, Slot};
@@ -65,16 +65,12 @@ impl SettingsView {
     /// Offline mode, which keeps Maple to what was downloaded until it is turned off again.
     pub(super) fn offline_mode_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = Network::offline(cx);
-        self.row(
-            t!("settings-offline-mode"),
-            Switch::new("offline-mode", on)
-                .name(t!("settings-offline-mode"))
-                .on_click(move |_, _, cx| {
-                    let network = Network::global(cx);
-                    network.update(cx, |network, cx| network.set_offline(!on, cx));
-                })
-                .into_any_element(),
-        )
+        super::rows::switch_row("offline-mode", t!("settings-offline-mode"), on, cx)
+            .on_click(move |_, _, cx| {
+                let network = Network::global(cx);
+                network.update(cx, |network, cx| network.set_offline(!on, cx));
+            })
+            .into_any_element()
     }
 
     /// The row that opens the folder the active provider's downloads are saved in as plain

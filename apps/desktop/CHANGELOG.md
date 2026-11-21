@@ -21,6 +21,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Tabs across the app are now pill chips.
 - Settings takes over the sidebar with Account, Playback, Lyrics, Appearance, Integrations and Shortcuts, shows your Premium status, and the title-bar search becomes Search settings.
 - The filter-the-page shortcut moved from / to Ctrl+Shift+F.
+- Sliders have a thicker track with a bar handle and an end dot. The seek line on the YouTube Music bar stays thin until you point at it, then grows into the thick track and shows the time under the pointer.
+- Checkboxes and radio buttons have bolder outlines, and switches show a small handle when off and a large one with a check when on.
+- Settings entries with only a switch toggle from anywhere on the row, with a hover whose corners follow the card's.
 
 - Renamed to Maple.
 - First launch now walks through signing in to YouTube Music, adding local folders and confirming your account.

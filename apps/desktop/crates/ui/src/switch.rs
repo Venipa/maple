@@ -1,7 +1,7 @@
 use gpui::prelude::*;
 use gpui::{
-    App, ClickEvent, Div, ElementId, Hsla, Interactivity, SharedString, Stateful, StyleRefinement,
-    Window, div, px,
+    App, ClickEvent, Div, ElementId, Hsla, Interactivity, Pixels, SharedString, Stateful,
+    StyleRefinement, Window, div, px, svg,
 };
 
 use crate::motion::{Motion, Motioned as _, Movement, glow_fill, glowing};
@@ -11,6 +11,12 @@ const SCALE: f32 = 0.85;
 const INSET: f32 = 2.;
 const WIDTH: f32 = 1.75;
 const BORDER: f32 = 1.;
+/// The off handle's diameter as a share of the track's height, and the check's share of the
+/// on handle.
+const OFF_HANDLE: f32 = 0.5;
+const CHECK: f32 = 0.7;
+/// How much larger than the inner track the on handle grows, nearly filling the track.
+const GROWN: Pixels = px(2.);
 
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
@@ -21,6 +27,8 @@ pub struct Switch {
     checked: bool,
     disabled: bool,
     name: Option<SharedString>,
+    /// Whether the switch is a node of its own in the accessibility tree.
+    announced: bool,
     on_click: Option<Click>,
 }
 
@@ -35,6 +43,7 @@ impl Switch {
             checked,
             disabled: false,
             name: None,
+            announced: true,
             on_click: None,
         }
     }
@@ -43,6 +52,13 @@ impl Switch {
     /// name is announced as nothing but its state.
     pub fn name(mut self, name: impl Into<SharedString>) -> Self {
         self.name = Some(name.into());
+        self
+    }
+
+    /// Leaves the switch out of the accessibility tree, for a row that is the switch itself and
+    /// already reports its name and state. Without it the reader hears the switch twice.
+    pub fn silent(mut self) -> Self {
+        self.announced = false;
         self
     }
 
@@ -80,12 +96,16 @@ impl RenderOnce for Switch {
             checked,
             disabled,
             name,
+            announced,
             on_click,
         } = self;
         let theme = *cx.theme();
         let height = px((theme.metrics.control_small / px(1.) * SCALE).round());
         let width = px((height / px(1.) * WIDTH).round());
-        let thumb = height - px((INSET + BORDER) * 2.);
+        // The handle: small and filled in the muted ink while off, grown to nearly the track's
+        // height and carrying a check while on. The track keeps its size.
+        let inner = height - px((INSET + BORDER) * 2.);
+        let (small, large) = (px((height / px(1.) * OFF_HANDLE).round()), inner + GROWN);
         let travel = width - height;
         let background = match checked {
             true => theme.primary,
@@ -102,8 +122,8 @@ impl RenderOnce for Switch {
             false => (theme.primary, theme.muted),
         };
         let (edge_was, edge_is) = match checked {
-            true => (theme.border, theme.primary),
-            false => (theme.primary, theme.border),
+            true => (theme.muted_foreground, theme.primary),
+            false => (theme.primary, theme.muted_foreground),
         };
         let (hover_was, hover_is) = match checked {
             true => (theme.secondary_hover, theme.primary_hover),
@@ -113,19 +133,37 @@ impl RenderOnce for Switch {
             true => (theme.muted_foreground, theme.primary_foreground),
             false => (theme.primary_foreground, theme.muted_foreground),
         };
+        let check = theme.primary;
+        // The handle at `t` of the way from off to on: its place, its size and how much of the
+        // check shows.
+        let handle = move |knob: Div, t: f32, color: Hsla| {
+            let side = small + (large - small) * t;
+            knob.size(side)
+                .rounded(side / 2.)
+                .ml(inner / 2. + travel * t - side / 2.)
+                .bg(color)
+                .child(
+                    svg()
+                        .path(icons::path("icons/check.svg"))
+                        .size(side * CHECK)
+                        .text_color(check.opacity(t * t)),
+                )
+        };
 
         let movement =
             window.use_keyed_state((id.clone(), "movement"), cx, |_, _| Movement::new(checked));
         let animates = movement.update(cx, |movement, _| movement.turning(checked));
-        let knob = div().size(thumb).flex_none().rounded(thumb / 2.);
+        let knob = div().flex_none().flex().items_center().justify_center();
 
         let mut switch = base
             // The role sits on the inner div because the animation wrapper
             // around it never forwards one, while the real tree still nests
             // this node during prepaint.
-            .role(gpui::accesskit::Role::Switch)
-            .aria_toggled(gpui::accesskit::Toggled::from(checked))
-            .when_some(name, |this, name| this.aria_label(name))
+            .when(announced, |this| {
+                this.role(gpui::accesskit::Role::Switch)
+                    .aria_toggled(gpui::accesskit::Toggled::from(checked))
+                    .when_some(name, |this, name| this.aria_label(name))
+            })
             .flex()
             .flex_none()
             .items_center()
@@ -135,10 +173,7 @@ impl RenderOnce for Switch {
             .rounded(height / 2.)
             .bg(background)
             .border_1()
-            .border_color(match checked {
-                true => theme.primary,
-                false => theme.border,
-            })
+            .border_color(edge_is)
             .when(disabled, |this| this.opacity(0.4))
             .when(!disabled, |this| this.cursor_pointer())
             .child(match animates {
@@ -147,12 +182,12 @@ impl RenderOnce for Switch {
                         ("thumb", usize::from(checked)),
                         Motion::Control,
                         move |knob, t| {
-                            knob.ml(travel * (from + (to - from) * t))
-                                .bg(crate::motion::mix(knob_was, knob_is, t))
+                            let at = from + (to - from) * t;
+                            handle(knob, at, crate::motion::mix(knob_was, knob_is, t))
                         },
                     )
                     .into_any_element(),
-                false => knob.ml(travel * to).bg(knob_is).into_any_element(),
+                false => handle(knob, to, knob_is).into_any_element(),
             });
 
         switch.style().refine(&overrides);

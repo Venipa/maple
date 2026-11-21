@@ -6,7 +6,7 @@ use gpui::{AnyElement, App, Context, Div, MouseUpEvent, SharedString, Window, di
 use i18n::t;
 use music::{Encoding, Offer, Quality};
 use state::Sleep;
-use ui::{ActiveTheme as _, OptionCard, Scrubber, Switch, Text};
+use ui::{ActiveTheme as _, OptionCard, Scrubber, Text};
 
 use super::rows::{Announced as _, grid, segmented};
 use super::{Group, SettingsView, Slot};
@@ -62,45 +62,33 @@ impl SettingsView {
     pub(super) fn playback_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.playback.read(cx).normalisation();
 
-        self.row(
-            t!("settings-normalisation"),
-            Switch::new("normalisation", on)
-                .name(t!("settings-normalisation"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.playback
-                        .update(cx, |playback, cx| playback.set_normalisation(!on, cx));
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("normalisation", t!("settings-normalisation"), on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.playback
+                    .update(cx, |playback, cx| playback.set_normalisation(!on, cx));
+            }))
+            .into_any_element()
     }
 
     pub(super) fn gapless_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.playback.read(cx).gapless();
 
-        self.row(
-            t!("settings-gapless"),
-            Switch::new("gapless", on)
-                .name(t!("settings-gapless"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.playback
-                        .update(cx, |playback, cx| playback.set_gapless(!on, cx));
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("gapless", t!("settings-gapless"), on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.playback
+                    .update(cx, |playback, cx| playback.set_gapless(!on, cx));
+            }))
+            .into_any_element()
     }
 
     pub(super) fn sponsorblock_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).sponsorblock();
-        self.row(
-            t!("settings-sponsorblock"),
-            Switch::new("sponsorblock", on)
-                .name(t!("settings-sponsorblock"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_sponsorblock(!on, cx));
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("sponsorblock", t!("settings-sponsorblock"), on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings
+                    .update(cx, |settings, cx| settings.set_sponsorblock(!on, cx));
+            }))
+            .into_any_element()
     }
 
     /// Whether music videos play in the expanded player. Off by default, and offered disabled on
@@ -109,24 +97,20 @@ impl SettingsView {
         let videos = self.settings.read(cx).videos();
         let supported = state::Video::supported();
         let on = videos.enabled && supported;
-        self.row(
-            t!("settings-videos"),
-            Switch::new("videos", on)
-                .name(t!("settings-videos"))
-                .disabled(!supported)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings.update(cx, |settings, cx| {
-                        settings.set_videos(
-                            state::VideoSettings {
-                                enabled: !on,
-                                ..videos
-                            },
-                            cx,
-                        )
-                    });
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("videos", t!("settings-videos"), on, cx)
+            .disabled(!supported)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings.update(cx, |settings, cx| {
+                    settings.set_videos(
+                        state::VideoSettings {
+                            enabled: !on,
+                            ..videos
+                        },
+                        cx,
+                    )
+                });
+            }))
+            .into_any_element()
     }
 
     /// The most lines a music video streams at.
@@ -165,38 +149,30 @@ impl SettingsView {
     pub(super) fn video_metered_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let videos = self.settings.read(cx).videos();
         let on = videos.audio_only_on_metered;
-        self.row(
-            t!("settings-video-metered"),
-            Switch::new("video-metered", on)
-                .name(t!("settings-video-metered"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings.update(cx, |settings, cx| {
-                        settings.set_videos(
-                            state::VideoSettings {
-                                audio_only_on_metered: !on,
-                                ..videos
-                            },
-                            cx,
-                        )
-                    });
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("video-metered", t!("settings-video-metered"), on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings.update(cx, |settings, cx| {
+                    settings.set_videos(
+                        state::VideoSettings {
+                            audio_only_on_metered: !on,
+                            ..videos
+                        },
+                        cx,
+                    )
+                });
+            }))
+            .into_any_element()
     }
 
     /// The switch that keeps played tracks on disk.
     pub(super) fn keep_tracks_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.playback.read(cx).keep_tracks();
-        self.row(
-            t!("settings-keep-tracks"),
-            Switch::new("keep-tracks", on)
-                .name(t!("settings-keep-tracks"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.playback
-                        .update(cx, |playback, cx| playback.set_keep_tracks(!on, cx));
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("keep-tracks", t!("settings-keep-tracks"), on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.playback
+                    .update(cx, |playback, cx| playback.set_keep_tracks(!on, cx));
+            }))
+            .into_any_element()
     }
 
     /// How many gigabytes the cache of played tracks may take, as a slider with the size before
@@ -233,7 +209,7 @@ impl SettingsView {
                             .colors(
                                 theme.progress_bar,
                                 theme.muted_foreground.opacity(0.3),
-                                theme.foreground,
+                                theme.progress_bar,
                             )
                             .on_move(cx.listener(move |this, fraction: &f32, _, cx| {
                                 let span = (high - low) as f32;
@@ -332,31 +308,23 @@ impl SettingsView {
     pub(super) fn autoplay_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.playback.read(cx).radio();
 
-        self.row(
-            t!("player-autoplay"),
-            Switch::new("autoplay", on)
-                .name(t!("player-autoplay"))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.playback
-                        .update(cx, |playback, cx| playback.toggle_radio(cx));
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("autoplay", t!("player-autoplay"), on, cx)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.playback
+                    .update(cx, |playback, cx| playback.toggle_radio(cx));
+            }))
+            .into_any_element()
     }
 
     pub(super) fn stay_awake_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).stay_awake();
 
-        self.row(
-            t!("settings-stay-awake"),
-            Switch::new("stay-awake", on)
-                .name(t!("settings-stay-awake"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_stay_awake(!on, cx));
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("stay-awake", t!("settings-stay-awake"), on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings
+                    .update(cx, |settings, cx| settings.set_stay_awake(!on, cx));
+            }))
+            .into_any_element()
     }
 
     /// The sleep timer as a slider in its row with the time it is set to before it: off at the
@@ -396,7 +364,7 @@ impl SettingsView {
                             .colors(
                                 theme.progress_bar,
                                 theme.muted_foreground.opacity(0.3),
-                                theme.foreground,
+                                theme.progress_bar,
                             )
                             .on_move(cx.listener(|this, fraction: &f32, _, cx| {
                                 this.pending_sleep = Some(sleep_at_fraction(*fraction));

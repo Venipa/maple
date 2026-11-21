@@ -2,12 +2,10 @@ use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, Pixels, Window, div, px, svg};
 use i18n::t;
 use state::{FullscreenControlsAutohide, SideTab};
-use ui::{
-    ActiveTheme as _, Levels, MenuItem, OptionCard, Picker, Switch, Visualizer, VisualizerStyle,
-};
+use ui::{ActiveTheme as _, Levels, MenuItem, OptionCard, Picker, Visualizer, VisualizerStyle};
 
 use super::rows::{Announced as _, grid, segmented};
-use super::{Group, Row, SettingsView, Slot};
+use super::{Group, SettingsView, Slot};
 
 /// How large the cross on the Off card draws.
 const GLYPH: Pixels = px(18.);
@@ -61,35 +59,25 @@ impl SettingsView {
     pub(super) fn ambient_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).ambient();
 
-        self.row(
-            t!("settings-ambient"),
-            Switch::new("ambient", on)
-                .name(t!("settings-ambient"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_ambient(!on, cx));
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("ambient", t!("settings-ambient"), on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings
+                    .update(cx, |settings, cx| settings.set_ambient(!on, cx));
+            }))
+            .into_any_element()
     }
 
     pub(super) fn ambient_motion_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).ambient_motion();
         let disabled = !self.settings.read(cx).ambient();
 
-        Row::new(
-            t!("settings-ambient-motion"),
-            Switch::new("ambient-motion", on)
-                .name(t!("settings-ambient-motion"))
-                .disabled(disabled)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_ambient_motion(!on, cx));
-                }))
-                .into_any_element(),
-        )
-        .disabled(disabled)
-        .into_any_element()
+        super::rows::switch_row("ambient-motion", t!("settings-ambient-motion"), on, cx)
+            .disabled(disabled)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings
+                    .update(cx, |settings, cx| settings.set_ambient_motion(!on, cx));
+            }))
+            .into_any_element()
     }
 
     /// How the spectrum is drawn behind the fullscreen artwork, off included.
@@ -184,16 +172,17 @@ impl SettingsView {
     pub(super) fn visualizer_absolute_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).visualizer_absolute();
 
-        self.row(
+        super::rows::switch_row(
+            "visualizer-absolute",
             t!("settings-visualizer-absolute"),
-            Switch::new("visualizer-absolute", on)
-                .name(t!("settings-visualizer-absolute"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_visualizer_absolute(!on, cx));
-                }))
-                .into_any_element(),
+            on,
+            cx,
         )
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.settings
+                .update(cx, |settings, cx| settings.set_visualizer_absolute(!on, cx));
+        }))
+        .into_any_element()
     }
 
     pub(super) fn fullscreen_controls_autohide_row(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -223,16 +212,12 @@ impl SettingsView {
     pub(super) fn os_fullscreen_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).os_fullscreen();
 
-        self.row(
-            t!("settings-os-fullscreen"),
-            Switch::new("os-fullscreen", on)
-                .name(t!("settings-os-fullscreen"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.settings
-                        .update(cx, |settings, cx| settings.set_os_fullscreen(!on, cx));
-                }))
-                .into_any_element(),
-        )
+        super::rows::switch_row("os-fullscreen", t!("settings-os-fullscreen"), on, cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.settings
+                    .update(cx, |settings, cx| settings.set_os_fullscreen(!on, cx));
+            }))
+            .into_any_element()
     }
 }
 

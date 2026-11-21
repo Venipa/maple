@@ -1,9 +1,10 @@
 use std::rc::Rc;
 
+use gpui::Pixels;
 use gpui::accesskit::{Role, Toggled};
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Div, ElementId, SharedString, Window, div};
-use ui::{ActiveTheme as _, Button, OptionCard, Room, TabBar};
+use ui::{ActiveTheme as _, Button, OptionCard, Room, SwitchRow, TabBar};
 
 use super::SettingsView;
 
@@ -19,7 +20,6 @@ pub(crate) struct Row {
     title: SharedString,
     detail: Option<SharedString>,
     control: AnyElement,
-    disabled: bool,
     yielding: bool,
 }
 
@@ -29,7 +29,6 @@ impl Row {
             title,
             detail: None,
             control,
-            disabled: false,
             yielding: false,
         }
     }
@@ -47,12 +46,6 @@ impl Row {
         self.detail = Some(detail);
         self
     }
-
-    /// Mutes an unavailable setting's label. The caller also disables its control.
-    pub(crate) fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
 }
 
 impl RenderOnce for Row {
@@ -61,7 +54,6 @@ impl RenderOnce for Row {
             title,
             detail,
             control,
-            disabled,
             yielding,
         } = self;
         let theme = *cx.theme();
@@ -72,7 +64,6 @@ impl RenderOnce for Row {
             .justify_between()
             .gap_4()
             .min_h(theme.metrics.list_row)
-            .when(disabled, |this| this.text_color(theme.muted_foreground))
             .child(
                 div()
                     .map(|this| match yielding {
@@ -217,10 +208,32 @@ fn whole(
         .when_some(value, Button::detail)
         .trailing(trailing)
         .h(theme.metrics.list_row)
-        .rounded(ui::tucked_in(ui::corners(theme.radius), theme.font_size))
+        .rounded(inset_radius(cx))
         .mx_neg_2()
         .px_2()
         .gap_3()
+}
+
+/// A row whose only control is a switch, the whole row the switch. It reaches past the column
+/// as a `whole` row does, with the same concentric corners.
+pub(super) fn switch_row(
+    id: impl Into<ElementId>,
+    title: SharedString,
+    checked: bool,
+    cx: &App,
+) -> SwitchRow {
+    SwitchRow::new(id, title, checked)
+        .rounded(inset_radius(cx))
+        .mx_neg_2()
+        .px_2()
+}
+
+/// The corners of a row's hover inside a group's card: the card's radius less the one inset
+/// (`px_3` less `mx_neg_2`, and the card's `py_1`) and the border between them, so the curves
+/// run parallel. A square card gives square rows and a full-round one stays full-round.
+fn inset_radius(cx: &App) -> Pixels {
+    let theme = cx.theme();
+    ui::tucked_in(ui::corners(theme.radius), theme.font_size)
 }
 
 /// The grid option cards stand in: `columns` across where the page is wide, fewer as it narrows.
