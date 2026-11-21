@@ -1,12 +1,13 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Context, Div, ElementId, Entity, FocusHandle, Pixels, Render, ScrollHandle,
-    SharedString, Subscription, Task, Window, canvas, div, px,
+    AnyElement, App, Context, Div, ElementId, Entity, FocusHandle, Global, Pixels, Render,
+    ScrollHandle, SharedString, Subscription, Task, Window, canvas, div, px,
 };
 use i18n::{Language, t};
 use music::SignInPrompt;
@@ -52,6 +53,9 @@ pub(crate) use rows::Row;
 
 /// The space between two groups of a page.
 pub(super) const GROUPS: Pixels = px(40.);
+/// How far a section's title may sit under the header, or the tab short of its end, and still
+/// count as there.
+const SPY_SLACK: Pixels = px(1.);
 /// How much a query found in a setting's title counts over one found in its detail.
 const TITLE_WEIGHT: u32 = 2;
 /// The picker keys the page's render watches, shared with the rows that open them.
@@ -173,6 +177,26 @@ enum Slot {
     Source,
     Website,
     Issues,
+}
+
+/// Where the settings rail and the tab on show meet: the section of the tab scrolled to, which the
+/// rail lights among its group's pages, and a section the rail asks the tab to scroll back to.
+#[derive(Default)]
+pub(crate) struct SectionSpy {
+    pub(crate) in_view: Option<SettingsPage>,
+    asked: Option<SettingsPage>,
+}
+
+impl Global for SectionSpy {}
+
+/// Shows `page` from the settings rail: routes to it, or scrolls back to it when the route is
+/// there already and the listener has scrolled away.
+pub(crate) fn show_section(page: SettingsPage, cx: &mut App) {
+    let destination = Destination::Settings(page);
+    match router::trail(cx).read(cx).current() == destination {
+        true => cx.default_global::<SectionSpy>().asked = Some(page),
+        false => navigate(destination, cx),
+    }
 }
 
 /// What a tab scrolls to once it is laid out.
@@ -355,6 +379,15 @@ impl SettingsView {
         cx.observe(&chrome, |_, _, cx| cx.notify()).detach();
         cx.observe_global::<ui::WindowBlur>(|this, cx| this.remeasure(cx))
             .detach();
+        cx.set_global(SectionSpy::default());
+        cx.observe_global::<SectionSpy>(|this, cx| {
+            // read before taking, since taking it tells this observer again
+            if let Some(page) = cx.global::<SectionSpy>().asked {
+                cx.global_mut::<SectionSpy>().asked = None;
+                this.rewind(page, cx);
+            }
+        })
+        .detach();
         let me = cx.entity_id();
         let focus = cx.focus_handle();
         let languages = SearchPopup::new("settings-language-search", me, focus.clone(), cx);
@@ -495,6 +528,14 @@ impl SettingsView {
         if page.tab() == SettingsTab::Playback {
             self.outputs.update(cx, |outputs, cx| outputs.refresh(cx));
         }
+        self.clear_search(cx);
+        cx.notify();
+    }
+
+    /// Scrolls the tab back to `page`, the top of the tab for its first page, and ends any search.
+    fn rewind(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
+        self.scrollbar.update(cx, |bar, _| bar.place(Pixels::ZERO));
+        self.reveal = (page != page.tab().lead()).then_some(Reveal::Section(page));
         self.clear_search(cx);
         cx.notify();
     }
@@ -1221,17 +1262,20 @@ impl SettingsView {
         };
         // a section's title stands as close over its groups as the page's own title does
         let inset = cx.theme().metrics.inset;
+        let spied = Rc::new(Cell::new(pages[0]));
+        let spy = self.spy(pages.last().copied(), &spied);
         let pages = pages
             .into_iter()
             .enumerate()
             .map(|(index, page)| {
                 let title = (index > 0).then(|| {
                     let title = section_title(page, cx).into_any_element();
-                    div().mt(GROUPS).mb(inset).child(self.revealing(
-                        Reveal::Section(page),
-                        title,
-                        cx,
-                    ))
+                    div()
+                        .relative()
+                        .mt(GROUPS)
+                        .mb(inset)
+                        .child(self.revealing(Reveal::Section(page), title, cx))
+                        .child(self.passed(page, &spied))
                 });
                 let groups = self
                     .groups(page, cx)
@@ -1265,7 +1309,60 @@ impl SettingsView {
             })
             .collect::<Vec<_>>();
 
-        div().flex().flex_col().gap(GROUPS).children(pages)
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .gap(GROUPS)
+            .children(pages)
+            .child(spy)
+    }
+
+    /// Marks `page` as the section in view once its title has scrolled up to the header.
+    fn passed(&self, page: SettingsPage, spied: &Rc<Cell<SettingsPage>>) -> impl IntoElement {
+        let bar = self.scrollbar.clone();
+        let spied = spied.clone();
+        canvas(
+            move |bounds, window, cx| {
+                let top = bounds.top() - bar.read(cx).scroll().bounds().top();
+                if top <= Layout::of(window, cx).clear() + SPY_SLACK {
+                    spied.set(page);
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0()
+    }
+
+    /// Lays out after every title and tells the settings rail which section is in view: the
+    /// last one whose title passed the header, the last of all once the tab is scrolled to its
+    /// end, and the one a route holds in view until the listener scrolls.
+    fn spy(&self, last: Option<SettingsPage>, spied: &Rc<Cell<SettingsPage>>) -> impl IntoElement {
+        let bar = self.scrollbar.clone();
+        let spied = spied.clone();
+        let held = match self.reveal {
+            Some(Reveal::Section(page)) => Some(page),
+            _ => None,
+        };
+        canvas(
+            move |_, window, cx| {
+                let scroll = bar.read(cx).scroll().clone();
+                let end = scroll.max_offset().y;
+                let ended = end > Pixels::ZERO && -scroll.offset().y >= end - SPY_SLACK;
+                let page = held
+                    .or_else(|| last.filter(|_| ended))
+                    .unwrap_or_else(|| spied.get());
+                if cx.try_global::<SectionSpy>().and_then(|spy| spy.in_view) != Some(page) {
+                    window.on_next_frame(move |_, cx| {
+                        cx.default_global::<SectionSpy>().in_view = Some(page);
+                    });
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_0()
     }
 
     /// What a search shows instead of the page: every setting that answers it, each naming the
