@@ -227,9 +227,9 @@ impl SettingsView {
             .items_center()
             .gap_3()
             .min_h(theme.metrics.list_row)
-            .mx_neg_3()
-            .px_3()
-            .rounded(theme.radius)
+            .mx_neg_2()
+            .px_2()
+            .rounded(ui::tucked_in(ui::corners(theme.radius), theme.font_size))
             .cursor_pointer()
             .on_click(|_, _, cx| navigate(Destination::Equalizer, cx))
             .child(

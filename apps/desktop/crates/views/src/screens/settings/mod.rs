@@ -1130,6 +1130,7 @@ impl SettingsView {
                 .flex_col()
                 .when(carded, |rows| rows.mt_3())
                 .px_3()
+                .py_1()
                 .rounded(ui::corners(theme.radius))
                 .border_1()
                 .border_color(theme.border)
