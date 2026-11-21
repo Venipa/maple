@@ -29,7 +29,6 @@ player-fullscreen-leave = Vollbild verlassen
 devices-jam-host = Host
 devices-jam-you = Du
 devices-jam-remove = Entfernen
-}
 fullscreen-artwork = Cover
 
 # play button

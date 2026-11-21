@@ -5,7 +5,11 @@ use std::path::PathBuf;
 fn main() {
     fonts();
 
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+    // `dx serve --hot-patch` builds in the `desktop-dev` profile and links its own Windows
+    // resources, so embedding ours as well fails the link with duplicate VERSIONINFO/ICON.
+    // shortcut: detects dx by the profile name in OUT_DIR, revisit if dx exposes a build env var.
+    let under_dx = env::var("OUT_DIR").is_ok_and(|out| out.contains("desktop-dev"));
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") && !under_dx {
         let icon = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../assets/windows/maple.ico"

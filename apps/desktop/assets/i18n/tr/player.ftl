@@ -29,7 +29,6 @@ player-fullscreen-leave = Tam ekrandan çık
 devices-jam-host = Ev sahibi
 devices-jam-you = Sen
 devices-jam-remove = Çıkar
-}
 fullscreen-artwork = Kapak
 
 # play button

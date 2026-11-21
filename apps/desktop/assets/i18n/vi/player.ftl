@@ -32,7 +32,6 @@ devices-jam-host = Chủ phòng
 devices-jam-you = Bạn
 devices-jam-remove = Xóa
 devices-jam-remove-member = Xóa { $name }
-}
 player-sessions = Phiên nghe
 devices-session-start = Bắt đầu phiên nghe
 devices-session-join = Tham gia phiên nghe…
