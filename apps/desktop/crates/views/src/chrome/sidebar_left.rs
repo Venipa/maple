@@ -1,16 +1,16 @@
 use std::rc::Rc;
 
 use ui::{
-    ActiveTheme as _, Card, Deck, DraggedPin, Edge, MenuItem, Panel, Picker, Pin, PinKind,
-    Pinnable as _, Popup, SNUG, Scroller, Shield, Side, Spot, Text, Vacancy, drop_gap, drop_into,
-    drop_marker,
+    ActiveTheme as _, Button, Card, Deck, DraggedPin, Edge, MenuItem, Panel, Picker, Pin, PinKind,
+    Pinnable as _, Popup, SNUG, Scroller, Shield, Side, Spot, Text, Theme, Vacancy, drop_gap,
+    drop_into, drop_marker,
 };
 
 use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Context, DragMoveEvent, Entity, MouseButton, MouseDownEvent, Pixels, Point,
-    Render, ScrollHandle, SharedString, svg,
+    AnyElement, App, Context, Div, DragMoveEvent, Entity, FontWeight, Hsla, MouseButton,
+    MouseDownEvent, Pixels, Point, Render, ScrollHandle, SharedString, relative, svg,
 };
 use gpui::{Window, div, px};
 use music::Shape;
@@ -20,6 +20,7 @@ use router::{
 };
 use state::{AppSettings, Leaving, Library, Maple, Origin, PinSort, Pins, Playback, Shelf};
 
+use crate::screens::settings::{SectionSpy, show_section};
 use crate::shared::menus::{ItemMenu, item_menu};
 use crate::shared::nav::{entry_shown, nav_icon, nav_row};
 use crate::shared::pins::leaving;
@@ -68,6 +69,15 @@ const ROW_GAP: Pixels = px(4.);
 /// The rail's side padding in rem, matching its `px_2`.
 const RAIL_INSET: f32 = 0.5;
 const BORDER: Pixels = px(1.);
+/// The width of the bar that marks the current settings row, and how far inside the row's left
+/// edge it stands.
+const MARKER: Pixels = px(3.);
+const MARKER_INSET: Pixels = px(4.);
+/// Where the guide line of an unfolded settings group stands from the row's left edge: under the
+/// middle of the group's icon, past the button's 12 px inset and half its 16 px icon.
+const GUIDE: Pixels = px(20.);
+/// The room between the guide line and the rows of the group's pages.
+const GUIDE_PAD: Pixels = px(8.);
 
 pub(crate) struct SidebarLeft {
     settings: Entity<AppSettings>,
@@ -128,6 +138,8 @@ impl SidebarLeft {
         cx.observe_global::<crate::chrome::Expanded>(|_, cx| cx.notify())
             .detach();
         cx.observe(&trail, |_, _, cx| cx.notify()).detach();
+        cx.observe_global::<SectionSpy>(|_, cx| cx.notify())
+            .detach();
         cx.subscribe(&trail, |this, _, _: &NavigationEvent, cx| {
             this.dismiss(cx);
             cx.notify();
@@ -226,6 +238,12 @@ impl SidebarLeft {
     }
 
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
+        if self.folds(cx) {
+            self.rail = !self.rail;
+            self.persist(cx);
+            cx.notify();
+            return;
+        }
         match self.cramped {
             true => self.forced = Some(!self.is_open()),
             false => {
@@ -234,6 +252,17 @@ impl SidebarLeft {
             }
         }
         cx.notify();
+    }
+
+    /// Whether the title bar's toggle folds the sidebar onto the rail and back rather than hiding
+    /// it: in settings, while it shows and the window has room for its full width.
+    fn folds(&self, cx: &App) -> bool {
+        self.trail.read(cx).current().in_settings() && self.is_open() && !self.narrow
+    }
+
+    /// Whether the title bar's toggle shows the sidebar as open, which in settings means unfolded.
+    pub fn toggled_open(&self, cx: &App) -> bool {
+        self.is_open() && !(self.folds(cx) && self.rail)
     }
 
     fn ceiling(&self, window: &Window, cx: &Context<Self>) -> Pixels {
@@ -324,10 +353,10 @@ impl SidebarLeft {
     }
 
     /// The settings rail: the way back to the music, one row per group with the current one lit,
-    /// and About Maple pinned to the foot.
+    /// and About Maple pinned to the foot. The current group unfolds its pages beneath it, unless
+    /// it has only the one or the sidebar is folded to its icons.
     fn settings_rail(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let theme = *cx.theme();
-        let accent = theme.sidebar_accent;
         let folded = self.folded();
         let current = self
             .trail
@@ -335,45 +364,96 @@ impl SidebarLeft {
             .current()
             .settings_page()
             .map(SettingsPage::tab);
-        let row = |id: &'static str, key: &'static str, icon: &'static str| {
-            let active = current.is_some_and(|tab| tab.id() == id);
-            let tint = match active {
-                true => theme.foreground,
-                false => theme.muted_foreground,
-            };
+        let row = |id: &'static str, key: &'static str, icon: &'static str, active: bool| {
             let id = SharedString::from(format!("settings-rail-{id}"));
-            match folded {
-                true => nav_icon(id, key, icon, tint, accent),
-                false => nav_row(id, key, tint, accent).icon(icon),
-            }
-            .lit(active, accent)
-            .when(active, |button| button.aria_selected(true))
+            let tint = tint(active, &theme);
+            let row = match folded {
+                true => nav_icon(id, key, icon, tint, theme.sidebar_accent),
+                false => nav_row(id, key, tint, theme.sidebar_accent).icon(icon),
+            };
+            lit(row, active, &theme)
         };
 
-        let mut rows = vec![
-            row("back", "settings-back-to-music", "icons/chevron-left.svg")
-                .on_click(|_, _, cx| leave_settings(cx))
-                .into_any_element(),
-            self.gap(cx),
-        ];
-        rows.extend(
-            SettingsTab::ALL
-                .into_iter()
-                .filter(|tab| *tab != SettingsTab::About)
-                .map(|tab| {
-                    row(tab.id(), tab.key(), tab.icon())
-                        .on_click(move |_, _, cx| navigate(Destination::Settings(tab.lead()), cx))
-                        .into_any_element()
-                }),
-        );
+        let back = row(
+            "back",
+            "settings-back-to-music",
+            "icons/chevron-left.svg",
+            false,
+        )
+        .on_click(|_, _, cx| leave_settings(cx));
+        let mut rows = vec![marked(back, false, &theme), self.gap(cx)];
+        for tab in SettingsTab::ALL {
+            if tab == SettingsTab::About {
+                continue;
+            }
+            let active = current == Some(tab);
+            let unfolds = !folded && tab.sections().len() > 1;
+            let group = row(tab.id(), tab.key(), tab.icon(), active)
+                .when(unfolds, |row| {
+                    row.trailing(chevron(active)).expanded(active)
+                })
+                .on_click(move |_, _, cx| show_section(tab.lead(), cx));
+            rows.push(marked(group, active, &theme));
+            if unfolds && active {
+                rows.push(self.section_rows(tab, cx));
+            }
+        }
         let about = SettingsTab::About;
+        let active = current == Some(about);
+        let foot = row(about.id(), about.key(), about.icon(), active)
+            .on_click(move |_, _, cx| show_section(about.lead(), cx));
         rows.push(div().flex_1().into_any_element());
-        rows.push(
-            row(about.id(), about.key(), about.icon())
-                .on_click(move |_, _, cx| navigate(Destination::Settings(about.lead()), cx))
-                .into_any_element(),
-        );
+        rows.push(marked(foot, active, &theme));
         rows
+    }
+
+    /// The pages of the current settings group on a guide line under the group's icon, with the
+    /// one scrolled to lit and marked on the line.
+    fn section_rows(&self, tab: SettingsTab, cx: &App) -> AnyElement {
+        let theme = *cx.theme();
+        let routed = self.trail.read(cx).current().settings_page();
+        // the section scrolled to, while the tab on show is this group's
+        let in_view = cx
+            .try_global::<SectionSpy>()
+            .and_then(|spy| spy.in_view)
+            .filter(|page| page.tab() == tab)
+            .or(routed);
+        let pages = tab.sections();
+        // the marker straddles the guide line rather than standing inside the row
+        let on_line = -(GUIDE_PAD + (MARKER + BORDER) / 2.);
+        let rows = pages.iter().enumerate().map(|(index, page)| {
+            let page = *page;
+            let active = in_view == Some(page);
+            let id = SharedString::from(format!("settings-rail-page-{}", page.id()));
+            let row = nav_row(id, page.key(), tint(active, &theme), theme.sidebar_accent);
+            let row = lit(row, active, &theme)
+                .aria_position_in_set(index + 1)
+                .aria_size_of_set(pages.len())
+                .on_click(move |_, _, cx| show_section(page, cx));
+            div()
+                .relative()
+                .flex()
+                .flex_col()
+                .child(row)
+                .when(active, |this| this.child(marker(&theme).left(on_line)))
+        });
+
+        div()
+            .id(SharedString::from(format!(
+                "settings-rail-pages-{}",
+                tab.id()
+            )))
+            .role(Role::Group)
+            .aria_label(i18n::lookup(tab.key(), None))
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .ml(GUIDE)
+            .pl(GUIDE_PAD)
+            .border_l(BORDER)
+            .border_color(theme.border)
+            .children(rows)
+            .into_any_element()
     }
 
     /// The space between the navigation rows and the pinned section under them.
@@ -986,6 +1066,44 @@ fn vacancy() -> AnyElement {
         .h(VACANCY_HEIGHT)
         .px_2()
         .into_any_element()
+}
+
+/// The label colour of a settings row, brighter on the current one.
+fn tint(active: bool, theme: &Theme) -> Hsla {
+    match active {
+        true => theme.foreground,
+        false => theme.muted_foreground,
+    }
+}
+
+/// Lights a settings row while it is the current one: the sidebar accent behind a semi-bold label.
+fn lit(row: Button, active: bool, theme: &Theme) -> Button {
+    row.lit(active, theme.sidebar_accent).when(active, |row| {
+        row.aria_selected(true).font_weight(FontWeight::SEMIBOLD)
+    })
+}
+
+/// A settings row with the marker bar inside its left edge while it is the current one.
+fn marked(row: Button, active: bool, theme: &Theme) -> AnyElement {
+    div()
+        .relative()
+        .flex()
+        .flex_col()
+        .child(row)
+        .when(active, |this| this.child(marker(theme).left(MARKER_INSET)))
+        .into_any_element()
+}
+
+/// The bar that marks the current settings row, over the middle half of its height, its corners
+/// concentric with the row's.
+fn marker(theme: &Theme) -> Div {
+    div()
+        .absolute()
+        .top(relative(0.25))
+        .bottom(relative(0.25))
+        .w(MARKER)
+        .rounded((theme.radius - MARKER_INSET).clamp(Pixels::ZERO, MARKER / 2.))
+        .bg(theme.primary)
 }
 
 fn chevron(open: bool) -> &'static str {

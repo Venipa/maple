@@ -23,6 +23,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The account menu lists Account, History and Settings as rows, scales with the text size, keeps your name and Sign out in view and opens Theme and Switch account over the menu when there is no room beside it.
 - The expanded player remembers whether its side panel is folded, across closing it and restarts.
 - Tabs across the app are now pill chips.
+- The settings sidebar opens the current group to its pages, lights the one you scrolled to and jumps to a page on a click; the sidebar button folds it to icons while in Settings.
 - Settings takes over the sidebar with Account, Playback, Lyrics, Appearance, Integrations and Shortcuts, shows your Premium status, and the title-bar search becomes Search settings.
 - The filter-the-page shortcut moved from / to Ctrl+Shift+F.
 - Sliders have a thicker track with a bar handle and an end dot. The seek line on the YouTube Music bar stays thin until you point at it, then grows into the thick track and shows the time under the pointer.
