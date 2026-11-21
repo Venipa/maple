@@ -33,6 +33,7 @@ impl Pack {
             Some(first) => first
                 .to_uppercase()
                 .chain(letters)
+                .map(|c| if c == '-' { ' ' } else { c })
                 .collect::<String>()
                 .into(),
             None => SharedString::default(),
@@ -128,6 +129,19 @@ fn stem(icon: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn material_rounded_covers_every_base_icon() {
+        let rounded = super::pack("material-rounded").expect("the pack is embedded");
+        let base = super::pack(super::BASE).expect("the base pack is embedded");
+        for icon in base.icons() {
+            assert!(
+                rounded.icon(icon.name).is_some(),
+                "{} is missing",
+                icon.name
+            );
+        }
+    }
+
     #[test]
     fn every_pack_has_its_own_pin() {
         for pack in super::packs() {

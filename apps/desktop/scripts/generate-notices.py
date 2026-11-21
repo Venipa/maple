@@ -26,6 +26,7 @@ The binary embeds:
 - Iconoir — MIT License, `assets/icons/iconoir/LICENSE`
 - Remix Icon 4.8.0 — Apache License 2.0, `assets/icons/remix/LICENSE`
 - Solar Icon Set, Linear style — CC BY 4.0 by 480 Design, `assets/icons/solar/LICENSE`
+- Material Symbols Rounded — Apache License 2.0 by Google, `assets/icons/material-rounded/LICENSE`
 - Simple Icons brand marks — CC0 1.0, `assets/icons/common/LICENSE`
 
 Several dependencies are covered by the Mozilla Public License 2.0 — notably the
