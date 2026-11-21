@@ -116,9 +116,10 @@ impl HomeView {
         home.is_loading(cx) || home.is_feeding()
     }
 
-    /// The chip row pinned over the page: All, the files on this computer when there are any,
-    /// and the provider's moods. A row with nothing to choose between is left out.
-    fn chips(&self, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+    /// The chip row at the top of the page, scrolling with it: All, the files on this computer
+    /// when there are any, and the provider's moods. A row with nothing to choose between is left
+    /// out.
+    fn chips(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let theme = *cx.theme();
         let home = self.home.read(cx);
         let filter = home.filter().clone();
@@ -151,10 +152,7 @@ impl HomeView {
         Some(
             div()
                 .flex_none()
-                .py(theme.metrics.pad * 2.)
-                .px(theme.metrics.inset + Chrome::margin(window, cx))
-                .border_b_1()
-                .border_color(theme.border)
+                .py(theme.metrics.pad)
                 .child(
                     TabBar::new("home-chips")
                         .name(t!("home-filters"))
@@ -417,8 +415,8 @@ impl HomeView {
         )
     }
 
-    /// The scrolling page under the chip row: the greeting and tiles, Quick picks, then the
-    /// provider's shelves.
+    /// The scrolling page: the chip row, the greeting and tiles, Quick picks, then the provider's
+    /// shelves.
     fn page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.theme();
         let available = cells::content_width(window, theme.metrics.inset * 2., cx);
@@ -439,6 +437,7 @@ impl HomeView {
                 true => shelves.pending(width, cx),
                 false => vec![shelves.render(sections, Mode::Grid, width, window, cx)],
             });
+        let chips = self.chips(cx);
         let greeting = self.greeting(cx);
         let tiles = self.tiles(window, cx);
 
@@ -457,6 +456,7 @@ impl HomeView {
                             .flex()
                             .flex_col()
                             .gap_4()
+                            .children(chips)
                             .child(greeting)
                             .children(tiles),
                     )
@@ -469,7 +469,6 @@ impl HomeView {
 
 impl Render for HomeView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let chips = self.chips(window, cx);
         let content = match self.failure(cx) {
             Some(failure) => div()
                 .id("home-failure")
@@ -492,7 +491,6 @@ impl Render for HomeView {
             .flex()
             .flex_col()
             .size_full()
-            .children(chips)
             .child(div().relative().flex_1().min_h_0().child(content))
             .when_some(context_menu, |this, menu| this.child(menu))
     }
