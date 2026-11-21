@@ -17,7 +17,6 @@ const SCHEMA: &str = "
         size INTEGER NOT NULL,
         track TEXT NOT NULL
     );
-    DROP TABLE IF EXISTS local_folders;
     CREATE TABLE IF NOT EXISTS local_dirs (
         path TEXT PRIMARY KEY,
         parent TEXT NOT NULL,

@@ -27,14 +27,6 @@ pub(super) struct Profile {
     name: String,
     preamp: StoredPreamp,
     filters: Vec<StoredFilter>,
-    /// The outputs an older Maple bound this profile to. Read once to make device rules from,
-    /// and never written back.
-    #[serde(skip_serializing)]
-    outputs: Vec<OutputId>,
-    /// Whether an older Maple played this profile on every output no profile named. Read once
-    /// like `outputs`.
-    #[serde(skip_serializing)]
-    other_outputs: bool,
 }
 
 /// One device rule as the settings file holds it: the output, or `"other"`, and either a
@@ -77,85 +69,17 @@ pub(super) struct StoredFilter {
 }
 
 impl Values {
-    /// Settles the equalizer values for use: one profile when the file had none, built from the
-    /// band gains an older Maple saved when it had those, the outputs an older Maple bound to
-    /// profiles made into rules, every rule under its output's current key, one rule per device,
-    /// and the chosen profile in range.
+    /// Settles the equalizer values for use: one flat profile when the file had none, one rule
+    /// per device, and the chosen profile in range.
     pub(super) fn settle_equalizer(&mut self) {
         if self.equalizer_profiles.is_empty() {
-            let gains: Vec<f64> = self
-                .equalizer_bands
-                .iter()
-                .map(|gain| f64::from(*gain))
-                .collect();
             self.equalizer_profiles
-                .push(Profile::of(&Curve::bands(&gains)));
+                .push(Profile::of(&Curve::bands(&[])));
         }
-        self.equalizer_bands = Vec::new();
-        self.migrate_bindings();
-        self.upgrade_rule_keys();
         self.settle_rules();
         self.equalizer_profile = self
             .equalizer_profile
             .min(self.equalizer_profiles.len() - 1);
-    }
-
-    /// Makes the outputs an older Maple bound to each profile into rules after the stored ones,
-    /// which win for a device both name. A binding to the unnamed profile becomes a rule for the
-    /// preset its curve matches, or nothing.
-    fn migrate_bindings(&mut self) {
-        let mut migrated = Vec::new();
-        for profile in &mut self.equalizer_profiles {
-            let outputs = std::mem::take(&mut profile.outputs);
-            let other = std::mem::take(&mut profile.other_outputs);
-            if outputs.is_empty() && !other {
-                continue;
-            }
-            let sound = match profile.name.is_empty() {
-                true => Preset::matching(&profile.curve()).map(Sound::Preset),
-                false => Some(Sound::Profile(profile.name.clone())),
-            };
-            let Some(sound) = sound else {
-                log::warn!(
-                    "settings: dropping the outputs bound to the unnamed equalizer profile, whose curve is no preset"
-                );
-                continue;
-            };
-            let devices = outputs
-                .into_iter()
-                .map(RuleDevice::Output)
-                .chain(other.then_some(RuleDevice::Other));
-            migrated.extend(devices.map(|device| DeviceRule {
-                device,
-                sound: sound.clone(),
-            }));
-        }
-        if !migrated.is_empty() {
-            log::info!(
-                "settings: made {} equalizer output bindings into device rules; the bindings are dropped the next time settings are saved",
-                migrated.len()
-            );
-            self.equalizer_rules.extend(migrated);
-        }
-    }
-
-    /// Moves rules an older Maple keyed by a sound server's bare sink name to the key the sink
-    /// goes by now, so they keep matching it.
-    fn upgrade_rule_keys(&mut self) {
-        let mut upgraded = 0;
-        for rule in &mut self.equalizer_rules {
-            if let RuleDevice::Output(output) = &mut rule.device
-                && let Some(id) = music::output::upgrade_output_key(&output.id)
-            {
-                output.id = id;
-                upgraded += 1;
-            }
-        }
-        if upgraded > 0 {
-            log::info!(
-                "settings: moved {upgraded} equalizer device rules to their output's current key; the old keys are dropped the next time settings are saved"
-            );
-        }
     }
 
     /// Keeps the first rule for each device, drops rules for a profile that is not stored, and
@@ -246,21 +170,6 @@ impl Profile {
                     .ok()
             })
             .collect();
-        let outputs: Vec<serde_json::Value> =
-            profile_field(&mut fields, "outputs").unwrap_or_default();
-        profile.outputs = outputs
-            .into_iter()
-            .filter_map(|output| match serde_json::from_value::<OutputId>(output) {
-                Ok(output) if !output.id.is_empty() => Some(output),
-                _ => {
-                    log::warn!(
-                        "settings: dropping an equalizer profile's output that has no id and name, gone the next time settings are saved"
-                    );
-                    None
-                }
-            })
-            .collect();
-        profile.other_outputs = profile_field(&mut fields, "other_outputs").unwrap_or(false);
         if profile.filters.len() > MAX_FILTERS {
             log::warn!(
                 "settings: dropping {} equalizer filters past the first {MAX_FILTERS}",
@@ -666,30 +575,6 @@ pub(super) fn write_rules<S: Serializer>(
             profile,
         }
     }))
-}
-
-/// The band gains an older Maple saved: a band that is not a number reads as 0 dB, so the
-/// bands after it keep their places, and anything but a list reads as none.
-pub(super) fn read_gains<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<f32>, D::Error> {
-    let value = serde_json::Value::deserialize(deserializer)?;
-    let serde_json::Value::Array(gains) = value else {
-        log::warn!(
-            "settings: equalizer_bands {value} is not a list, ignoring it; the key is dropped the next time settings are saved"
-        );
-        return Ok(Vec::new());
-    };
-    Ok(gains
-        .iter()
-        .map(|gain| match gain.as_f64() {
-            Some(gain) => gain as f32,
-            None => {
-                log::warn!(
-                    "settings: equalizer band {gain} is not a number, taking 0 dB; equalizer_bands is dropped the next time settings are saved"
-                );
-                0.
-            }
-        })
-        .collect())
 }
 
 /// Field `key` of a stored equalizer profile, or `None` with a warning when it is there but does

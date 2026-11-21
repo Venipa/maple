@@ -1,7 +1,6 @@
 # login
 login-restoring = Sprawdzanie zapisanej sesji…
 login-authorizing = Oczekiwanie na autoryzację w przeglądarce…
-login-signed-in = Zalogowano jako { $name }
 login-failed-title = Logowanie nie powiodło się
 login-problem-network = Maple nie mogła połączyć się z serwisem muzycznym. Sprawdź połączenie internetowe i spróbuj ponownie.
 login-problem-cancelled = Zamknięto stronę przeglądarki przed zatwierdzeniem logowania. Zacznij od nowa.
@@ -16,27 +15,12 @@ login-cookie-step-3 = Wybierz dowolne żądanie o nazwie „browse” lub „nex
 login-cookie-step-4 = Na karcie Nagłówki znajdź Cookie wśród nagłówków żądania, kliknij prawym przyciskiem i skopiuj wartość.
 login-cookie-step-note = Wklej całą wartość: panel Ciasteczka nie wystarczy, bo wartość musi zawierać SAPISID i __Secure-3PAPISID.
 login-cookie-header-title = Wklej pliki cookie { $provider }, aby dokończyć logowanie
-login-cookie-apple-step-3 = Wybierz dowolne żądanie do { $site }.
-login-cookie-apple-note = Wklej całą wartość: musi zawierać { $cookie }.
-login-cookie-named-title = Wklej plik cookie { $provider }, aby dokończyć logowanie
-login-cookie-named-hint = Wklej tutaj wartość pliku cookie
-login-cookie-named-step-1 = Otwórz { $site } i upewnij się, że jesteś zalogowany.
-login-cookie-named-step-2 = Naciśnij F12 i otwórz kartę Dane w Firefoksie lub Application w Chrome.
-login-cookie-named-step-3 = Rozwiń Cookies, wybierz { $site } i znajdź plik cookie o nazwie { $cookie }.
-login-cookie-named-step-4 = Kliknij dwukrotnie jego wartość i skopiuj ją.
-login-cookie-named-note = Sama wartość { $cookie } wystarczy. Cały nagłówek Cookie skopiowany z karty Sieć też zadziała.
 login-guest-title = Tryb gościa
 login-guest-use = Otwórz tryb gościa
 login-usage-consent = Pomóż nam oszacować, ile osób korzysta z Sonory.
 login-device-code = Wpisz ten kod na stronie { $url }
-login-server-hint = https://music.example.com
-login-username-hint = Nazwa użytkownika
-login-password-hint = Hasło
-login-server-submit = Połącz
 login-account-title = Wybierz konto
 login-account-detail = W tej sesji zalogowano więcej niż jedno konto Google. Wybierz to, którego ma używać Maple.
-login-choose-title = Zaloguj się do { $provider }
-login-choose-detail = Wybierz sposób logowania do { $provider }.
 
 # album and playlist pages
 
@@ -150,3 +134,5 @@ tags-composer = Kompozytor
 tags-publisher = Wydawca
 tags-isrc = ISRC
 tags-comment = Komentarz
+login-choose-title = Zaloguj się do { $provider }
+login-choose-detail = Wybierz sposób logowania do { $provider }.

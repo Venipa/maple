@@ -25,6 +25,9 @@ const COVER_LIMITS: CoverLimits = CoverLimits {
     bytes: 1024 * 1024,
 };
 const EPISODES: &str = "SE";
+/// The video asked for its streams to find out whether the account is Premium. Any video the
+/// music client plays will do, so this is a long-lived, widely available track.
+const PREMIUM_PROBE: &str = "dQw4w9WgXcQ";
 
 pub struct YouTubeClient {
     api: Arc<YtMusic>,
@@ -79,6 +82,24 @@ impl MusicApi for YouTubeClient {
 
     async fn profile(&self) -> Result<UserProfile> {
         Ok(wire::profile(self.api.profile().await?))
+    }
+
+    /// Premium is read from the streams the signed-in music client is offered for one probe
+    /// video: YouTube serves the 256 kbps AAC (itag 141) and the Opus 774 streams to Premium
+    /// accounts only, and the player already asks for them first. This is the same request a
+    /// play makes, so no extra endpoint is involved. UNVERIFIED against a real Premium account:
+    /// it follows how the player code treats those itags. Any failure is `None`.
+    async fn premium(&self) -> Option<bool> {
+        if !self.api.is_authenticated() {
+            return None;
+        }
+        match self.api.offers_premium(PREMIUM_PROBE).await {
+            Ok(premium) => Some(premium),
+            Err(error) => {
+                log::debug!("youtube: cannot tell whether the account is premium: {error:#}");
+                None
+            }
+        }
     }
 
     async fn artist(&self, artist_id: &str) -> Result<Artist> {

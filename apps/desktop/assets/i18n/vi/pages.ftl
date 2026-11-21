@@ -4,12 +4,9 @@ members-empty = Bắt đầu hoặc tham gia một phiên nghe để xem ai đan
 # login
 login-restoring = Đang kiểm tra phiên đã lưu…
 login-authorizing = Đang chờ cấp quyền trong trình duyệt…
-login-signed-in = Đã đăng nhập với tên { $name }
 login-failed-title = Đăng nhập thất bại
-login-problem-credentials = Phiên đã lưu cho dịch vụ này không còn hợp lệ. Hãy đăng nhập lại để tiếp tục.
 login-problem-network = Maple không kết nối được với dịch vụ nhạc. Hãy kiểm tra kết nối internet và thử lại.
 login-problem-cancelled = Yêu cầu đăng nhập chưa được chấp thuận trong trình duyệt hoặc đã hết thời gian. Hãy bắt đầu lại để hoàn tất.
-login-problem-subscription = Apple ID này không có gói đăng ký nào đang hoạt động.
 login-sign-in = Đăng nhập bằng { $provider }
 login-connect-cookies = Dán cookie thủ công
 login-cookie-open = Mở { $provider }
@@ -21,28 +18,12 @@ login-cookie-step-3 = Chọn một yêu cầu bất kỳ có tên "browse" hoặ
 login-cookie-step-4 = Trong Headers, tìm Cookie trong mục Request Headers, nhấp chuột phải và sao chép giá trị.
 login-cookie-step-note = Hãy dán toàn bộ giá trị, bao gồm cả SAPISID và __Secure-3PAPISID.
 login-cookie-header-title = Dán cookie { $provider } để hoàn tất đăng nhập
-login-cookie-apple-step-3 = Chọn một yêu cầu bất kỳ đến { $site }.
-login-cookie-apple-note = Hãy dán toàn bộ giá trị, bao gồm cả { $cookie }.
-login-cookie-named-title = Dán cookie { $provider } để hoàn tất đăng nhập
-login-cookie-named-hint = Dán giá trị cookie vào đây
-login-cookie-named-step-1 = Mở { $site } và đảm bảo bạn đã đăng nhập.
-login-cookie-named-step-2 = Nhấn F12 và mở tab Storage trong Firefox, hoặc tab Application trong Chrome.
-login-cookie-named-step-3 = Mở rộng Cookies, chọn { $site } và tìm cookie có tên { $cookie }.
-login-cookie-named-step-4 = Nhấp đúp vào giá trị của cookie và sao chép.
-login-cookie-named-note = Chỉ cần giá trị { $cookie } là đủ. Toàn bộ header Cookie sao chép từ tab Network cũng dùng được.
 login-guest-title = Chế độ khách
 login-guest-use = Dùng chế độ khách
 login-usage-consent = Giúp chúng tôi ước tính số người dùng Maple.
 login-device-code = Nhập mã này tại { $url }
-login-server-hint = https://music.example.com
-login-username-hint = Tên người dùng
-login-password-hint = Mật khẩu
-login-server-submit = Kết nối
 login-account-title = Chọn tài khoản
 login-account-detail = Phiên này đã đăng nhập vào nhiều tài khoản Google. Hãy chọn tài khoản Maple sẽ dùng.
-login-choose-title = Đăng nhập vào { $provider }
-login-choose-detail = Chọn cách đăng nhập vào { $provider }.
-login-providers = Dịch vụ nhạc
 
 # album and playlist pages
 
@@ -163,3 +144,5 @@ tags-composer = Nhà soạn nhạc
 tags-publisher = Nhà phát hành
 tags-isrc = ISRC
 tags-comment = Ghi chú
+login-choose-title = Đăng nhập vào { $provider }
+login-choose-detail = Chọn cách đăng nhập vào { $provider }.

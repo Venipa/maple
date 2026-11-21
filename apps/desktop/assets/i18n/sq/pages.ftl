@@ -1,7 +1,6 @@
 # login
 login-restoring = Duke kontrolluar seancën e ruajtur…
 login-authorizing = Duke pritur autorizimin në shfletues…
-login-signed-in = I lidhur si { $name }
 login-failed-title = Hyrja dështoi
 login-problem-network = Maple nuk mund të lidhej me shërbimin muzikor. Kontrollo lidhjen e internetit dhe provo përsëri.
 login-problem-cancelled = Mbyllët faqen e shfletuesit para se të miratoje hyrjen. Filloni përsëri për të përfunduar.
@@ -16,27 +15,12 @@ login-cookie-step-3 = Zgjidh çdo kërkesë me emrin "browse" ose "next".
 login-cookie-step-4 = Te Headers, gjej Cookie nën Request Headers, kliko me të djathtën dhe kopjo vlerën.
 login-cookie-step-note = Sigurohu që të ngjitësh të gjithë vlerën, përfshirë SAPISID dhe __Secure-3PAPISID.
 login-cookie-header-title = Ngjit cookies e { $provider } për të përfunduar hyrjen
-login-cookie-apple-step-3 = Zgjidh çdo kërkesë drejt { $site }.
-login-cookie-apple-note = Sigurohu që të ngjitësh të gjithë vlerën, përfshirë { $cookie }.
-login-cookie-named-title = Ngjit cookie-n e { $provider } për të përfunduar hyrjen
-login-cookie-named-hint = Ngjit këtu vlerën e cookie-t
-login-cookie-named-step-1 = Hap { $site } dhe sigurohu që je i lidhur.
-login-cookie-named-step-2 = Shtyp F12 dhe hap skedën Storage në Firefox, ose skedën Application në Chrome.
-login-cookie-named-step-3 = Zgjero Cookies, zgjidh { $site } dhe gjej cookie-n me emrin { $cookie }.
-login-cookie-named-step-4 = Kliko dy herë vlerën dhe kopjoje.
-login-cookie-named-note = Vetëm vlera e { $cookie } mjafton. Edhe një header i plotë Cookie i kopjuar nga skeda Network funksionon.
 login-guest-title = Modaliteti mysafir
 login-guest-use = Përdor modalitetin mysafir
 login-usage-consent = Na ndihmo të vlerësojmë sa njerëz përdorin Maple.
 login-device-code = Shkruaj këtë kod te { $url }
-login-server-hint = https://music.example.com
-login-username-hint = Emri i përdoruesit
-login-password-hint = Fjalëkalimi
-login-server-submit = Lidhu
 login-account-title = Zgjidh një llogari
 login-account-detail = Kjo seancë është e lidhur me më shumë se një llogari Google. Zgjidh atë që Maple duhet të përdorë.
-login-choose-title = Hyr te { $provider }
-login-choose-detail = Zgjidh se si të hysh te { $provider }.
 
 # album and playlist pages
 
@@ -145,3 +129,5 @@ tags-composer = Kompozitori
 tags-publisher = Botuesi
 tags-isrc = ISRC
 tags-comment = Komenti
+login-choose-title = Hyr te { $provider }
+login-choose-detail = Zgjidh se si të hysh te { $provider }.

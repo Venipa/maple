@@ -443,6 +443,7 @@ requirement-audio-bridge = { $server ->
 requirement-audio-output-title = No sound output
 requirement-audio-output = Maple could not open your audio device, so nothing you play is heard. Check that a device is connected and not held by another app.
 requirement-web-engine-title = Browser sign-in is unavailable
+requirement-web-engine = Install webkit2gtk-4.1 to sign in to YouTube Music in a browser window. Until then, paste your cookies instead.
 requirement-help = What to install
 settings-check-updates = Check for updates
 settings-check-updates-detail = Ask GitHub at startup and every few hours whether a newer version is out. Maple installs it itself unless a package manager keeps it up to date, in which case it points you at what changed

@@ -1,7 +1,6 @@
 # login
 login-restoring = 正在检查已保存的会话…
 login-authorizing = 正在浏览器中等待授权…
-login-signed-in = 已登录为 { $name }
 login-failed-title = 登录失败
 login-problem-network = Maple 无法连接到音乐服务。请检查网络连接并重试。
 login-problem-cancelled = 你在批准登录之前关闭了浏览器页面。请重新开始以完成登录。
@@ -16,27 +15,12 @@ login-cookie-step-3 = 选择任意名为“browse”或“next”的请求。
 login-cookie-step-4 = 在标头（Headers）中，找到请求标头（Request Headers）下的 Cookie，右键点击并复制其值。
 login-cookie-step-note = 请确保粘贴完整值，包括 SAPISID 和 __Secure-3PAPISID。
 login-cookie-header-title = 粘贴你的 { $provider } Cookies 以完成登录
-login-cookie-apple-step-3 = 选择任意发往 { $site } 的请求。
-login-cookie-apple-note = 请确保粘贴完整值，包括 { $cookie }。
-login-cookie-named-title = 粘贴你的 { $provider } Cookie 以完成登录
-login-cookie-named-hint = 在此粘贴 Cookie 值
-login-cookie-named-step-1 = 打开 { $site } 并确保你已登录。
-login-cookie-named-step-2 = 按 F12，在 Firefox 中打开存储（Storage）标签页，或在 Chrome 中打开应用（Application）标签页。
-login-cookie-named-step-3 = 展开 Cookies，选择 { $site }，然后找到名为 { $cookie } 的 Cookie。
-login-cookie-named-step-4 = 双击其值并复制。
-login-cookie-named-note = 只需 { $cookie } 的值即可。从网络（Network）标签页复制的完整 Cookie 请求头也可以。
 login-guest-title = 访客模式
 login-guest-use = 使用访客模式
 login-usage-consent = 帮助我们估算有多少人使用 Maple。
 login-device-code = 在 { $url } 输入此代码
-login-server-hint = https://music.example.com
-login-username-hint = 用户名
-login-password-hint = 密码
-login-server-submit = 连接
 login-account-title = 选择一个账户
 login-account-detail = 此会话登录了多个 Google 账户。请选择 Maple 应使用的账户。
-login-choose-title = 登录 { $provider }
-login-choose-detail = 选择登录 { $provider } 的方式。
 
 # album and playlist pages
 
@@ -145,3 +129,5 @@ tags-composer = 作曲家
 tags-publisher = 发行商
 tags-isrc = ISRC
 tags-comment = 备注
+login-choose-title = 登录 { $provider }
+login-choose-detail = 选择登录 { $provider } 的方式。

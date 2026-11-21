@@ -1,7 +1,6 @@
 # login
 login-restoring = Comprobando tu sesión guardada…
 login-authorizing = Esperando la autorización en tu navegador…
-login-signed-in = Sesión iniciada como { $name }
 login-failed-title = No se pudo iniciar sesión
 login-problem-network = Maple no pudo conectarse con el servicio de música. Revisa tu conexión a internet e inténtalo de nuevo.
 login-problem-cancelled = Cerraste la página del navegador antes de aprobar el inicio de sesión. Empieza de nuevo para terminar.
@@ -16,27 +15,12 @@ login-cookie-step-3 = Selecciona cualquier solicitud llamada "browse" o "next".
 login-cookie-step-4 = En Encabezados, busca Cookie dentro de los encabezados de solicitud, haz clic derecho y copia su valor.
 login-cookie-step-note = Pega el valor completo abajo: el panel de cookies de la solicitud no basta, porque el valor tiene que llevar SAPISID y __Secure-3PAPISID.
 login-cookie-header-title = Pega las cookies de { $provider } para terminar de iniciar sesión
-login-cookie-apple-step-3 = Selecciona cualquier solicitud a { $site }.
-login-cookie-apple-note = Asegúrate de pegar el valor completo, incluido { $cookie }.
-login-cookie-named-title = Pega la cookie de { $provider } para terminar de iniciar sesión
-login-cookie-named-hint = Pega aquí el valor de la cookie
-login-cookie-named-step-1 = Abre { $site } y comprueba que has iniciado sesión.
-login-cookie-named-step-2 = Pulsa F12 y abre la pestaña Almacenamiento en Firefox, o la pestaña Aplicación en Chrome.
-login-cookie-named-step-3 = Despliega Cookies, selecciona { $site } y busca la cookie llamada { $cookie }.
-login-cookie-named-step-4 = Haz doble clic en su valor y cópialo.
-login-cookie-named-note = Basta con el valor de { $cookie }. También sirve un encabezado Cookie completo copiado desde la pestaña Red.
 login-guest-title = Modo invitado
 login-guest-use = Usar el modo invitado
 login-usage-consent = Ayúdanos a estimar cuánta gente usa Maple.
 login-device-code = Introduce este código en { $url }
-login-server-hint = https://music.example.com
-login-username-hint = Nombre de usuario
-login-password-hint = Contraseña
-login-server-submit = Conectar
 login-account-title = Elige una cuenta
 login-account-detail = Esta sesión tiene iniciada la sesión en más de una cuenta de Google. Elige la que debe usar Maple.
-login-choose-title = Iniciar sesión en { $provider }
-login-choose-detail = Elige cómo iniciar sesión en { $provider }.
 
 # album and playlist pages
 
@@ -145,3 +129,5 @@ tags-composer = Compositor
 tags-publisher = Editora
 tags-isrc = ISRC
 tags-comment = Comentario
+login-choose-title = Iniciar sesión en { $provider }
+login-choose-detail = Elige cómo iniciar sesión en { $provider }.

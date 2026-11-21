@@ -118,8 +118,7 @@ impl Queue {
         self.edit(cx, |order| order.set_shuffle(on));
     }
 
-    /// Restores a saved queue. A queue saved by an older version has one origin for all of it,
-    /// which goes to every track except the ones queued by hand.
+    /// Restores a saved queue.
     pub(crate) fn revive(&mut self, resume: Resume, cx: &mut Context<Self>) -> Option<Track> {
         self.edit(cx, |order| order.revive(resume))
     }

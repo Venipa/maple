@@ -29,9 +29,6 @@ const KEPT_UPCOMING: usize = 200;
 pub struct Resume<O> {
     pub provider: String,
     pub position: f32,
-    /// The one origin older versions saved for the whole queue, read only to restore such a queue.
-    #[serde(skip_serializing)]
-    pub origin: Option<O>,
     /// The collections the saved tracks were queued from. Each stub points into this list.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub origins: Vec<O>,
@@ -41,9 +38,6 @@ pub struct Resume<O> {
     pub past: Vec<Stub>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub upcoming: Vec<Stub>,
-    /// Legacy boundary, read only to migrate queues saved before per-song provenance.
-    #[serde(skip_serializing)]
-    pub manual: usize,
 }
 
 /// A track as a saved queue keeps it: what the queue and the player bar show of it, which is
@@ -78,12 +72,10 @@ impl<O> Default for Resume<O> {
         Self {
             provider: String::new(),
             position: 0.,
-            origin: None,
             origins: Vec::new(),
             current: None,
             past: Vec::new(),
             upcoming: Vec::new(),
-            manual: 0,
         }
     }
 }
@@ -246,12 +238,10 @@ fn record<'a, O: Clone + PartialEq + 'a>(
     Resume {
         provider: provider.to_owned(),
         position: 0.,
-        origin: None,
         origins,
         current,
         past,
         upcoming,
-        manual: 0,
     }
 }
 
@@ -521,8 +511,7 @@ impl<O: Clone + PartialEq> Order<O> {
         })
     }
 
-    /// Restores a saved queue. A queue saved by an older version has one origin for all of it,
-    /// which goes to every track except the ones queued by hand.
+    /// Restores a saved queue.
     pub fn revive(&mut self, resume: Resume<O>) -> Option<Track> {
         let origins = resume.origins;
         let entry = |stub: Stub| {
@@ -533,18 +522,7 @@ impl<O: Clone + PartialEq> Order<O> {
         self.past = resume.past.into_iter().map(entry).collect();
         self.current = resume.current.map(entry);
         self.upcoming = resume.upcoming.into_iter().map(entry).collect();
-        for entry in self.upcoming.iter_mut().take(resume.manual) {
-            entry.kind = QueueKind::Queued;
-        }
         self.suggested += 1;
-        if let Some(origin) = resume.origin {
-            self.past
-                .iter_mut()
-                .chain(self.current.as_mut())
-                .chain(self.upcoming.iter_mut())
-                .filter(|entry| entry.kind == QueueKind::Context)
-                .for_each(|entry| entry.origin = Some(origin.clone()));
-        }
         self.source = source_of(
             self.past
                 .iter()
@@ -1382,7 +1360,6 @@ mod tests {
         assert_eq!(resume.upcoming.len(), 200);
         assert_eq!(resume.upcoming[0].kind, super::QueueKind::Context);
         assert_eq!(resume.upcoming[1].kind, super::QueueKind::Queued);
-        assert_eq!(resume.manual, 0);
         assert_eq!(
             resume.upcoming.first().map(|stub| stub.id.as_str()),
             Some("0")

@@ -1,7 +1,6 @@
 # login
 login-restoring = Kayıtlı oturumun denetleniyor…
 login-authorizing = Tarayıcında izin verilmesi bekleniyor…
-login-signed-in = { $name } olarak oturum açıldı
 login-failed-title = Oturum açılamadı
 login-problem-network = Maple, müzik hizmetine ulaşamadı. İnternet bağlantını denetleyip yeniden dene.
 login-problem-cancelled = Oturum açmayı onaylamadan tarayıcı sayfasını kapattın. Bitirmek için yeniden başla.
@@ -16,27 +15,12 @@ login-cookie-step-3 = "browse" ya da "next" adlı herhangi bir isteği seç.
 login-cookie-step-4 = Headers içinde Request Headers altındaki Cookie'yi bul, sağ tıklayıp değerini kopyala.
 login-cookie-step-note = SAPISID ve __Secure-3PAPISID dahil olmak üzere değerin tamamını yapıştırdığından emin ol.
 login-cookie-header-title = Oturum açmayı bitirmek için { $provider } çerezlerini yapıştır
-login-cookie-apple-step-3 = { $site } adresine giden herhangi bir isteği seç.
-login-cookie-apple-note = { $cookie } dahil olmak üzere değerin tamamını yapıştırdığından emin ol.
-login-cookie-named-title = Oturum açmayı bitirmek için { $provider } çerezini yapıştır
-login-cookie-named-hint = Çerez değerini buraya yapıştır
-login-cookie-named-step-1 = { $site } adresini aç ve oturumunun açık olduğundan emin ol.
-login-cookie-named-step-2 = F12'ye bas, Firefox'ta Storage, Chrome'da Application sekmesini aç.
-login-cookie-named-step-3 = Cookies bölümünü genişlet, { $site } adresini seç ve { $cookie } adlı çerezi bul.
-login-cookie-named-step-4 = Değerine çift tıklayıp kopyala.
-login-cookie-named-note = Yalnızca { $cookie } değeri yeterli. Network sekmesinden kopyalanan Cookie başlığının tamamı da işe yarar.
 login-guest-title = Konuk modu
 login-guest-use = Konuk modunu kullan
 login-usage-consent = Maple'yı kaç kişinin kullandığını tahmin etmemize yardımcı ol.
 login-device-code = Bu kodu { $url } adresinde gir
-login-server-hint = https://muzik.ornek.com
-login-username-hint = Kullanıcı adı
-login-password-hint = Parola
-login-server-submit = Bağlan
 login-account-title = Bir hesap seç
 login-account-detail = Bu oturumda birden çok Google hesabı açık. Maple'nın kullanacağı hesabı seç.
-login-choose-title = { $provider } oturumu aç
-login-choose-detail = { $provider } için oturum açma yolunu seç.
 
 # album and playlist pages
 
@@ -147,15 +131,11 @@ tags-isrc = ISRC
 tags-comment = Yorum
 members-title = Üyeler
 members-empty = Seninle birlikte kimlerin dinlediğini görmek için bir oturum başlat ya da bir oturuma katıl
-login-problem-password = Sunucu bu kullanıcı adını ve parolayı kabul etmedi. Bilgilerini denetleyip yeniden dene.
-login-problem-subscription = Bu Apple ID hesabında etkin abonelik yok.
-login-quick-connect = Quick Connect ile oturum aç
 login-profile-title = Profil seç
 login-profile-detail = Bu hesapta birden fazla profil var. Maple'nın kullanacağı profili seç.
-login-providers = Müzik servisleri
-login-welcome-title = Maple'ya hoş geldin
-login-welcome-detail = Daha sonra Ayarlar'dan başka servisler ekleyebilirsin.
 login-or = veya
+login-choose-title = { $provider } oturumu aç
+login-choose-detail = { $provider } için oturum açma yolunu seç.
 artist-followers = { $count ->
     [one] { $value } takipçi
    *[other] { $value } takipçi

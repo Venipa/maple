@@ -1,7 +1,6 @@
 # login
 login-restoring = Kontroluji uloženou relaci…
 login-authorizing = Čekám na autorizaci v prohlížeči…
-login-signed-in = Přihlášeno jako { $name }
 login-failed-title = Přihlášení se nezdařilo
 login-problem-network = Maple se nedostala k hudební službě. Zkontroluj připojení k internetu a zkus to znovu.
 login-problem-cancelled = Přihlášení nebylo schváleno a stránka v prohlížeči byla zavřena. Začni znovu, aby se přihlášení dokončilo.
@@ -16,27 +15,12 @@ login-cookie-step-3 = Vyber jakýkoli požadavek s názvem „browse“ nebo „
 login-cookie-step-4 = V kartě Headers najdi Cookie v části Request Headers, klikni na něj pravým tlačítkem a zkopíruj jeho hodnotu.
 login-cookie-step-note = Vlož celou hodnotu včetně SAPISID a __Secure-3PAPISID.
 login-cookie-header-title = Vlož své cookies { $provider } a dokonči přihlášení
-login-cookie-apple-step-3 = Vyber jakýkoli požadavek na { $site }.
-login-cookie-apple-note = Vlož celou hodnotu včetně { $cookie }.
-login-cookie-named-title = Vlož cookie { $provider } a dokonči přihlášení
-login-cookie-named-hint = Sem vlož hodnotu cookie
-login-cookie-named-step-1 = Otevři { $site } a ujisti se, že jsi přihlášen.
-login-cookie-named-step-2 = Stiskni F12 a ve Firefoxu otevři kartu Storage, v Chromu kartu Application.
-login-cookie-named-step-3 = Rozbal Cookies, vyber { $site } a najdi cookie s názvem { $cookie }.
-login-cookie-named-step-4 = Dvojklikni na jeho hodnotu a zkopíruj ji.
-login-cookie-named-note = Stačí samotná hodnota { $cookie }. Funguje i celá hlavička Cookie zkopírovaná z karty Network.
 login-guest-title = Režim hosta
 login-guest-use = Použít režim hosta
 login-usage-consent = Pomoz nám odhadnout, kolik lidí používá Sonoru.
 login-device-code = Zadej tento kód na { $url }
-login-server-hint = https://music.example.com
-login-username-hint = Uživatelské jméno
-login-password-hint = Heslo
-login-server-submit = Připojit
 login-account-title = Vyber účet
 login-account-detail = Tato relace je přihlášena k více účtům Google. Vyber ten, který má Maple používat.
-login-choose-title = Přihlásit se k { $provider }
-login-choose-detail = Vyber způsob přihlášení k { $provider }.
 
 # album and playlist pages
 
@@ -150,3 +134,5 @@ tags-composer = Skladatel
 tags-publisher = Vydavatel
 tags-isrc = ISRC
 tags-comment = Komentář
+login-choose-title = Přihlásit se k { $provider }
+login-choose-detail = Vyber způsob přihlášení k { $provider }.

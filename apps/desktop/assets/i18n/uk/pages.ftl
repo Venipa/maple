@@ -1,7 +1,6 @@
 # login
 login-restoring = Перевіряємо збережений сеанс…
 login-authorizing = Очікуємо авторизацію у браузері…
-login-signed-in = Ви увійшли як { $name }
 login-failed-title = Не вдалося увійти
 login-problem-network = Maple не змогла зв'язатися з музичним сервісом. Перевірте інтернет-з'єднання та спробуйте ще раз.
 login-problem-cancelled = Ви закрили сторінку браузера, не підтвердивши вхід. Почніть знову.
@@ -16,27 +15,12 @@ login-cookie-step-3 = Виберіть будь-який запит з назв�
 login-cookie-step-4 = На вкладці «Заголовки» знайдіть Cookie серед заголовків запиту, клацніть правою кнопкою та скопіюйте значення.
 login-cookie-step-note = Вставте значення повністю: панелі «Куки» недостатньо, бо значення має містити SAPISID і __Secure-3PAPISID.
 login-cookie-header-title = Вставте cookie { $provider }, щоб завершити вхід
-login-cookie-apple-step-3 = Виберіть будь-який запит до { $site }.
-login-cookie-apple-note = Вставте значення повністю: воно має містити { $cookie }.
-login-cookie-named-title = Вставте cookie { $provider }, щоб завершити вхід
-login-cookie-named-hint = Вставте сюди значення cookie
-login-cookie-named-step-1 = Відкрийте { $site } і переконайтеся, що ви увійшли в обліковий запис.
-login-cookie-named-step-2 = Натисніть F12 і відкрийте вкладку Сховище у Firefox або Application у Chrome.
-login-cookie-named-step-3 = Розгорніть Cookies, виберіть { $site } і знайдіть cookie з назвою { $cookie }.
-login-cookie-named-step-4 = Двічі клацніть його значення та скопіюйте його.
-login-cookie-named-note = Достатньо самого значення { $cookie }. Цілий заголовок Cookie з вкладки Мережа також підійде.
 login-guest-title = Гостьовий режим
 login-guest-use = Відкрити гостьовий режим
 login-usage-consent = Допоможіть нам оцінити, скільки людей користується Maple.
 login-device-code = Введіть цей код на { $url }
-login-server-hint = https://music.example.com
-login-username-hint = Ім'я користувача
-login-password-hint = Пароль
-login-server-submit = Підключитися
 login-account-title = Виберіть акаунт
 login-account-detail = У цій сесії виконано вхід у кілька акаунтів Google. Виберіть той, який має використовувати Maple.
-login-choose-title = Вхід у { $provider }
-login-choose-detail = Виберіть спосіб входу в { $provider }.
 
 # album and playlist pages
 
@@ -150,3 +134,5 @@ tags-composer = Композитор
 tags-publisher = Видавець
 tags-isrc = ISRC
 tags-comment = Коментар
+login-choose-title = Вхід у { $provider }
+login-choose-detail = Виберіть спосіб входу в { $provider }.
