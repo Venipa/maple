@@ -12,6 +12,9 @@ use super::{PlayerBar, VOLUME_WIDTH, Volume};
 use crate::chrome::{Chrome, Expanded};
 use crate::shared::transport::{next, previous, repeat, shuffle, toggle};
 
+/// The width of the border along the bar's top, which the seek line covers.
+const BORDER: gpui::Pixels = px(1.);
+
 /// The share of the bar's width the song in the middle takes.
 const CENTRE_SHARE: f32 = 0.36;
 
@@ -61,7 +64,7 @@ impl PlayerBar {
             .min_w_0()
             .child(guarded(self.artwork(window, cx)).flex_none())
             .when(room.fits(Room::Snug), |this| {
-                this.child(guarded(self.track_details(false, true, cx)).flex_1())
+                this.child(guarded(self.track_details(false, true, cx)).flex_initial())
             })
             .when(room.fits(Room::Roomy), |this| {
                 this.child(
@@ -74,7 +77,6 @@ impl PlayerBar {
                         .child(
                             Button::new("player-more")
                                 .ghost()
-                                .backgroundless()
                                 .small()
                                 .icon("icons/ellipsis.svg")
                                 .tooltip_above("player-more")
@@ -123,7 +125,6 @@ impl PlayerBar {
 
         base.items_center()
             .gap_4()
-            .cursor_pointer()
             .on_click(|_, _, cx| Expanded::toggle(cx))
             .child(left)
             .child(middle)
@@ -132,7 +133,7 @@ impl PlayerBar {
                 // The line lies on the top edge, over the bar's border, with its hit area below.
                 guarded(self.edge.clone())
                     .absolute()
-                    .top_0()
+                    .top(-BORDER)
                     .left_0()
                     .right_0(),
             )
@@ -149,7 +150,6 @@ impl PlayerBar {
 
         Button::new("toggle-liked-track")
             .ghost()
-            .backgroundless()
             .small()
             .icon(match saved {
                 true => "icons/thumbs-up-filled.svg",
@@ -188,7 +188,6 @@ impl PlayerBar {
 
         Button::new("toggle-disliked-track")
             .ghost()
-            .backgroundless()
             .small()
             .icon(match disliked {
                 true => "icons/thumbs-down-filled.svg",
