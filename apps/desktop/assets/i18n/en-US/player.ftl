@@ -97,3 +97,10 @@ player-autoplay = Autoplay
 player-autoplay-detail = Similar songs play when the queue ends
 player-autoplay-off = Turn on Autoplay to see what plays next
 player-seek = Seek
+
+## Expanded player: Song | Video
+video-switch-label = Song or music video
+video-switch-song = Song
+video-switch-video = Video
+video-sign-in = Sign in to watch videos
+video-picture = Music video

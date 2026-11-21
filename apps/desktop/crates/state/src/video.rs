@@ -1,11 +1,15 @@
-//! The music video lane, phase 1: whether the current track has a video the listener may
-//! watch, and the Song | Video swap. Nothing is decoded or drawn yet, so Video mode plays the
-//! music video's sound in place of the song's.
+//! The music video lane: whether the current track has a video the listener may watch, the
+//! Song | Video swap, and the picture itself while the expanded player shows it. Video mode
+//! plays the music video's own sound through the engine as any track; the picture follows the
+//! engine's clock beside it and never holds the sound up.
 
+use anyhow::Context as _;
 use gpui::{App, Context, Entity, Task};
 use music::Counterpart;
+use music::video::{Frame, Lane};
 use serde::{Deserialize, Serialize};
 
+use crate::toast::{Outcome, Toasts};
 use crate::{AppSettings, Io, Playback, Session, SessionEvent, join};
 
 /// How tall a music video streams, the Videos card's resolution cap.
@@ -85,7 +89,23 @@ pub struct Video {
     track_id: Option<String>,
     pair: Option<Counterpart>,
     mode: VideoMode,
+    /// Whether the listener last chose Video, which carries over to the next track that has
+    /// one. A track without falls back to Song until one with a video comes.
+    sticky: bool,
     lookup: Option<Task<()>>,
+    /// Whether the expanded player is open, the one place the picture is drawn.
+    visible: bool,
+    /// The id the picture is for, set as soon as it is asked for.
+    lane_id: Option<String>,
+    lane: Option<Lane>,
+    clock: Option<music::Clock>,
+    opening: Option<Task<()>>,
+    /// The last id whose picture failed, so it is not asked for again in a loop.
+    failed: Option<String>,
+    /// Whether a failure was already told this session.
+    told: bool,
+    /// The size the picture is drawn at, in device pixels.
+    fit: (u32, u32),
 }
 
 impl Video {
@@ -102,6 +122,8 @@ impl Video {
         cx.subscribe(&session, |this, _, event, cx| {
             if matches!(event, SessionEvent::SignedOut | SessionEvent::WentOffline) {
                 this.clear();
+                this.sticky = false;
+                this.sync(cx);
                 cx.notify();
             }
         })
@@ -113,8 +135,65 @@ impl Video {
             track_id: None,
             pair: None,
             mode: VideoMode::Song,
+            sticky: false,
             lookup: None,
+            visible: false,
+            lane_id: None,
+            lane: None,
+            clock: None,
+            opening: None,
+            failed: None,
+            told: false,
+            fit: (0, 0),
         }
+    }
+
+    /// Whether this system can show a video at all. Linux has no decoder yet.
+    pub fn supported() -> bool {
+        music::video::SUPPORTED
+    }
+
+    /// Tells the lane whether the expanded player is open. The picture is fetched and decoded
+    /// only while it is.
+    pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
+        if self.visible != visible {
+            self.visible = visible;
+            self.sync(cx);
+        }
+    }
+
+    /// Whether a picture is playing or on its way, so the cover slot shows it.
+    pub fn showing(&self) -> bool {
+        self.lane_id.is_some() && self.failed != self.lane_id
+    }
+
+    /// The picture's own width and height once the stream is open.
+    pub fn size(&self) -> Option<(u32, u32)> {
+        self.lane.as_ref().map(|lane| (lane.width, lane.height))
+    }
+
+    /// The most the picture is drawn at, in device pixels, so it is decoded no larger.
+    pub fn fit(&mut self, width: u32, height: u32) {
+        self.fit = (width, height);
+        if let Some(lane) = &self.lane {
+            lane.fit(width, height);
+        }
+    }
+
+    /// The picture due now, when a newer one than last time is. The painter keeps the one it
+    /// has otherwise, which is how a pause or a stall holds the picture.
+    pub fn next_frame(&mut self, cx: &mut Context<Self>) -> Option<Frame> {
+        let lane = self.lane.as_ref()?;
+        if let Some(why) = lane.failed() {
+            let id = self.lane_id.clone();
+            self.fail(id, anyhow::anyhow!(why), cx);
+            return None;
+        }
+        let (id, position) = self.clock.as_ref()?.now()?;
+        if self.lane_id.as_deref() != Some(id.as_str()) {
+            return None;
+        }
+        lane.frame_at(position)
     }
 
     pub fn mode(&self) -> VideoMode {
@@ -124,7 +203,7 @@ impl Video {
     /// What the switch offers for the current track.
     pub fn availability(&self, cx: &App) -> Availability {
         availability(
-            self.settings.read(cx).videos().enabled,
+            self.settings.read(cx).videos().enabled && Self::supported(),
             self.session.read(cx).authenticated(),
             self.pair.as_ref(),
         )
@@ -141,6 +220,7 @@ impl Video {
             VideoMode::Video => video_id,
         };
         self.mode = mode;
+        self.sticky = mode == VideoMode::Video;
         cx.notify();
         self.playback.update(cx, |playback, cx| {
             let Some(mut track) = playback.track().cloned() else {
@@ -157,6 +237,83 @@ impl Video {
         });
     }
 
+    /// Starts or stops the picture to match what is playing and whether it is seen. Only the
+    /// video half of a pair, signed in, on a system with a decoder, with the expanded player
+    /// open and, when the listener asked for it, off a metered connection, gets a picture.
+    fn sync(&mut self, cx: &mut Context<Self>) {
+        let videos = self.settings.read(cx).videos();
+        let playing = self
+            .playback
+            .read(cx)
+            .track()
+            .and_then(|track| track.id.clone());
+        let wanted = playing
+            .filter(|id| self.pair.as_ref().is_some_and(|pair| pair.video_id == *id))
+            .filter(|_| self.visible && videos.enabled && Self::supported())
+            .filter(|_| self.session.read(cx).authenticated())
+            .filter(|_| !(videos.audio_only_on_metered && crate::metered()));
+        if wanted == self.lane_id {
+            return;
+        }
+        self.lane = None;
+        self.clock = None;
+        self.opening = None;
+        self.lane_id = wanted.clone();
+        cx.notify();
+        let Some(id) = wanted.filter(|id| self.failed.as_ref() != Some(id)) else {
+            return;
+        };
+        let (Some(client), Some(clock)) = (
+            self.session.read(cx).client(),
+            self.playback.read(cx).clock(),
+        ) else {
+            return;
+        };
+        let lines = videos.max_height.lines();
+        let io = Io::global(cx);
+        let reader = clock.clone();
+        self.opening = Some(cx.spawn(async move |this, cx| {
+            let asked = id.clone();
+            let opened = join(io.spawn(async move {
+                let feed = client
+                    .video_stream(&asked, lines)
+                    .await?
+                    .context("the provider has no video stream")?;
+                Lane::open(&asked, feed, reader).await
+            }))
+            .await;
+            this.update(cx, |this, cx| {
+                if this.lane_id.as_deref() != Some(id.as_str()) {
+                    return;
+                }
+                match opened {
+                    Ok(lane) => {
+                        let (width, height) = this.fit;
+                        lane.fit(width, height);
+                        this.lane = Some(lane);
+                        this.clock = Some(clock);
+                    }
+                    Err(error) => this.fail(Some(id), error, cx),
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    /// Gives the picture up for `id` and falls back to the cover, saying so once a session.
+    fn fail(&mut self, id: Option<String>, error: anyhow::Error, cx: &mut Context<Self>) {
+        log::warn!("video: cannot show the picture: {error:#}");
+        self.failed = id;
+        self.lane = None;
+        self.clock = None;
+        if !self.told {
+            self.told = true;
+            Toasts::show(Outcome::Info, "toast-video-failed", cx);
+        }
+        cx.notify();
+    }
+
     fn clear(&mut self) {
         self.track_id = None;
         self.pair = None;
@@ -164,9 +321,15 @@ impl Video {
         self.lookup = None;
     }
 
-    /// Looks the pair up when the track changes to one outside it. Nothing is asked while
-    /// videos are off, for a local file, or without a provider session.
+    /// Looks the pair up when the track changes to one outside it, then starts or stops the
+    /// picture. Nothing is asked while videos are off, for a local file, or without a provider
+    /// session.
     fn follow(&mut self, cx: &mut Context<Self>) {
+        self.track_changed(cx);
+        self.sync(cx);
+    }
+
+    fn track_changed(&mut self, cx: &mut Context<Self>) {
         let id = self
             .playback
             .read(cx)
@@ -203,10 +366,17 @@ impl Video {
                             Some(pair) if pair.video_id == id => VideoMode::Video,
                             _ => VideoMode::Song,
                         };
+                        let carry =
+                            this.sticky && pair.as_ref().is_some_and(|pair| pair.song_id == id);
                         this.pair = pair;
+                        // Video mode carries over: a song that has a video swaps to it.
+                        if carry {
+                            this.swap_to(VideoMode::Video, cx);
+                        }
                     }
                     Err(error) => log::warn!("video: cannot look up the counterpart: {error:#}"),
                 }
+                this.sync(cx);
                 cx.notify();
             })
             .ok();

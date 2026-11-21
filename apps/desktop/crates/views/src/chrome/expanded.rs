@@ -13,6 +13,7 @@ use ui::{
 };
 
 use crate::chrome::related::RelatedPane;
+use crate::chrome::video::{self, VideoPicture};
 use crate::chrome::{Aside, Chrome, PlayerBar};
 
 /// How much of the cover's colour the player's background takes at its brightest corner.
@@ -124,6 +125,7 @@ pub(crate) struct ExpandedPlayer {
     up_next: Entity<Aside>,
     lyrics: Entity<Aside>,
     related: Entity<RelatedPane>,
+    picture: Entity<VideoPicture>,
 }
 
 impl ExpandedPlayer {
@@ -135,7 +137,19 @@ impl ExpandedPlayer {
         let settings = Maple::global(cx).settings.clone();
         cx.observe(&playback, |_, _, cx| cx.notify()).detach();
         cx.observe(&settings, |_, _, cx| cx.notify()).detach();
-        cx.observe_global::<Expanded>(|_, cx| cx.notify()).detach();
+        cx.observe_global::<Expanded>(|_, cx| {
+            // The picture is fetched and decoded only while the player is open.
+            let open = shown(cx);
+            Maple::global(cx)
+                .video
+                .clone()
+                .update(cx, |video, cx| video.set_visible(open, cx));
+            cx.notify();
+        })
+        .detach();
+        let video = Maple::global(cx).video.clone();
+        cx.observe(&video, |_, _, cx| cx.notify()).detach();
+        let picture = cx.new(VideoPicture::new);
         let chrome = Chrome::entity(cx);
         cx.observe(&chrome, |_, _, cx| cx.notify()).detach();
         let up_next = cx.new(|cx| {
@@ -156,6 +170,7 @@ impl ExpandedPlayer {
             up_next,
             lyrics,
             related,
+            picture,
         }
     }
 
@@ -206,8 +221,13 @@ impl ExpandedPlayer {
     }
 
     /// The cover with the track's title and artists under it.
-    fn playing(&self, side: gpui::Pixels, window: &Window, cx: &App) -> impl IntoElement {
-        let theme = cx.theme();
+    fn playing(
+        &self,
+        side: gpui::Pixels,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let theme = *cx.theme();
         let shown = self.playback.read(cx).shown_track(cx);
         let edge = (side * window.scale_factor()).ceil().as_f32() as u32;
         let cover = shown
@@ -215,6 +235,9 @@ impl ExpandedPlayer {
             .and_then(|track| track.cover.as_deref())
             .map(|cover| music::cover::enlarged(cover, edge));
         let side = snapped(side, window);
+        self.picture.update(cx, |picture, _| picture.set_side(side));
+        let showing = Maple::global(cx).video.read(cx).showing();
+        let pictured = self.picture.read(cx).has_picture(cx);
 
         div()
             .flex()
@@ -223,12 +246,21 @@ impl ExpandedPlayer {
             .items_center()
             .gap_4()
             .w(side)
+            .children(video::switch(cx))
             .child(
                 div()
-                    .id("expanded-artwork")
-                    .role(Role::Image)
-                    .aria_label(t!("fullscreen-artwork"))
-                    .child(Artwork::new(cover).size(side).corner_radius(theme.radius)),
+                    .relative()
+                    .size(side)
+                    .when(!pictured, |this| {
+                        this.child(
+                            div()
+                                .id("expanded-artwork")
+                                .role(Role::Image)
+                                .aria_label(t!("fullscreen-artwork"))
+                                .child(Artwork::new(cover).size(side).corner_radius(theme.radius)),
+                        )
+                    })
+                    .when(showing, |this| this.child(self.picture.clone())),
             )
             .when_some(shown, |this, track| {
                 this.child(
