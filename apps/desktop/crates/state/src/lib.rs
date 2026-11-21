@@ -42,6 +42,7 @@ mod toast;
 mod updates;
 mod usage;
 mod vault;
+mod video;
 mod wake;
 mod window_shape;
 
@@ -102,6 +103,7 @@ pub use updates::{
 };
 pub use usage::Usage;
 pub use vault::CACHE_GB_RANGE;
+pub use video::{Availability, Video, VideoHeight, VideoMode, VideoSettings};
 pub use wake::Wake;
 pub use window_shape::{apply_window_rounding, install_rounded_window_hook};
 
@@ -251,6 +253,7 @@ pub struct Maple {
     pub signal: Entity<Signal>,
     pub updates: Entity<Updates>,
     pub usage: Entity<Usage>,
+    pub video: Entity<Video>,
     pub wake: Entity<Wake>,
 }
 
@@ -328,6 +331,7 @@ pub fn init(
             cx,
         )
     });
+    let video = cx.new(|cx| Video::new(playback.clone(), session.clone(), settings.clone(), cx));
     let downloads = cx.new(|cx| {
         Downloads::new(
             session.clone(),
@@ -433,6 +437,7 @@ pub fn init(
         signal,
         updates,
         usage,
+        video,
         wake,
     });
 }

@@ -157,6 +157,34 @@ pub struct AudioFormat {
     pub user_agent: &'static str,
 }
 
+/// A DASH video-only stream, deciphered and ready to fetch. Its sound is a separate audio
+/// stream. The ranges are YouTube's own, inclusive at both ends.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VideoFormat {
+    pub itag: u32,
+    pub url: String,
+    pub mime: String,
+    pub codec: String,
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub bitrate: u32,
+    pub content_length: Option<u64>,
+    /// Where the header (`moov`, or the webm `EBML` + `Tracks`) sits.
+    pub init_range: Option<(u64, u64)>,
+    /// Where the segment index (`sidx`, or the webm `Cues`) sits.
+    pub index_range: Option<(u64, u64)>,
+    pub user_agent: &'static str,
+}
+
+/// The two halves YouTube Music links for its Song | Video switch: the album recording
+/// (`MUSIC_VIDEO_TYPE_ATV`) and its music video. Either id plays with its own sound.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Counterpart {
+    pub song_id: String,
+    pub video_id: String,
+}
+
 pub fn best_thumbnail(thumbnails: &[Thumbnail]) -> Option<&Thumbnail> {
     thumbnails.iter().max_by_key(|t| t.width)
 }

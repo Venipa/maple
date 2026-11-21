@@ -841,6 +841,12 @@ impl Playback {
         self.load_after(track, Start::Pick, cx);
     }
 
+    /// Plays `track` from `at` in place of the current one, as the Song | Video switch does
+    /// when it swaps to the other half of a track at the same place.
+    pub fn play_at(&mut self, track: &Track, at: Duration, cx: &mut Context<Self>) {
+        self.load_from(track, at, Start::Pick, cx);
+    }
+
     /// The engine a track id belongs to: local files have their own.
     fn engine_for(&self, id: &str) -> Option<&dyn Player> {
         match music::is_local_id(id) {
