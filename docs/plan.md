@@ -152,3 +152,7 @@ Status: **done** (1B whole-window tint via `ExpandedWash` in `root.rs`, chrome f
 
 - YouTube Music parity: Premium features (256k streams, downloads/offline, no ads), auth method, PO token flow.
 - Maple logo art (the owner supplies it).
+
+## Expanded view vs right sidebar
+
+Owner: the expanded view and the right sidebar give two right-hand panels. Mockup `expanded-sidebar.html` (generator `F:\tmp\ytm-maple-rs\gen_expanded_sidebar.py`): row 1 A expanded hides the sidebar / B the sidebar becomes the queue column (cover-only expanded) / C the sidebar turns into Related / D one column, the title-bar toggle folds the tabs column; row 2 toggle while expanded: A hidden / B disabled / C folds the column + player-bar buttons pick the tab. **Picked 1D 2C** (owner: "ur pick"). Added to the UI batch agent as item 6.
