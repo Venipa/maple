@@ -96,7 +96,6 @@ toast-tags-saved = 已保存 { $name } 的标签
 toast-tags-failed = 标签无法保存
 toast-output-select-failed = 无法选择 { $name }
 toast-output-default-failed = 无法选择系统默认设备
-toast-library-pin-failed = 无法在 Spotify 中更新固定状态。
 
 # trouble
 trouble-offline = 无网络连接

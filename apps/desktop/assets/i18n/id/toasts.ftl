@@ -104,7 +104,6 @@ toast-output-select-failed = Tidak dapat memilih { $name }
 toast-output-default-failed = Tidak dapat memilih perangkat bawaan sistem
 toast-output-direct-failed = Tidak dapat memutar langsung di perangkat
 toast-output-rate-failed = Tidak dapat mengganti sample rate perangkat
-toast-library-pin-failed = Gagal memperbarui sematan di Spotify.
 toast-session-needs-provider = Masuk ke layanan streaming untuk memulai Sesi.
 toast-session-not-found = Tidak ada Sesi yang mengikuti kode tersebut.
 toast-session-provider = Sesi ini diputar dari { $name }. Masuk ke { $name } untuk bergabung.

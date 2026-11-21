@@ -124,7 +124,6 @@ toast-tags-saved = Теги «{ $name }» сохранены
 toast-tags-failed = Не удалось сохранить теги
 toast-output-select-failed = Не удалось выбрать { $name }
 toast-output-default-failed = Не удалось выбрать системное устройство по умолчанию
-toast-library-pin-failed = Не удалось изменить закрепление в Spotify.
 toast-session-needs-provider = Войдите в стриминговый сервис, чтобы начать сессию.
 toast-session-not-found = Сессии с таким кодом нет.
 toast-session-provider = Эта сессия играет из { $name }. Войдите в { $name }, чтобы присоединиться.

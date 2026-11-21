@@ -403,7 +403,7 @@ settings-license = License
 settings-license-detail = GNU General Public License version 3 or later
 settings-source = Source code
 settings-source-detail = The corresponding source for this build
-settings-notice = Copyright © 2026 Maple Contributors. Maple comes with absolutely no warranty. It is free software, and you are welcome to redistribute it under the terms of the GNU General Public License version 3 or later. Maple is unofficial and is not affiliated with Spotify AB.
+settings-notice = Copyright © 2026 Maple Contributors. Maple comes with absolutely no warranty. It is free software, and you are welcome to redistribute it under the terms of the GNU General Public License version 3 or later. Maple is unofficial and is not affiliated with YouTube.
 
 # themes
 theme-system = System

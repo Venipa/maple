@@ -160,7 +160,7 @@ settings-normalisation-detail = Hält Titel auf einer gleichmäßigen Lautstärk
 settings-gapless = Lückenlose Wiedergabe
 settings-gapless-detail = Lässt einen Titel ohne Pause in den nächsten laufen, so wie das Album gedacht war
 settings-keep-tracks = Gespielte Titel behalten
-settings-keep-tracks-detail = Speichert, was du hörst, gebunden an diesen Computer, damit beim erneuten Abspielen nichts heruntergeladen wird. Ausschalten löscht es und lässt deine Downloads unberührt. Spotify übernimmt eine Änderung beim nächsten Start von Maple
+settings-keep-tracks-detail = Speichert, was du hörst, gebunden an diesen Computer, damit beim erneuten Abspielen nichts heruntergeladen wird. Ausschalten löscht es und lässt deine Downloads unberührt.
 settings-cache-size = Cachegröße
 settings-cache-size-detail = Wie viel Platz gespielte Titel belegen dürfen. Die am längsten nicht gespielten machen zuerst Platz, Downloads zählen nicht dazu
 settings-cache-used-detail = Was die nach dem Abspielen behaltenen Titel auf diesem Computer belegen. Leeren lässt deine Downloads unberührt
@@ -299,7 +299,7 @@ settings-license = Lizenz
 settings-license-detail = GNU General Public License Version 3 oder später
 settings-source = Quellcode
 settings-source-detail = Der zu diesem Build gehörende Quellcode
-settings-notice = Copyright © 2026 Maple Contributors. Maple kommt ohne jede Gewährleistung. Es ist freie Software, und du darfst es unter den Bedingungen der GNU General Public License Version 3 oder später weitergeben. Maple ist inoffiziell und steht in keiner Verbindung zu Spotify AB.
+settings-notice = Copyright © 2026 Maple Contributors. Maple kommt ohne jede Gewährleistung. Es ist freie Software, und du darfst es unter den Bedingungen der GNU General Public License Version 3 oder später weitergeben. Maple ist inoffiziell und steht in keiner Verbindung zu YouTube.
 
 # themes
 theme-system = System
