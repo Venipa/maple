@@ -147,10 +147,17 @@ impl Workspace {
 
 impl Shell for Workspace {
     fn title_bar(&self, content: Option<AnyView>, cx: &App) -> TitleBarOptions {
+        // While the expanded player is open the right sidebar is not drawn, and the toggle folds
+        // the player's tabs column instead.
+        let sidebar_right = match Expanded::is_open(cx) {
+            true => !Expanded::folded(cx),
+            false => self.sidebar_right.read(cx).is_open(),
+        };
         TitleBarOptions {
             navigation: true,
             sidebar_open: self.sidebar.read(cx).is_open(),
-            sidebar_right: Some(self.sidebar_right.read(cx).is_open()),
+            sidebar_width: self.sidebar.read(cx).occupied_width(),
+            sidebar_right: Some(sidebar_right),
             border: true,
             content,
             transparent: false,
@@ -160,8 +167,17 @@ impl Shell for Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let right = self.sidebar_right.read(cx).occupied_width(window);
-        let reserved = self.sidebar_right.read(cx).reserved_width();
+        // The right sidebar is paused while the expanded player is open: nothing is drawn or
+        // reserved for it, and its open state comes back when the player closes.
+        let paused = crate::chrome::expanded_shown(cx);
+        let right = match paused {
+            true => gpui::Pixels::ZERO,
+            false => self.sidebar_right.read(cx).occupied_width(window),
+        };
+        let reserved = match paused {
+            true => gpui::Pixels::ZERO,
+            false => self.sidebar_right.read(cx).reserved_width(),
+        };
         self.sidebar
             .update(cx, |sidebar, cx| sidebar.adapt(reserved, window, cx));
         let left = self.sidebar.read(cx).occupied_width();
@@ -354,7 +370,7 @@ impl Render for Workspace {
                             )
                             .child(self.swipe_cue.clone()),
                     )
-                    .child(self.sidebar_right.clone())
+                    .when(!player, |this| this.child(self.sidebar_right.clone()))
                     .when(overlay, |this| this.child(self.sidebar.clone())),
             )
             .child(

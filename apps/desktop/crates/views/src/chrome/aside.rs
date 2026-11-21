@@ -1070,7 +1070,7 @@ impl Aside {
             .items_center()
             .gap_3()
             .h(theme.metrics.list_row)
-            .mx_2()
+            .w_full()
             .px_2()
             .border_t_1()
             .border_color(theme.border)
@@ -2314,12 +2314,17 @@ impl Render for Aside {
                                             true => Pixels::ZERO,
                                             false => px(FADE * 0.5),
                                         };
-                                        this.fade_edges(px(FADE * 0.5), under)
+                                        // The expanded player starts the list right under its header.
+                                        let top = match self.ytm {
+                                            true => Pixels::ZERO,
+                                            false => px(FADE * 0.5),
+                                        };
+                                        this.fade_edges(top, under)
                                     })
                                     .child(
                                         self.rows(listing, sections.clone(), cx)
                                             .px_2()
-                                            .pt(px(FADE * 0.5))
+                                            .when(!self.ytm, |rows| rows.pt(px(FADE * 0.5)))
                                             .track_scroll(&self.scroll)
                                             .size_full(),
                                     ),

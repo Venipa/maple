@@ -51,12 +51,7 @@ impl SettingsView {
             slots.push(Slot::WindowRounding);
         }
         #[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "macos")))]
-        let slots = vec![
-            Slot::Decorations,
-            Slot::Side,
-            Slot::TrafficLights,
-            Slot::WindowRounding,
-        ];
+        let slots = vec![Slot::Decorations, Slot::WindowRounding];
         #[cfg(target_os = "macos")]
         let slots = vec![Slot::Decorations, Slot::WindowRounding];
         slots
@@ -252,7 +247,7 @@ impl SettingsView {
         )
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     pub(super) fn traffic_light_controls_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.settings.read(cx).traffic_light_controls();
 
@@ -311,7 +306,7 @@ impl SettingsView {
         self.stacked(t!("settings-window-rounding"), cards)
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     pub(super) fn side_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let settings = self.settings.read(cx);
         let left = settings.controls_on_left();
