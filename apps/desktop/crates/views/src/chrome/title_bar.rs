@@ -2,7 +2,7 @@
 use gpui::Decorations;
 use gpui::accesskit::Role;
 use gpui::prelude::*;
-use gpui::{AnyElement, App, Bounds, Window, div, px};
+use gpui::{AnyElement, App, Window, div, px};
 use gpui::{
     AnyView, Context, Entity, EventEmitter, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Render,
@@ -128,17 +128,12 @@ impl TitleBar {
         }
     }
 
-    /// Takes the place the search field drew at and moves the bar's middle so the field's centre
-    /// lands on the window's. A middle too narrow to give up that much keeps the field between
-    /// the controls instead, so nothing is pushed over them.
-    fn centre(
-        &mut self,
-        field: Bounds<Pixels>,
-        left: Pixels,
-        right: Pixels,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// Takes the edges of the free gap the search field sits in, from the history buttons to the
+    /// page controls, and moves the bar's middle so the field's centre lands on the window's. A
+    /// gap too narrow to give up that much keeps the field in its middle instead, narrowed if it
+    /// must, so nothing is pushed over the controls. The room is reckoned with the field's full
+    /// width rather than the width it drew at, so a field that narrows never moves the answer.
+    fn centre(&mut self, left: Pixels, right: Pixels, window: &Window, cx: &mut Context<Self>) {
         // The middle is drawn shifted by the current centring, so undo it to get its natural
         // edges, then solve in one step: a left margin `m` (or right margin `-m`) centres the
         // field, which sits in the middle of the shifted span, when `m = W - L - R`. Solving it
@@ -146,7 +141,8 @@ impl TitleBar {
         // it is measured against, so it never settled.
         let left = left - self.centring.max(Pixels::ZERO);
         let right = right + (-self.centring).max(Pixels::ZERO);
-        let room = (right - left - field.size.width - MIN_SIDE * 2.).max(Pixels::ZERO);
+        let field = crate::shared::powerbar::field_width(window);
+        let room = (right - left - field - MIN_SIDE * 2.).max(Pixels::ZERO);
         let next = (window.viewport_size().width - left - right).clamp(-room, room);
         if (next - self.centring).abs() > px(0.5) {
             self.centring = next;
@@ -451,35 +447,32 @@ impl Render for TitleBar {
                     .on_children_prepainted({
                         let this = cx.entity();
                         move |bounds, window, cx| {
-                            // The middle is the history buttons, the field and the page
-                            // controls. A bar with no field, or one folded to the icon, is not
-                            // centred.
-                            let [_, field, _] = bounds.as_slice() else {
+                            // The middle is a spacer, the field, a spacer and the page controls.
+                            // A bar with no field, or one folded to the icon, is not centred.
+                            let [start, _, _, controls] = bounds.as_slice() else {
                                 return;
                             };
-                            let (field, left, right) =
-                                (*field, bounds[0].left(), bounds[2].right());
+                            let (left, right) = (start.left(), controls.left());
                             this.update(cx, |bar, cx| match folded {
                                 true if bar.centring != Pixels::ZERO => {
                                     bar.centring = Pixels::ZERO;
                                     cx.notify();
                                 }
                                 true => {}
-                                false => bar.centre(field, left, right, window, cx),
+                                false => bar.centre(left, right, window, cx),
                             });
                         }
                     })
-                    // The history buttons and the page controls take equal shares around the
-                    // search field, so the field stays in the middle of the bar.
-                    .child(div().flex().flex_1().min_w_0().items_center().gap_1())
+                    // Two equal spacers hold the search field in the middle of the gap the page
+                    // controls leave, and the field narrows before it runs into them.
+                    .child(div().flex_1().min_w_0())
                     .when_some(search, |this, search| this.child(search))
+                    .child(div().flex_1().min_w_0())
                     .child(
                         div()
                             .flex()
-                            .flex_1()
-                            .min_w_0()
+                            .flex_none()
                             .items_center()
-                            .justify_end()
                             .gap_1()
                             .when(navigation, |this| {
                                 this.child(

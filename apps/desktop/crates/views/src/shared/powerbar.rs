@@ -1,9 +1,9 @@
 use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{
-    Anchor, AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle,
-    Focusable as _, Global, MouseButton, Pixels, Render, ScrollHandle, SharedString, Window,
-    anchored, deferred, div, point, px,
+    Anchor, AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle,
+    Focusable as _, Global, MouseButton, Pixels, Render, ScrollHandle, SharedString, Stateful,
+    Window, anchored, deferred, div, point, px,
 };
 use i18n::t;
 use input::{POWERBAR_CONTEXT, PowerbarDetails};
@@ -26,6 +26,8 @@ const MAX_HITS: usize = 6;
 const MAX_SUGGESTIONS: usize = 4;
 /// How wide the field is when the title bar has room for all of it.
 const WIDTH: Pixels = px(480.);
+/// The least the field narrows to as page controls crowd the title bar.
+const MIN_WIDTH: Pixels = px(200.);
 /// How tall the results may grow, as a share of the room under the title bar, before they scroll.
 const REACH: f32 = 0.6;
 /// How hard the frost under the dropdown blurs what it covers.
@@ -750,8 +752,7 @@ impl Render for Powerbar {
                 .role(Role::Search)
                 .aria_label(t!("settings-search"))
                 .relative()
-                .flex_none()
-                .w(WIDTH.min(window.viewport_size().width / 2.))
+                .map(|this| shrinking(this, window))
                 .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(field)
@@ -770,7 +771,7 @@ impl Render for Powerbar {
         }
 
         self.follow_focus(window, cx);
-        let width = WIDTH.min(window.viewport_size().width / 2.);
+        let width = field_width(window);
         let open = self.open;
         let dropdown = open.then(|| self.dropdown(window, cx));
 
@@ -779,8 +780,7 @@ impl Render for Powerbar {
             .role(Role::Search)
             .aria_label(t!("powerbar-title"))
             .relative()
-            .flex_none()
-            .w(width)
+            .map(|this| shrinking(this, window))
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .when(open, |this| {
@@ -812,6 +812,18 @@ impl Render for Powerbar {
             })
             .into_any_element()
     }
+}
+
+/// How wide the title-bar field is when nothing crowds it: `WIDTH`, or half a narrow window.
+pub(crate) fn field_width(window: &Window) -> Pixels {
+    WIDTH.min(window.viewport_size().width / 2.)
+}
+
+/// Sizes the field at its full width and lets it give way, down to `MIN_WIDTH`, to the controls
+/// beside it in the title bar.
+fn shrinking(field: Stateful<Div>, window: &Window) -> Stateful<Div> {
+    let width = field_width(window);
+    field.flex_shrink(1.).w(width).min_w(MIN_WIDTH.min(width))
 }
 
 /// The key a suggestion row keeps across answers.
