@@ -1,7 +1,7 @@
 use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{
-    Animation, AnimationExt as _, App, Context, Entity, Global, Hsla, Render, SharedString,
+    Animation, AnimationExt as _, App, Context, Entity, Global, Render, SharedString,
     StyleRefinement, Window, div, linear_color_stop, linear_gradient, px,
 };
 use i18n::t;
@@ -311,21 +311,6 @@ impl Render for ExpandedPlayer {
                 .min(fits)
                 .max(theme.metrics.cover),
         };
-        let tint = self
-            .playback
-            .read(cx)
-            .shown_track(cx)
-            .and_then(|track| track.cover)
-            .and_then(|cover| ui::cover_palette(&cover, cx))
-            .and_then(|palette| palette.primary);
-        let wash = |color: Hsla, share: f32| color.opacity(share);
-        // The immersive style has no image blur to draw from, so the cover's colour floods the
-        // whole view instead of a corner.
-        let (strength, reach) = match immersive {
-            true => (IMMERSIVE_TINT, 1.),
-            false => (TINT, 0.75),
-        };
-
         let bottom = Chrome::bottom(cx);
         let player = div()
             .id("expanded-player")
@@ -349,16 +334,6 @@ impl Render for ExpandedPlayer {
                 |this| this.flex_col().gap(pad),
             )
             .p(pad)
-            .bg(theme.background)
-            .when_some(tint, |this, tint| {
-                this.child(div().absolute().top_0().left_0().right_0().bottom_0().bg(
-                    linear_gradient(
-                        135.,
-                        linear_color_stop(wash(tint, strength), 0.),
-                        linear_color_stop(wash(tint, 0.), reach),
-                    ),
-                ))
-            })
             .child(match big && side_by_side {
                 true => div()
                     .flex()
@@ -411,8 +386,61 @@ impl Render for ExpandedPlayer {
     }
 }
 
-/// Whether the workspace draws the expanded player: the YouTube Music style with it open.
+/// Whether the workspace draws the expanded player. Every style opens it, the Quiet bar included,
+/// which gets the YouTube Music layout.
 pub(crate) fn shown(cx: &App) -> bool {
     Expanded::is_open(cx)
-        && Maple::global(cx).settings.read(cx).player_style() != PlayerStyle::Quiet
+}
+
+/// The cover-tinted background of the open expanded player. The root draws it behind the whole
+/// window, so the title bar, the sidebar and the player bar frost over it, and the player's own
+/// view stays clear.
+pub(crate) struct ExpandedWash {
+    playback: Entity<Playback>,
+}
+
+impl ExpandedWash {
+    pub(crate) fn new(playback: Entity<Playback>, cx: &mut Context<Self>) -> Self {
+        cx.observe(&playback, |_, _, cx| cx.notify()).detach();
+        cx.observe(&Maple::global(cx).settings.clone(), |_, _, cx| cx.notify())
+            .detach();
+        cx.observe_global::<Expanded>(|_, cx| cx.notify()).detach();
+        Self { playback }
+    }
+}
+
+impl Render for ExpandedWash {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tint = self
+            .playback
+            .read(cx)
+            .shown_track(cx)
+            .and_then(|track| track.cover)
+            .and_then(|cover| ui::cover_palette(&cover, cx))
+            .and_then(|palette| palette.primary);
+        let (Some(tint), true) = (tint, shown(cx)) else {
+            return div().into_any_element();
+        };
+        // The immersive style has no image blur to draw from, so the cover's colour floods the
+        // whole view instead of a corner.
+        let (strength, reach) = match Maple::global(cx).settings.read(cx).player_style() {
+            PlayerStyle::Immersive => (IMMERSIVE_TINT, 1.),
+            _ => (TINT, 0.75),
+        };
+        let wash = div().absolute().inset_0().bg(linear_gradient(
+            135.,
+            linear_color_stop(tint.opacity(strength), 0.),
+            linear_color_stop(tint.opacity(0.), reach),
+        ));
+        match cx.reduce_motion() {
+            true => wash.into_any_element(),
+            false => wash
+                .with_animation(
+                    "expanded-wash",
+                    Animation::new(Motion::Base.span()).with_easing(ease_out_cubic),
+                    |this, progress| this.opacity(progress),
+                )
+                .into_any_element(),
+        }
+    }
 }

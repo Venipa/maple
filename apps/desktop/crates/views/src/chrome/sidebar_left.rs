@@ -125,6 +125,8 @@ impl SidebarLeft {
         let trail = router::trail(cx);
 
         cx.observe(&settings, |_, _, cx| cx.notify()).detach();
+        cx.observe_global::<crate::chrome::Expanded>(|_, cx| cx.notify())
+            .detach();
         cx.observe(&trail, |_, _, cx| cx.notify()).detach();
         cx.subscribe(&trail, |this, _, _: &NavigationEvent, cx| {
             this.dismiss(cx);
@@ -838,7 +840,10 @@ impl Render for SidebarLeft {
                 cx.notify();
             }))
             .when(!self.is_open(), |this| this.hidden())
-            .when(!theme.transparent, |this| this.bg(sidebar_bg))
+            .map(|this| match crate::chrome::expanded_shown(cx) {
+                true => ui::backdrop_glass(this, cx),
+                false => this.when(!theme.transparent, |this| this.bg(sidebar_bg)),
+            })
             .border_color(sidebar_border)
             // A sidebar dragged shut keeps only its edge until the drag lets go.
             .when(closing, |this| this.border_r_0())

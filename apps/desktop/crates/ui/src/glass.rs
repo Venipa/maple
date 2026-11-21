@@ -81,3 +81,14 @@ pub fn bar_surface<E: Styled>(element: E, cx: &App) -> E {
 pub fn frost<E: Styled>(element: E) -> E {
     element.backdrop_blur(GLASS_BLUR)
 }
+
+/// Styles window chrome as frosted glass over a backdrop that fills the whole window, such as the
+/// expanded player's cover tint: a thin popover fill, blurred when the blur setting allows it.
+/// The text keeps the contrast it has on the page, since the backdrop is the page's colour with
+/// the cover's laid over it.
+pub fn backdrop_glass<E: Styled>(element: E, cx: &App) -> E {
+    match blurring(cx) {
+        true => glass(element, cx),
+        false => element.bg(cx.theme().popover.opacity(GLASS_FILL)),
+    }
+}

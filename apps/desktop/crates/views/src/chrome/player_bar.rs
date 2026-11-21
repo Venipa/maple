@@ -29,7 +29,7 @@ use crate::shared::transport::{
     COVER_FLIGHT, CoverAway, ShellSwap, like, moved, percent, transport, volume_icon,
 };
 use crate::shared::volume::{RisingVolume, VolumeHost, rising_volume, turn_volume};
-use ytm::is_youtube;
+use ytm::{guard, guarded, is_youtube};
 
 const SEEK_MAX: f32 = 560.;
 const VOLUME_WIDTH: f32 = 110.;
@@ -104,6 +104,7 @@ impl PlayerBar {
         cx.observe(&library, |_, _, cx| cx.notify()).detach();
         cx.observe(&settings, |_, _, cx| cx.notify()).detach();
         cx.observe_global::<ShellSwap>(|_, cx| cx.notify()).detach();
+        cx.observe_global::<Expanded>(|_, cx| cx.notify()).detach();
 
         let me = cx.entity_id();
         let playlist_scrollbar = cx.new(|_| Scrollbar::inset().watching(me));
@@ -344,7 +345,7 @@ impl PlayerBar {
             .min_w_0()
             .child(self.artwork(window, cx))
             .when(room, |this| {
-                this.child(self.track_details(false, false, cx))
+                this.child(guard(self.track_details(false, false, cx)))
             })
     }
 
@@ -399,6 +400,7 @@ impl PlayerBar {
                 .seen_as(COVER_FLIGHT),
             )
             .flex_none()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
     }
 
     /// Track and artist links, explicit badge and favorite action, optionally centered without
@@ -681,14 +683,22 @@ impl Render for PlayerBar {
             .px_5()
             .when(stacked, |this| this.py_2())
             .when_some(radius, |this, radius| this.rounded_b(radius))
-            .when_else(
-                transparent,
-                |this| ui::bar_surface(this, cx).text_color(theme.popover_foreground),
-                |this| this.when(!theme.transparent, |this| this.bg(theme.secondary)),
+            .map(
+                |this| match (crate::chrome::expanded_shown(cx), transparent) {
+                    (true, _) => ui::backdrop_glass(this, cx),
+                    (false, true) => ui::bar_surface(this, cx).text_color(theme.popover_foreground),
+                    (false, false) => {
+                        this.when(!theme.transparent, |this| this.bg(theme.secondary))
+                    }
+                },
             )
             .border_t_1()
             .border_color(theme.border)
             .occlude()
+            // Quiet bars open the expanded player from a bare part of the bar, as the YouTube Music bar does.
+            .when(!is_youtube(cx), |this| {
+                this.on_click(|_, _, cx| Expanded::toggle(cx))
+            })
             .on_mouse_move(cx.listener(Self::hover))
             .on_hover(cx.listener(|this, over: &bool, _, cx| {
                 if !*over {
@@ -722,7 +732,7 @@ impl Render for PlayerBar {
                         .gap_2()
                         .w_full()
                         .child(self.now_playing(show_track, window, cx))
-                        .child(transport(&self.playback, false, cx)),
+                        .child(guarded(transport(&self.playback, false, cx))),
                 )
                 .child(
                     div()
@@ -730,10 +740,12 @@ impl Render for PlayerBar {
                         .items_center()
                         .gap_3()
                         .w_full()
-                        .child(div().flex_1().min_w_0().child(seek))
-                        .child(buttons)
-                        .child(self.sound(Volume::Slider(Self::volume_width(window)), cx))
-                        .child(self.fullscreen_button(cx)),
+                        .child(guard(div().flex_1().min_w_0()).child(seek))
+                        .child(guarded(buttons))
+                        .child(guarded(
+                            self.sound(Volume::Slider(Self::volume_width(window)), cx),
+                        ))
+                        .child(guarded(self.fullscreen_button(cx))),
                 ),
             (false, false, PlayerBarLayout::Centered) => base
                 .items_center()
@@ -748,7 +760,7 @@ impl Render for PlayerBar {
                         .items_center()
                         .gap_3()
                         .child(self.artwork(window, cx))
-                        .child(transport(&self.playback, false, cx)),
+                        .child(guarded(transport(&self.playback, false, cx))),
                 )
                 .child(
                     div()
@@ -759,8 +771,8 @@ impl Render for PlayerBar {
                         .flex()
                         .flex_col()
                         .justify_center()
-                        .child(self.track_details(true, false, cx).w_full())
-                        .child(div().flex_none().w_full().child(seek)),
+                        .child(guard(self.track_details(true, false, cx).w_full()))
+                        .child(guard(div().flex_none().w_full()).child(seek)),
                 )
                 .child(
                     div()
@@ -771,9 +783,9 @@ impl Render for PlayerBar {
                         .items_center()
                         .justify_end()
                         .gap_2()
-                        .child(buttons)
-                        .child(self.sound(Volume::Slider(px(VOLUME_WIDTH)), cx))
-                        .child(self.fullscreen_button(cx)),
+                        .child(guarded(buttons))
+                        .child(guarded(self.sound(Volume::Slider(px(VOLUME_WIDTH)), cx)))
+                        .child(guarded(self.fullscreen_button(cx))),
                 ),
             (false, false, PlayerBarLayout::Compact) => base
                 .items_center()
@@ -782,11 +794,11 @@ impl Render for PlayerBar {
                     self.now_playing(show_track, window, cx)
                         .max_w(theme.metrics.cover * 1.6),
                 )
-                .child(transport(&self.playback, false, cx))
-                .child(div().flex_1().min_w_0().child(seek))
-                .child(buttons)
-                .child(self.sound(Volume::Slider(px(VOLUME_WIDTH)), cx))
-                .child(self.fullscreen_button(cx)),
+                .child(guarded(transport(&self.playback, false, cx)))
+                .child(guard(div().flex_1().min_w_0()).child(seek))
+                .child(guarded(buttons))
+                .child(guarded(self.sound(Volume::Slider(px(VOLUME_WIDTH)), cx)))
+                .child(guarded(self.fullscreen_button(cx))),
             // The two sides share what the middle leaves them evenly, so the transport and the
             // seek bar stay centred. `classic` works out how wide the middle is and how the
             // volume draws.
@@ -803,8 +815,8 @@ impl Render for PlayerBar {
                             .gap_1()
                             .flex_none()
                             .w(middle)
-                            .child(transport(&self.playback, false, cx))
-                            .child(seek),
+                            .child(guarded(transport(&self.playback, false, cx)))
+                            .child(guarded(seek).w_full()),
                     )
                     .child(
                         div()
@@ -814,9 +826,9 @@ impl Render for PlayerBar {
                             .items_center()
                             .justify_end()
                             .gap_2()
-                            .child(buttons)
-                            .child(self.sound(volume, cx))
-                            .child(self.fullscreen_button(cx)),
+                            .child(guarded(buttons))
+                            .child(guarded(self.sound(volume, cx)))
+                            .child(guarded(self.fullscreen_button(cx))),
                     )
             }
         };

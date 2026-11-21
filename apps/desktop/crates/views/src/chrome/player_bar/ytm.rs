@@ -220,11 +220,13 @@ impl PlayerBar {
 
 /// Keeps a press on `part` from reaching the bar, so the controls and links in it keep their
 /// own clicks and only the bare bar opens the player.
-fn guarded(part: impl IntoElement) -> Div {
-    div()
-        .min_w_0()
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .child(part)
+pub(super) fn guarded(part: impl IntoElement) -> Div {
+    guard(div().min_w_0()).child(part)
+}
+
+/// Keeps a press on `part` from reaching the bar, for a part that is already an element.
+pub(super) fn guard<E: InteractiveElement>(part: E) -> E {
+    part.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
 /// Whether the player bar draws the YouTube Music layout.
