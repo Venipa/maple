@@ -53,6 +53,7 @@ mod skeleton;
 mod spinner;
 mod swipe;
 mod switch;
+mod switch_row;
 mod table;
 mod tabs;
 mod theme;
@@ -150,6 +151,7 @@ pub use skeleton::{Initials, Skeleton};
 pub use spinner::Spinner;
 pub use swipe::{hold_swipe, swipe_pull, swiped};
 pub use switch::Switch;
+pub use switch_row::SwitchRow;
 pub use table::{
     Activate, Cell, ColumnSpec, Deselect, Layout, Listing, MoveRowDown, MoveRowUp, Pending,
     ROW_GROUP, Remove, RowMoves, SelectNext, SelectPrevious, Sort, Sorting, TABLE_CONTEXT, Table,

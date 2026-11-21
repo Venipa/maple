@@ -170,3 +170,29 @@ pub fn tucked(radius: Pixels, window: &Window) -> Pixels {
 pub fn tucked_in(radius: Pixels, rem: Pixels) -> Pixels {
     (radius - rem * INSET - BORDER).max(Pixels::ZERO)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A settings row's hover sits one inset and the border inside its card, so for every
+    /// Corners choice its radius is the card's less that, never below zero, and Square stays
+    /// square.
+    #[test]
+    fn tucked_rows_nest_in_every_card() {
+        let rem = px(16.);
+        for rounding in Rounding::ALL {
+            let card = crate::modal::corners(rounding.radius());
+            let row = tucked_in(card, rem);
+            assert!(row >= Pixels::ZERO && row <= card);
+            match card > rem * INSET + BORDER {
+                true => assert_eq!(row, card - rem * INSET - BORDER),
+                false => assert_eq!(row, Pixels::ZERO),
+            }
+        }
+        assert_eq!(
+            tucked_in(crate::modal::corners(Rounding::Square.radius()), rem),
+            Pixels::ZERO
+        );
+    }
+}

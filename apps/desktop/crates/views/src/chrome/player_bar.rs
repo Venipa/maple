@@ -232,7 +232,7 @@ impl PlayerBar {
                     Scrubber::new(&self.volume, level)
                         .name(t!("equalizer-status-volume"))
                         .value(percent(level))
-                        .colors(theme.progress_bar, empty, theme.foreground)
+                        .colors(theme.progress_bar, empty, theme.progress_bar)
                         .when_some(bubble, |this, (at, text)| this.bubble(at, text))
                         .on_move(cx.listener(|this, fraction: &f32, _, cx| {
                             let level = *fraction;
@@ -693,7 +693,12 @@ impl Render for PlayerBar {
                 },
             )
             .border_t_1()
-            .border_color(theme.border)
+            .border_color(match is_youtube(cx) {
+                // gpui paints a border over the children, so the YouTube Music bar draws its
+                // hairline itself, under the seek line.
+                true => gpui::transparent_black(),
+                false => theme.border,
+            })
             .occlude()
             // Quiet bars open the expanded player from a bare part of the bar, as the YouTube Music bar does.
             .when(!is_youtube(cx), |this| {
