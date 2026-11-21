@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The YouTube Music player bar's cover shows a fullscreen icon on hover and toggles the fullscreen player.
 - Settings > Player bar > Progress bar style draws the seek bar as a thin line, the Material track or a wavy track that moves while music plays.
 - Settings > Appearance offers Material Symbols Rounded as an icon set.
 - The expanded player tints the whole window, and the Quiet bars open it with a click on the bar.
