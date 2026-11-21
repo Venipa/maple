@@ -793,6 +793,7 @@ impl MusicApi for LocalClient {
             listen_again,
             quick_picks: Some(quick_tracks),
             sections,
+            chips: Vec::new(),
         })
     }
 }

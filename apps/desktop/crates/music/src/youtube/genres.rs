@@ -8,7 +8,9 @@ use ytmusic::{Client, YtMusic, parse};
 use crate::youtube::client::library_playlist;
 use crate::youtube::subscriptions;
 use crate::youtube::wire;
-use crate::{Feed, Genre, GenreDetail, GenreItem, GenreSection, HomeFeed, SavedArtist, Track};
+use crate::{
+    Feed, Genre, GenreDetail, GenreItem, GenreSection, HomeChip, HomeFeed, SavedArtist, Track,
+};
 
 const HOME: &str = "FEmusic_home";
 const LISTEN_AGAIN: &str = "Listen again";
@@ -43,13 +45,23 @@ const SEPARATOR: &str = " • ";
 /// "From your library" is among the last shelves YouTube sends, yet it opens the page, so
 /// the first lot carries a stand-in built from the library's own playlists, fetched beside
 /// the first page; YouTube's shelf takes its place when it comes.
-pub(crate) fn home(api: Arc<YtMusic>, account: String) -> Feed {
+///
+/// With a `chip` (a mood chip's params) the feed is the one narrowed to it: there is no
+/// stand-in and no opening four to wait for, so every lot is sent as it grows.
+pub(crate) fn home(api: Arc<YtMusic>, account: String, chip: Option<String>) -> Feed {
     let (sink, feed) = tokio::sync::mpsc::channel(PAGES);
     tokio::spawn(async move {
-        let (first, playlists) = tokio::join!(
-            api.execute("browse", Client::Music, json!({ "browseId": HOME })),
-            api.library_playlists(),
-        );
+        let body = match &chip {
+            Some(params) => json!({ "browseId": HOME, "params": params }),
+            None => json!({ "browseId": HOME }),
+        };
+        let narrowed = chip.is_some();
+        let (first, playlists) = tokio::join!(api.execute("browse", Client::Music, body), async {
+            match narrowed {
+                true => Ok(Vec::new()),
+                false => api.library_playlists().await,
+            }
+        });
         let mut answer = match first {
             Ok(answer) => answer,
             Err(error) => {
@@ -62,8 +74,15 @@ pub(crate) fn home(api: Arc<YtMusic>, account: String) -> Feed {
             Ok(playlists) => whole.sections.extend(stand_in(playlists, &account)),
             Err(error) => log::warn!("youtube: cannot list the library playlists: {error:#}"),
         }
+        whole.chips = parse::chips(&answer)
+            .into_iter()
+            .map(|chip| HomeChip {
+                title: chip.title,
+                params: chip.params,
+            })
+            .collect();
         gather(&answer, &mut whole);
-        let mut opening = !opened(&whole);
+        let mut opening = !narrowed && !opened(&whole);
         if sink.send(Ok(arranged(&whole, opening))).await.is_err() {
             return;
         }
@@ -82,7 +101,7 @@ pub(crate) fn home(api: Arc<YtMusic>, account: String) -> Feed {
                 }
             };
             gather(&answer, &mut whole);
-            if opening && sink.send(Ok(arranged(&whole, true))).await.is_err() {
+            if (opening || narrowed) && sink.send(Ok(arranged(&whole, opening))).await.is_err() {
                 return;
             }
             opening = opening && !opened(&whole);
@@ -164,6 +183,7 @@ fn arranged(feed: &HomeFeed, opening: bool) -> HomeFeed {
         listen_again: feed.listen_again.clone(),
         quick_picks: feed.quick_picks.clone(),
         sections: arranged,
+        chips: feed.chips.clone(),
     }
 }
 

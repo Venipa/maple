@@ -51,7 +51,7 @@ pub use equalizer::Equalizer;
 pub use models::{
     Album, AlbumCatalogue, AlbumDetail, Arrival, Artist, ArtistCatalogue, ArtistProfile, ArtistRef,
     Contributor, Counterpart, CoverSize, Credit, Found, Genre, GenreDetail, GenreItem,
-    GenreSection, HomeFeed, ImportedPlaylist, Lyrics, LyricsHit, LyricsLane, LyricsLine,
+    GenreSection, HomeChip, HomeFeed, ImportedPlaylist, Lyrics, LyricsHit, LyricsLane, LyricsLine,
     LyricsQuery, LyricsWord, PinOutcome, PinTarget, PinTargetKind, Playlist, PlaylistDetail,
     ReleaseType, RomanizedText, SavedArtist, Track, TrackKey, TrackTags, UserDetail, UserProfile,
     VideoSource, Voice, WritingSystem,
@@ -447,9 +447,9 @@ pub trait MusicApi: Send + Sync {
     }
 
     /// The home feed as it fills, so a page draws its first shelves before its last have
-    /// arrived. Defaults to `home` delivered at once, so a provider that has the feed in one go
-    /// writes nothing.
-    async fn home_paged(&self) -> Result<Feed> {
+    /// arrived, narrowed to the `chip` given (a `HomeChip::params`). Defaults to `home`
+    /// delivered at once, so a provider that has the feed in one go and no chips writes nothing.
+    async fn home_paged(&self, _chip: Option<&str>) -> Result<Feed> {
         Ok(at_once(self.home().await?))
     }
 

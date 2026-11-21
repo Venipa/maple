@@ -346,6 +346,16 @@ pub struct HomeFeed {
     pub listen_again: Vec<GenreItem>,
     pub quick_picks: Option<Vec<Track>>,
     pub sections: Vec<GenreSection>,
+    /// The moods and genres the provider offers to narrow the feed to, in its order.
+    pub chips: Vec<HomeChip>,
+}
+
+/// A mood or genre the home feed can be narrowed to: its label and what `home_paged` takes to
+/// ask for the feed narrowed to it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HomeChip {
+    pub title: String,
+    pub params: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
