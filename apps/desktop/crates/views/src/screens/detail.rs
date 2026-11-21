@@ -803,6 +803,7 @@ impl DetailView {
                 tile: card,
                 columns,
                 tabs,
+                tall: None,
             },
             window,
             cx,

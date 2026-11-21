@@ -20,7 +20,7 @@ const LANES: usize = 5;
 const ROWS: usize = 3;
 const STEADY: Pixels = px(0.5);
 const PENDING: usize = 3;
-const RAIL_GAP: Pixels = px(16.);
+pub(crate) const RAIL_GAP: Pixels = px(16.);
 const STACK_GAP: Pixels = px(32.);
 const LANE_GAP: Pixels = px(8.);
 const HEADING_GAP: Pixels = px(12.);
@@ -562,8 +562,9 @@ impl Rail {
             tile,
             columns,
             tabs,
+            tall,
         } = spec;
-        let tall = Card::tile_height(tile, window, cx);
+        let tall = tall.unwrap_or_else(|| Card::tile_height(tile, window, cx));
         let inset = cx.theme().metrics.inset;
         let scrolled = self.scroll.clone();
         let glided = self.glide.clone();
@@ -673,7 +674,8 @@ impl Rail {
 
 /// What a rail draws: its heading and the cards behind it. `tile` is how wide one card
 /// stands and `columns` how many fit across, which is what decides whether the paging
-/// arrows show. `tabs` is the tab row, drawn between the heading and the cards.
+/// arrows show. `tabs` is the tab row, drawn between the heading and the cards. `tall` is how
+/// high the cards stand when they are not cover tiles, such as columns of rows.
 pub(crate) struct RailSpec {
     pub tag: &'static str,
     pub place: usize,
@@ -682,6 +684,7 @@ pub(crate) struct RailSpec {
     pub tile: Pixels,
     pub columns: usize,
     pub tabs: Option<AnyElement>,
+    pub tall: Option<Pixels>,
 }
 
 /// The paging arrows of a rail head, which is what tells a crowded rail from a short one.
@@ -763,7 +766,11 @@ fn sideways(event: &ScrollWheelEvent) -> bool {
 
 /// A shelf or rail title as a level two heading, so screen readers can jump from one shelf to
 /// the next. `id` has to be unique on the page.
-fn shelf_heading(id: impl Into<ElementId>, title: SharedString, cx: &App) -> Stateful<Div> {
+pub(crate) fn shelf_heading(
+    id: impl Into<ElementId>,
+    title: SharedString,
+    cx: &App,
+) -> Stateful<Div> {
     heading(title.clone(), cx)
         .id(id)
         .role(Role::Heading)
