@@ -35,6 +35,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Playing a song further down Up next no longer adds the songs it skipped to the queue's History.
 - With a light theme, the rest of the app no longer turns dark while the fullscreen player opens or closes.
 - Repeat All starts a playlist over even when its last songs are unavailable, instead of stopping at the end.
+- Music videos start sooner when you switch to Video partway through a song, buffer further ahead, and the Song | Video choice is remembered for later songs and after a restart.
+- Reopening the expanded player shows the playing video at once instead of loading it again. Loading shows the cover under a see-through accent overlay with corners that follow your Corners setting, and a stalled video keeps its picture with only a small spinner over it.
 
 ## [0.50.3] - 2026-11-20
 
