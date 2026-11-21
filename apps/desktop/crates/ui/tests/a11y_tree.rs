@@ -855,3 +855,24 @@ async fn movable_row_keeps_its_role_name_and_place(cx: &mut TestAppContext) {
         "a row that can be dragged into a new order loses its place in the list: {lines:?}"
     );
 }
+
+#[gpui::test]
+async fn spinner_advertises_progress_role_and_name(cx: &mut TestAppContext) {
+    let lines = open_probe(cx, |window, cx| {
+        let element = ui::Spinner::new("loading")
+            .render(window, cx)
+            .into_element();
+        snapshot("spinner", &element)
+    });
+    let lines = rendered(&lines, "spinner");
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("role=ProgressIndicator")),
+        "spinner exposes no progress role: {lines:?}"
+    );
+    assert!(
+        lines.iter().any(|line| line.contains("name=Some(")),
+        "spinner exposes no accessible name: {lines:?}"
+    );
+}

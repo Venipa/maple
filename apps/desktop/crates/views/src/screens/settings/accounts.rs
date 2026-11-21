@@ -531,7 +531,12 @@ impl SettingsView {
             .child(
                 Button::new(SharedString::from(format!("rescan-local-folder-{path}")))
                     .label(t!("settings-rescan"))
-                    .icon("icons/rotate-cw.svg")
+                    .map(|button| match busy {
+                        true => button.leading(ui::Spinner::new(SharedString::from(format!(
+                            "rescanning-local-folder-{path}"
+                        )))),
+                        false => button.icon("icons/rotate-cw.svg"),
+                    })
                     .small()
                     .outline()
                     .disabled(busy)

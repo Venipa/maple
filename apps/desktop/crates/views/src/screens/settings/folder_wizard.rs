@@ -155,7 +155,11 @@ impl SettingsView {
                         .into_any_element()
                 }
                 _ => div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
                     .text_color(theme.muted_foreground)
+                    .child(ui::Spinner::new("wizard-tree-loading"))
                     .child(t!("wizard-folder-counting"))
                     .into_any_element(),
             })
@@ -205,7 +209,13 @@ impl SettingsView {
                     div()
                         .id("wizard-count")
                         .mt_3()
+                        .flex()
+                        .items_center()
+                        .gap_2()
                         .text_color(theme.muted_foreground)
+                        .when(loading, |row| {
+                            row.child(ui::Spinner::new("wizard-count-loading"))
+                        })
                         .child(match loading {
                             true => t!("wizard-folder-counting"),
                             false => t!("wizard-folder-songs", count = songs),
