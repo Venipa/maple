@@ -11,7 +11,7 @@
 #define SetupName GetEnv("MAPLE_SETUP")
 
 [Setup]
-AppId={{8D65C17E-79E8-46D7-9A37-42E85E73F738}
+AppId={{182106BF-3C0E-4135-A742-98ACC7F3E426}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
