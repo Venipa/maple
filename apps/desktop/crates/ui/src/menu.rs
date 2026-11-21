@@ -838,6 +838,7 @@ impl RenderOnce for Menu {
             .collect();
         let viewport_width = window.viewport_size().width;
         let tucked = crate::metrics::tucked(theme.radius, window);
+        let rem = window.rem_size();
 
         let keys = search.map(|search| Keys {
             search,
@@ -969,7 +970,19 @@ impl RenderOnce for Menu {
                         .items_center()
                         .gap_2()
                         .when_some(artwork, |this, artwork| {
-                            this.child(Artwork::new(artwork).size(px(20.)).flex_none())
+                            // The row's `py_1` or `py_2` stands between the cover and its
+                            // rounded edge.
+                            let inset = rem
+                                * match detailed {
+                                    true => 0.5,
+                                    false => 0.25,
+                                };
+                            this.child(
+                                Artwork::new(artwork)
+                                    .size(px(20.))
+                                    .corner_radius(crate::metrics::concentric(tucked, inset))
+                                    .flex_none(),
+                            )
                         })
                         .when_some(leading, |this, leading| {
                             this.child(div().flex_none().child(leading))
