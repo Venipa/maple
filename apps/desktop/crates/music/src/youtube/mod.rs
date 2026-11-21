@@ -181,6 +181,8 @@ impl YouTubeProvider {
             authenticated: false,
             capabilities: Capabilities {
                 playcounts: false,
+                // a guest has no account to keep a rating in
+                dislike: false,
                 qualities: playback::QUALITIES,
                 song_arrival: Some(Arrival::NewestFirst),
                 ..Capabilities::ALL

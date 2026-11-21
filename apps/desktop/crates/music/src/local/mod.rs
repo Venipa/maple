@@ -69,6 +69,7 @@ impl LocalProvider {
             capabilities: Capabilities {
                 follow_artists: true,
                 radio: false,
+                dislike: false,
                 playcounts: false,
                 pins: false,
                 playlist_covers: true,

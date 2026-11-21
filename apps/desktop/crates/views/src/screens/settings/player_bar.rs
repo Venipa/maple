@@ -1,16 +1,17 @@
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, Div, Hsla, Pixels, Window, div, relative};
 use i18n::t;
-use state::PlayerBarLayout;
+use state::{PlayerBarLayout, PlayerStyle};
 use ui::{ActiveTheme as _, OptionCard, Switch};
 
-use super::rows::{Announced as _, grid};
+use super::rows::{Announced as _, grid, segmented};
 use super::{Group, Row, SettingsView, Slot};
 
 impl SettingsView {
     /// The Player bar page: layout cards, the bar's material and its clock.
     pub(super) fn player_bar_groups(&self) -> Vec<Group> {
         vec![
+            Group::untitled().rows([Slot::PlayerStyle]),
             Group::new("settings-player-bar-layout", "icons/layout-grid.svg")
                 .cards(Slot::PlayerBarLayout),
             Group::new("settings-player-bar-surface", "icons/blend.svg")
@@ -18,6 +19,28 @@ impl SettingsView {
             Group::new("settings-player-bar-time", "icons/rotate-ccw-clock.svg")
                 .rows([Slot::PlayerBarTimeLeft]),
         ]
+    }
+
+    /// The choice between the YouTube Music player and Quiet, which keeps the classic bar and
+    /// the full-window view. The bar layouts below apply to Quiet alone.
+    pub(super) fn player_style_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let current = self.settings.read(cx).player_style();
+        let choices = segmented(
+            "player-style",
+            PlayerStyle::ALL.map(|style| (style, i18n::lookup(style.key(), None))),
+            current,
+            cx.listener(|this, style: &PlayerStyle, _, cx| {
+                let style = *style;
+                this.settings
+                    .update(cx, |settings, cx| settings.set_player_style(style, cx));
+                cx.notify();
+            }),
+        );
+
+        self.row(
+            t!("settings-player-style"),
+            choices.name(t!("settings-player-style")).into_any_element(),
+        )
     }
 
     pub(super) fn player_bar_time_left_row(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -40,6 +63,7 @@ impl SettingsView {
     /// Miniature layouts share the saved choice with the actual workspace player bar.
     pub(super) fn player_bar_cards(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let chosen = self.settings.read(cx).player_bar_layout();
+        let quiet = self.settings.read(cx).player_style() != PlayerStyle::Quiet;
         let transparent = self.settings.read(cx).player_bar_translucent();
         let height = cx.theme().metrics.list_row * 1.6;
         grid(PlayerBarLayout::ALL.len() as u16, window, cx)
@@ -59,6 +83,7 @@ impl SettingsView {
                             .thumb(sketch(layout, transparent, height, cx))
                             .label(i18n::lookup(layout.key(), None))
                             .selected(layout == chosen)
+                            .disabled(quiet)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.settings.update(cx, |settings, cx| {
                                     settings.set_player_bar_layout(layout, cx);

@@ -14,9 +14,12 @@ use crate::glass::{GLASS_BLUR, blurring, frost};
 use crate::metrics::{Text, text_width};
 use crate::motion::{Glow, PRESS_SCALE, Springs, Sprung, glow_fill, pressing, solid_fill};
 use crate::panel::Side;
-use crate::theme::ActiveTheme as _;
+use crate::theme::{ActiveTheme as _, Theme};
 use crate::tooltip::{Perch, Tipped as _};
 
+/// The fill of an unselected chip and the one it lifts to on hover, as shares of the foreground.
+const CHIP_FILL: f32 = 0.08;
+const CHIP_HOVER: f32 = 0.14;
 const FADED: f32 = 0.55;
 /// How much of a white tint a frosted ghost or outline button shows when hovered
 /// and when pressed, so the fill lightens the content under the glass blur rather than
@@ -342,6 +345,26 @@ impl Button {
     pub fn tab(mut self) -> Self {
         self.tab = true;
         self
+    }
+
+    /// Draws the button as a pill chip in a row of them: filled with the theme's primary colour
+    /// and its foreground while `selected`, a translucent fill otherwise. It is announced as a
+    /// tab of the row around it, so a row of chips reads as one tab list.
+    pub fn chip(self, selected: bool, theme: &Theme) -> Self {
+        let (fill, hover, ink) = match selected {
+            true => (theme.primary, theme.primary_hover, theme.primary_foreground),
+            false => (
+                theme.foreground.opacity(CHIP_FILL),
+                theme.foreground.opacity(CHIP_HOVER),
+                theme.foreground,
+            ),
+        };
+        self.tab()
+            .selected(selected)
+            .fill(fill, hover)
+            .tint(ink)
+            .rounded_full()
+            .bg(fill)
     }
 
     /// Paints an active-state dot below the icon without changing the button's layout or hit area.

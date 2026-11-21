@@ -18,11 +18,21 @@ struct SeekLine(Option<Pixels>);
 
 impl Global for SeekLine {}
 
+/// What a timeline draws: the clocks around the seek bar, the seek line along a bar's top edge
+/// alone, or the "elapsed / total" clock alone.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Part {
+    Full,
+    Line,
+    Clock,
+}
+
 /// The player bar's elapsed clock, seek bar and remaining or total clock. It follows the
 /// position on its own and redraws only when a clock reads differently or the bar would move by
 /// a device pixel, so the rest of the player bar does not draw on every position report.
 pub(crate) struct Timeline {
     playback: Entity<Playback>,
+    part: Part,
     settings: Entity<AppSettings>,
     seek: ScrubberState,
     /// Where a drag on the seek bar has the thumb, until it lets go and seeks there.
@@ -49,7 +59,7 @@ struct Drawn {
 }
 
 impl Timeline {
-    pub fn new(playback: Entity<Playback>, cx: &mut Context<Self>) -> Self {
+    pub fn new(playback: Entity<Playback>, part: Part, cx: &mut Context<Self>) -> Self {
         let settings = Maple::global(cx).settings.clone();
         let ticks = playback.read(cx).ticks().clone();
         cx.observe(&ticks, |this, _, cx| this.follow(cx)).detach();
@@ -61,6 +71,7 @@ impl Timeline {
         cx.observe(&sponsorblock, |_, _, cx| cx.notify()).detach();
         Self {
             playback,
+            part,
             settings,
             seek: ScrubberState::new("seek"),
             pending: None,
@@ -77,6 +88,14 @@ impl Timeline {
         let over = self.seek.hovered(position, cx.theme().metrics.pad);
         if moved(self.over, over) {
             self.over = over;
+            cx.notify();
+        }
+    }
+
+    /// Forgets where the pointer rested once it has left the bar, so the bubble and the seek
+    /// line's thumb do not stay behind.
+    pub fn leave(&mut self, cx: &mut Context<Self>) {
+        if self.over.take().is_some() {
             cx.notify();
         }
     }
@@ -136,6 +155,48 @@ impl Render for Timeline {
         let progress = self.pending.unwrap_or_else(|| fraction(elapsed, total));
         let time_left = self.settings.read(cx).player_bar_time_left();
         let clock_width = clock_text * clock_ems(total, time_left);
+
+        match self.part {
+            Part::Full => {}
+            Part::Clock => {
+                let both = SharedString::from(format!("{} / {}", clock(elapsed), clock(total)));
+                return ui::spoken("player-clock", both)
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .text_size(theme.text(ui::Text::Small))
+                    .font_features(tabular())
+                    .text_color(muted)
+                    .into_any_element();
+            }
+            Part::Line => {
+                return div()
+                    .id("player-seek")
+                    .role(Role::Group)
+                    .aria_label(t!("song-position"))
+                    .w_full()
+                    .child(
+                        Scrubber::new(&self.seek, progress)
+                            .name(t!("song-position"))
+                            .value(clock(elapsed))
+                            .colors(theme.progress_bar, empty, theme.progress_bar)
+                            .ranges(
+                                Maple::global(cx).sponsorblock.read(cx).ranges(cx),
+                                theme.foreground.opacity(0.4),
+                            )
+                            .enabled(seekable)
+                            .edge()
+                            .knob(self.over.or(self.pending).is_some())
+                            .on_move(cx.listener(|this, fraction: &f32, _, cx| {
+                                this.pending = Some(*fraction);
+                                cx.notify();
+                            }))
+                            .on_release(
+                                cx.listener(|this, _: &MouseUpEvent, _, cx| this.commit_seek(cx)),
+                            ),
+                    )
+                    .into_any_element();
+            }
+        }
 
         let bubble = self
             .over
@@ -200,5 +261,6 @@ impl Render for Timeline {
                 .absolute()
                 .inset_0(),
             )
+            .into_any_element()
     }
 }
