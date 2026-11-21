@@ -250,3 +250,15 @@ library-no-uploads = No uploads yet. Songs you upload to YouTube Music show up h
 explore-genres = Moods & genres
 explore-empty = Nothing to explore right now
 spinner-loading = Loading
+
+# the title bar's account menu
+account-switch = Switch account
+account-quick = Quick settings
+account-theme = Theme
+account-theme-builtin = Built-in
+account-theme-bundled = Bundled
+account-theme-installed = Installed
+account-theme-browse = Browse community themes…
+account-help = Help & feedback
+confirm-sign-out-title = Sign out?
+confirm-sign-out = You will need to sign in again to see your library and recommendations.

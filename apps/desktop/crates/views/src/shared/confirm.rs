@@ -13,6 +13,8 @@ pub(crate) enum Kind {
     Downloads,
     /// An equalizer profile, by its stored name.
     EqualizerProfile(SharedString),
+    /// The active account, which has to be signed in again.
+    SignOut,
 }
 
 impl Kind {
@@ -21,6 +23,7 @@ impl Kind {
             Self::DeleteTrackFiles(_) => t!("confirm-delete-track-files-title"),
             Self::Downloads => t!("confirm-remove-downloads-title"),
             Self::EqualizerProfile(_) => t!("equalizer-delete"),
+            Self::SignOut => t!("confirm-sign-out-title"),
         }
     }
 
@@ -28,6 +31,7 @@ impl Kind {
         match *self {
             Self::DeleteTrackFiles(count) => t!("confirm-delete-track-files", count = count),
             Self::Downloads => t!("confirm-remove-downloads"),
+            Self::SignOut => t!("confirm-sign-out"),
             Self::EqualizerProfile(ref name) => {
                 let name = equalizer_profile_label(name);
                 t!("confirm-delete-named", name = &name)
@@ -38,6 +42,7 @@ impl Kind {
     fn action(&self) -> gpui::SharedString {
         match self {
             Self::Downloads => t!("settings-downloads-remove"),
+            Self::SignOut => t!("settings-sign-out"),
             Self::DeleteTrackFiles(_) | Self::EqualizerProfile(_) => t!("common-delete"),
         }
     }
