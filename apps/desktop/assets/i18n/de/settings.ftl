@@ -4,7 +4,6 @@ settings-search-results = Suchergebnisse
 
 # where a search result lives: a drill-in page under the page it opens from
 settings-result-place = { $parent } › { $page }
-settings-page-providers = Dienste
 settings-page-appearance = Darstellung
 settings-page-player-bar = Playerleiste
 settings-player-bar-layout = Anordnung
@@ -26,7 +25,6 @@ settings-page-scrobbling = Scrobbling
 settings-page-general = Allgemein
 settings-page-about = Über
 settings-tab-integrations = Integrationen
-settings-group-services = Streamingdienste
 settings-group-local-files = Lokale Dateien
 settings-group-background = Hintergrund
 settings-group-controls = Steuerung
@@ -256,8 +254,6 @@ settings-lyrics-providers-selected = { $count ->
     [one] { $count } ausgewählt
    *[other] { $count } ausgewählt
     }
-settings-lyrics-provider-subsonic = Subsonic
-settings-lyrics-provider-spotify = Spotify
 settings-lyrics-provider-youtube = YouTube Music
 settings-lyrics-provider-apple-music = Apple Music
 settings-lyrics-provider-musixmatch = Musixmatch
@@ -272,10 +268,6 @@ settings-group-text = Text
 settings-group-motion = Bewegung
 settings-adaptive-menu = Adaptives Kontextmenü
 settings-adaptive-menu-detail = Lässt Einträge weg, die die Zeile ohnehin zeigt, etwa das Album oder den Künstler
-settings-accounts = Konten verwalten
-settings-accounts-detail = Die Dienste, von denen dieses Gerät abspielen kann
-settings-provider-current = Wiedergabe über diesen Anbieter
-settings-provider-sign-in = Anmelden
 settings-profile-account = { $provider } · { $account }
 settings-sign-out = Abmelden
 settings-lastfm = Last.fm

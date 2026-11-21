@@ -294,6 +294,8 @@ impl Root {
         });
 
         let settings = cx.new(|cx| SettingsView::new(session.clone(), playback.clone(), cx));
+        let field = settings.read(cx).search();
+        powerbar.update(cx, |bar, cx| bar.set_settings_search(field, cx));
         let equalizer = Maple::global(cx).equalizer.clone();
         let equalizer = cx.new(|cx| EqualizerView::new(equalizer, window, cx));
         let settings_header =

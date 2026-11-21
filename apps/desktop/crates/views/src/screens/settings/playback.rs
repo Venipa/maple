@@ -30,7 +30,7 @@ const SLEEP_LAST: usize = (SLEEP_MAX_MINUTES - SLEEP_MIN_MINUTES + 1) as usize
 impl SettingsView {
     pub(super) fn playback_groups(&self, cx: &App) -> Vec<Group> {
         let capabilities = self.session.read(cx).capabilities();
-        let mut playing = vec![Slot::Normalisation, Slot::Gapless];
+        let mut playing = vec![Slot::Normalisation, Slot::Gapless, Slot::Autoplay];
         if self.session.read(cx).provider_slug() == Some("youtube") {
             playing.push(Slot::SponsorBlock);
         }
@@ -48,7 +48,6 @@ impl SettingsView {
                     .cards(Slot::StreamQuality),
             ),
         }
-        groups.extend(self.sessions_groups(cx));
         groups
     }
 
@@ -197,8 +196,10 @@ impl SettingsView {
         let steps = ladder.len();
 
         // a short ladder keeps the width of a longer one rather than stretching across
-        grid(steps.max(QUALITY_COLUMNS) as u16, window, cx)
-            .children(ladder.into_iter().enumerate().map(|(rank, offer)| {
+        let hint = self.session.read(cx).provider_slug() == Some("youtube");
+        let theme = *cx.theme();
+        let cards = grid(steps.max(QUALITY_COLUMNS) as u16, window, cx).children(
+            ladder.into_iter().enumerate().map(|(rank, offer)| {
                 let quality = offer.quality;
                 OptionCard::new(quality.id())
                     .choice(
@@ -217,8 +218,41 @@ impl SettingsView {
                             .update(cx, |playback, cx| playback.set_quality(quality, cx));
                         cx.notify();
                     }))
-            }))
+            }),
+        );
+
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(cards)
+            .when(hint, |this| {
+                this.child(
+                    ui::spoken(
+                        "settings-quality-premium-hint",
+                        t!("settings-stream-quality-premium"),
+                    )
+                    .text_size(theme.text(Text::Small))
+                    .text_color(theme.muted_foreground),
+                )
+            })
             .into_any_element()
+    }
+
+    /// The Autoplay switch, the same setting as the one in the Up next list.
+    pub(super) fn autoplay_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let on = self.playback.read(cx).radio();
+
+        self.row(
+            t!("player-autoplay"),
+            Switch::new("autoplay", on)
+                .name(t!("player-autoplay"))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.playback
+                        .update(cx, |playback, cx| playback.toggle_radio(cx));
+                }))
+                .into_any_element(),
+        )
     }
 
     pub(super) fn stay_awake_row(&self, cx: &mut Context<Self>) -> AnyElement {

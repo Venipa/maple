@@ -16,6 +16,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - Tabs across the app are now pill chips.
+- Settings takes over the sidebar with Account, Playback, Lyrics, Appearance, Integrations and Shortcuts, shows your Premium status, and the title-bar search becomes Search settings.
 - The filter-the-page shortcut moved from / to Ctrl+Shift+F.
 
 - Renamed to Maple.

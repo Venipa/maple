@@ -4,7 +4,6 @@ settings-search-results = Результаты поиска
 
 # where a search result lives: a drill-in page under the page it opens from
 settings-result-place = { $parent } › { $page }
-settings-page-providers = Сервисы
 settings-page-appearance = Внешний вид
 settings-page-player-bar = Панель плеера
 settings-player-bar-layout = Раскладка
@@ -26,7 +25,6 @@ settings-page-scrobbling = Скробблинг
 settings-page-general = Общие
 settings-page-about = О программе
 settings-tab-integrations = Интеграции
-settings-group-services = Стриминговые сервисы
 settings-group-local-files = Локальные файлы
 settings-group-background = Фон
 settings-group-controls = Управление
@@ -262,8 +260,6 @@ settings-lyrics-providers-selected = { $count ->
     [few] Выбрано { $count } источника
    *[other] Выбрано { $count } источников
     }
-settings-lyrics-provider-subsonic = Subsonic
-settings-lyrics-provider-spotify = Spotify
 settings-lyrics-provider-youtube = YouTube Music
 settings-lyrics-provider-apple-music = Apple Music
 settings-lyrics-provider-musixmatch = Musixmatch
@@ -276,16 +272,11 @@ settings-romanization-other = Другие системы письма
 settings-group-window = Окно
 settings-group-text = Текст
 settings-group-motion = Анимация
-settings-group-sessions = Сессии
 settings-sessions-button = Показывать кнопку сессий
 settings-sessions-official = Использовать официальный сервер Maple Sessions
 settings-sessions-server-hint = wss://sessions.example.com
 settings-adaptive-menu = Адаптивное контекстное меню
 settings-adaptive-menu-detail = Убирает пункты, которые уже видны в строке, — например альбом или исполнителя
-settings-accounts = Управление аккаунтами
-settings-accounts-detail = Сервисы, из которых это устройство может слушать музыку
-settings-provider-current = Воспроизведение из этого сервиса
-settings-provider-sign-in = Войти
 settings-profile-account = { $provider } · { $account }
 settings-sign-out = Выйти
 settings-lastfm = Last.fm
