@@ -334,13 +334,18 @@ impl RenderOnce for TabBar {
             .when(blurred, |bar| bar.shadow_sm())
             .when(glassy, |bar| glass(bar, cx))
             .child(row)
-            .when_some(rails.filter(|_| !glassy && !chips), |bar, rails| {
+            // Chips sit on the page itself, so their fades melt into the page's fill.
+            .when_some(rails.filter(|_| !glassy), |bar, rails| {
+                let fill = match chips {
+                    true => theme.background,
+                    false => theme.secondary,
+                };
                 bar.children(
                     rails
                         .washes
                         .into_iter()
                         .enumerate()
-                        .filter_map(|(side, wash)| fade(theme.secondary, radius, side == 0, wash)),
+                        .filter_map(|(side, wash)| fade(fill, radius, side == 0, wash)),
                 )
             });
 

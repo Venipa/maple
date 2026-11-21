@@ -5,21 +5,35 @@ use crate::shared::menus::{Item, ItemMenu};
 use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Context, Entity, MouseDownEvent, Pixels, Point, Render, ScrollHandle,
-    WeakEntity, Window, div, px,
+    AnyElement, App, Context, Entity, FontWeight, MouseDownEvent, Pixels, Point, Render,
+    ScrollHandle, SharedString, WeakEntity, Window, div, px,
 };
 use i18n::t;
 use music::GenreItem;
-use state::{Home, Maple, Network, Playback};
-use ui::{ActiveTheme as _, Lazy, Mode, Popup, Scrollbar, Scroller};
+use router::{Destination, LibraryTab, navigate};
+use state::{Home, HomeFilter, Maple, Network, Playback, SessionState};
+use ui::{
+    ActiveTheme as _, Button, Card, Lazy, Mode, PinKind, Popup, Room, Scrollbar, Scroller, TabBar,
+    Text, cover_palette, snapped, vacant,
+};
 
+use crate::shared::cards;
 use crate::shared::cells;
-use crate::shared::picks::{Picks, Shape};
-use crate::shared::shelves::Shelves;
+use crate::shared::shelves::{RAIL_GAP, Rail, RailSpec, Shelves, shelf_heading};
 use crate::shared::tracks::{PlaybackStatus, playback_status};
 use crate::shared::trouble;
 
 const STEADY: Pixels = px(0.5);
+/// How many quick-entry tiles open the page at most, the liked songs among them.
+const TILES: usize = 6;
+/// How much of its cover's colour a tile's fill keeps.
+const TILE_TINT: f32 = 0.16;
+/// How many song rows stand in one Quick picks column.
+const PICK_ROWS: usize = 4;
+/// The narrowest a Quick picks column gets before one fewer fits across.
+const PICK_COLUMN: Pixels = px(280.);
+/// How much of the next Quick picks column shows at the edge, so the row reads as one to scroll.
+const PEEK: Pixels = px(40.);
 
 pub(crate) struct HomeView {
     home: Entity<Home>,
@@ -27,28 +41,11 @@ pub(crate) struct HomeView {
     playback_status: PlaybackStatus,
     shelves: Entity<Shelves>,
     width: Pixels,
-    quick_picks: Pager,
+    picks: Rail,
     scrollbar: Entity<Scrollbar>,
     /// The submenu state of a track's context menu.
     menus: ItemMenu,
     context_menu: Option<(Item, Point<Pixels>)>,
-}
-
-#[derive(Default)]
-struct Pager {
-    columns: usize,
-    page: usize,
-}
-
-impl Pager {
-    fn fit(&mut self, columns: usize, pages: usize) -> usize {
-        if self.columns != columns {
-            self.columns = columns;
-            self.page = 0;
-        }
-        self.page = self.page.min(pages.saturating_sub(1));
-        self.page
-    }
 }
 
 impl HomeView {
@@ -72,6 +69,8 @@ impl HomeView {
 
         let library = Maple::global(cx).library.clone();
         cx.observe(&library, |_, _, cx| cx.notify()).detach();
+        let session = Maple::global(cx).session.clone();
+        cx.observe(&session, |_, _, cx| cx.notify()).detach();
 
         let shelves = cx.new(|_| Shelves::new("home-shelf", me, playback.clone()));
         cx.observe(&shelves, |_, _, cx| cx.notify()).detach();
@@ -92,7 +91,7 @@ impl HomeView {
             playback_status: current_playback,
             shelves,
             width: Pixels::ZERO,
-            quick_picks: Pager::default(),
+            picks: Rail::new(me),
             scrollbar: cx.new(|_| Scrollbar::new(ScrollHandle::new()).watching(me)),
             menus,
             context_menu: None,
@@ -117,34 +116,279 @@ impl HomeView {
         home.is_loading(cx) || home.is_feeding()
     }
 
-    /// The Quick picks deck, the one deck on the page: what the provider lists as played lately
-    /// and its picks after them, a skeleton while they are on their way.
-    fn quick_picks(&mut self, width: Pixels, cx: &mut Context<Self>) -> AnyElement {
-        let items = self.home.read(cx).quick_picks();
-        let shape = Shape::new(width, items.len());
-        let pages = shape.pages;
-        let page = self.quick_picks.fit(shape.columns, shape.pages);
-        let opened = items.clone();
-        let home = cx.entity().downgrade();
+    /// The chip row pinned over the page: All, the files on this computer when there are any,
+    /// and the provider's moods. A row with nothing to choose between is left out.
+    fn chips(&self, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+        let theme = *cx.theme();
+        let home = self.home.read(cx);
+        let filter = home.filter().clone();
+        let local = Maple::global(cx).session.read(cx).local_client().is_some();
+        let mut choices = vec![(
+            SharedString::new_static("home-chip-all"),
+            t!("home-filter-all"),
+            HomeFilter::All,
+        )];
+        if local {
+            choices.push((
+                SharedString::new_static("home-chip-local"),
+                t!("home-filter-local"),
+                HomeFilter::Local,
+            ));
+        }
+        choices.extend(home.chips().iter().map(|chip| {
+            (
+                SharedString::from(format!("home-chip-{}", chip.title)),
+                SharedString::from(chip.title.clone()),
+                HomeFilter::Chip(chip.params.clone()),
+            )
+        }));
+        if choices.len() < 2 {
+            return None;
+        }
+        let chosen = choices.iter().position(|(_, _, choice)| *choice == filter);
+        let view = cx.entity().downgrade();
 
-        Picks::mixed("quick-picks", items, self.playback.clone(), width, page)
-            .title("home-quick-picks")
-            .vacancy("home-quick-picks-empty")
-            .loading(self.home.read(cx).is_loading(cx))
-            .on_previous(cx.listener(|this, _, _, cx| {
-                this.quick_picks.page = this.quick_picks.page.saturating_sub(1);
-                this.context_menu = None;
-                cx.notify();
-            }))
-            .on_next(cx.listener(move |this, _, _, cx| {
-                this.quick_picks.page = (this.quick_picks.page + 1).min(pages.saturating_sub(1));
-                this.context_menu = None;
-                cx.notify();
-            }))
-            .on_context_menu(move |place, event, _, cx| {
-                open_item_menu(&home, &opened, place, event, cx);
-            })
+        Some(
+            div()
+                .flex_none()
+                .py(theme.metrics.pad * 2.)
+                .px(theme.metrics.inset + Chrome::margin(window, cx))
+                .border_b_1()
+                .border_color(theme.border)
+                .child(
+                    TabBar::new("home-chips")
+                        .name(t!("home-filters"))
+                        .max_w_full()
+                        .reveal(chosen)
+                        .items(choices.into_iter().map(|(id, label, choice)| {
+                            let view = view.clone();
+                            Button::new(id)
+                                .label(label)
+                                .small()
+                                .selected(choice == filter)
+                                .on_click(move |_, _, cx| {
+                                    let choice = choice.clone();
+                                    view.update(cx, |this, cx| {
+                                        this.picks.rewind();
+                                        this.context_menu = None;
+                                        this.home.update(cx, |home, cx| home.select(choice, cx));
+                                    })
+                                    .ok();
+                                })
+                        })),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// The time-of-day greeting that opens the page, with the account's first name when one is
+    /// signed in.
+    fn greeting(&self, cx: &Context<Self>) -> AnyElement {
+        let theme = *cx.theme();
+        let session = Maple::global(cx).session.read(cx);
+        let name = match session.state() {
+            SessionState::SignedIn(profile) if session.authenticated() => profile
+                .display_name
+                .split_whitespace()
+                .next()
+                .map(str::to_owned),
+            _ => None,
+        };
+        let part = match jiff::Zoned::now().hour() {
+            5..=11 => "morning",
+            12..=17 => "afternoon",
+            _ => "evening",
+        };
+        let greeting = match name {
+            Some(name) => t!("home-greeting-named", part = part, name = name.as_str()),
+            None => t!("home-greeting", part = part),
+        };
+
+        div()
+            .id("home-greeting")
+            .role(Role::Heading)
+            .aria_level(1)
+            .aria_label(greeting.clone())
+            .text_size(theme.text(Text::Display))
+            .font_weight(FontWeight::BOLD)
+            .child(greeting)
             .into_any_element()
+    }
+
+    /// The quick-entry tiles under the greeting: the liked songs while an account is signed in,
+    /// then what was played lately, each tinted with its cover's colour. They reflow into fewer
+    /// columns as the room narrows.
+    fn tiles(&self, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+        let theme = *cx.theme();
+        let home = self.home.read(cx);
+        let liked =
+            Maple::global(cx).session.read(cx).authenticated() && *home.filter() == HomeFilter::All;
+        let recent = home.recent();
+        let shown = recent.len().min(TILES - usize::from(liked));
+        let total = shown + usize::from(liked);
+        if total == 0 {
+            return None;
+        }
+        let columns = match Chrome::room(window, cx) {
+            room if room.fits(Room::Wide) => 3,
+            room if room.fits(Room::Snug) => 2,
+            _ => 1,
+        };
+        let me = cx.entity().downgrade();
+
+        let mut tiles: Vec<AnyElement> = Vec::with_capacity(total);
+        if liked {
+            tiles.push(
+                Card::new("home-tile-liked", t!("library-liked-songs"))
+                    .fallback(PinKind::Liked.icon())
+                    .accent()
+                    .meta(t!("kind-playlist"))
+                    .bg(theme.cover_fill(None).background.opacity(TILE_TINT))
+                    .aria_position_in_set(1)
+                    .aria_size_of_set(total)
+                    .press(|_, _, cx| navigate(Destination::Library(LibraryTab::Songs), cx))
+                    .into_any_element(),
+            );
+        }
+        tiles.extend(recent.iter().take(shown).enumerate().map(|(place, item)| {
+            let fill = theme.cover_fill(cover(item).and_then(|cover| cover_palette(cover, cx)));
+            let me = me.clone();
+            let items = recent.clone();
+            cards::listed(("home-tile", place), item, &self.playback, cx)
+                .bg(fill.background.opacity(TILE_TINT))
+                .aria_position_in_set(place + 1 + usize::from(liked))
+                .aria_size_of_set(total)
+                .menu(move |event, _, cx| open_item_menu(&me, &items, place, event, cx))
+                .into_any_element()
+        }));
+
+        let mut rows = Vec::new();
+        let mut tiles = tiles.into_iter().peekable();
+        while tiles.peek().is_some() {
+            let row: Vec<AnyElement> = tiles.by_ref().take(columns).collect();
+            let gaps = columns - row.len();
+            rows.push(
+                div()
+                    .flex()
+                    .gap_3()
+                    .children(
+                        row.into_iter()
+                            .map(|tile| div().flex_1().min_w_0().child(tile)),
+                    )
+                    .children((0..gaps).map(|_| div().flex_1()))
+                    .into_any_element(),
+            );
+        }
+
+        Some(
+            div()
+                .id("home-tiles")
+                .role(Role::List)
+                .aria_label(t!("home-shortcuts"))
+                .flex()
+                .flex_col()
+                .gap_3()
+                .children(rows)
+                .into_any_element(),
+        )
+    }
+
+    /// Quick picks as columns of song rows that scroll sideways like the shelves below, the
+    /// next column peeking at the edge, skeleton columns while they are on their way.
+    fn quick_picks(
+        &mut self,
+        width: Pixels,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = *cx.theme();
+        let home = self.home.read(cx);
+        let items = home.quick_picks();
+        let loading = home.is_loading(cx) && items.is_empty();
+        let narrowed = matches!(home.filter(), HomeFilter::Chip(_));
+        let title = t!("home-quick-picks");
+
+        if items.is_empty() && !loading {
+            if narrowed {
+                return div().into_any_element();
+            }
+            let vacancy = t!("home-quick-picks-empty");
+            return div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(shelf_heading("home-picks-heading-0", title, cx))
+                .child(
+                    vacant(vacancy.clone(), cx)
+                        .id("home-picks-vacancy")
+                        .role(Role::Label)
+                        .aria_value(vacancy),
+                )
+                .into_any_element();
+        }
+
+        let fit = ((width - PEEK) / (PICK_COLUMN + RAIL_GAP)).floor().max(1.) as usize;
+        let column = ((width - PEEK) / fit as f32 - RAIL_GAP).max(PICK_COLUMN.min(width));
+        let row = snapped(theme.metrics.list_row, window);
+        let count = match loading {
+            true => fit + 1,
+            false => items.len().div_ceil(PICK_ROWS),
+        };
+        let me = cx.entity().downgrade();
+        let notify: Rc<dyn Fn(&mut App)> = {
+            let me = me.clone();
+            Rc::new(move |cx| {
+                me.update(cx, |_, cx| cx.notify()).ok();
+            })
+        };
+        let playback = self.playback.clone();
+        self.picks.sync();
+
+        self.picks.render(
+            RailSpec {
+                tag: "home-picks",
+                place: 0,
+                title,
+                count,
+                tile: column,
+                columns: match loading {
+                    true => count,
+                    false => fit,
+                },
+                tabs: None,
+                tall: Some(row * PICK_ROWS as f32),
+            },
+            window,
+            cx,
+            &notify,
+            move |index, _, cx| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .w(column)
+                    .children((0..PICK_ROWS).map(|slot| {
+                        let place = index * PICK_ROWS + slot;
+                        match items.get(place) {
+                            _ if loading => {
+                                Card::skeleton(("home-picks-pending", place)).into_any_element()
+                            }
+                            Some(item) => {
+                                let me = me.clone();
+                                let opened = items.clone();
+                                cards::listed(("quick-picks", place), item, &playback, cx)
+                                    .aria_position_in_set(place + 1)
+                                    .aria_size_of_set(items.len())
+                                    .menu(move |event, _, cx| {
+                                        open_item_menu(&me, &opened, place, event, cx)
+                                    })
+                                    .into_any_element()
+                            }
+                            None => div().flex_none().h(row).into_any_element(),
+                        }
+                    }))
+                    .into_any_element()
+            },
+        )
     }
 
     /// The page home shows in place of its shelves: the No connection state the moment the
@@ -172,35 +416,19 @@ impl HomeView {
             .into_any_element(),
         )
     }
-}
 
-impl Render for HomeView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if let Some(failure) = self.failure(cx) {
-            return div()
-                .id("home-failure")
-                .role(Role::Alert)
-                .size_full()
-                .child(failure)
-                .into_any_element();
-        }
-
+    /// The scrolling page under the chip row: the greeting and tiles, Quick picks, then the
+    /// provider's shelves.
+    fn page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.theme();
         let available = cells::content_width(window, theme.metrics.inset * 2., cx);
         if (available - self.width).abs() >= STEADY {
             self.width = available;
         }
-        let context_menu = self.context_menu.clone().map(|(item, position)| {
-            let menu = item.menu(&self.menus, self.playback.clone(), false, cx);
-            Popup::new(position, menu).on_close(cx.listener(|this, _, _, cx| {
-                this.context_menu = None;
-                cx.notify();
-            }))
-        });
 
         let view = cx.entity();
-        let picks = Lazy::new("home-quick-picks", move |_, cx| {
-            view.update(cx, |this, cx| this.quick_picks(available, cx))
+        let picks = Lazy::new("home-quick-picks", move |window, cx| {
+            view.update(cx, |this, cx| this.quick_picks(available, window, cx))
         });
         let sections = self.home.read(cx).sections();
         let feeding = self.home.read(cx).is_feeding();
@@ -211,22 +439,73 @@ impl Render for HomeView {
                 true => shelves.pending(width, cx),
                 false => vec![shelves.render(sections, Mode::Grid, width, window, cx)],
             });
+        let greeting = self.greeting(cx);
+        let tiles = self.tiles(window, cx);
 
         Scroller::new("home-page", &self.scrollbar)
             .hold()
-            .bottom_inset(crate::chrome::Chrome::bottom(cx))
+            .bottom_inset(Chrome::bottom(cx))
             .py(theme.metrics.inset)
-            .px(theme.metrics.inset + crate::chrome::Chrome::margin(window, cx))
+            .px(theme.metrics.inset + Chrome::margin(window, cx))
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .gap_8()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_4()
+                            .child(greeting)
+                            .children(tiles),
+                    )
                     .child(ui::held("home-quick-picks", picks))
                     .children(shelves),
             )
-            .when_some(context_menu, |this, menu| this.child(menu))
             .into_any_element()
+    }
+}
+
+impl Render for HomeView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let chips = self.chips(window, cx);
+        let content = match self.failure(cx) {
+            Some(failure) => div()
+                .id("home-failure")
+                .role(Role::Alert)
+                .size_full()
+                .child(failure)
+                .into_any_element(),
+            None => self.page(window, cx),
+        };
+        let context_menu = self.context_menu.clone().map(|(item, position)| {
+            let menu = item.menu(&self.menus, self.playback.clone(), false, cx);
+            Popup::new(position, menu).on_close(cx.listener(|this, _, _, cx| {
+                this.context_menu = None;
+                cx.notify();
+            }))
+        });
+
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .size_full()
+            .children(chips)
+            .child(div().relative().flex_1().min_h_0().child(content))
+            .when_some(context_menu, |this, menu| this.child(menu))
+    }
+}
+
+/// The cover a shelf item wears, whatever kind it is.
+fn cover(item: &GenreItem) -> Option<&str> {
+    match item {
+        GenreItem::Playlist(playlist) => playlist.cover.as_deref(),
+        GenreItem::Album(album) => album.cover.as_deref(),
+        GenreItem::Genre(genre) => genre.cover.as_deref(),
+        GenreItem::Track(track) => track.cover.as_deref(),
+        GenreItem::Artist(artist) => artist.cover.as_deref(),
     }
 }
 
