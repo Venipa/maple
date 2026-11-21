@@ -31,6 +31,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The YouTube Music bar no longer draws a border line under its progress bar.
 - The title-bar search narrows to fit between a page's own title-bar buttons instead of running under them as the window shrinks.
 - Playing a song further down Up next no longer adds the songs it skipped to the queue's History.
 - With a light theme, the rest of the app no longer turns dark while the fullscreen player opens or closes.
