@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, bail};
 use async_trait::async_trait;
@@ -37,8 +37,10 @@ use crate::{Clock, VideoSource};
 pub const SUPPORTED: bool = cfg!(any(windows, target_os = "macos"));
 
 /// How many segments are held ahead of the one being decoded. YouTube cuts video into segments
-/// of about five seconds, so this is some fifteen seconds of picture.
-const AHEAD: usize = 3;
+/// of about five seconds, so this is some twenty-five seconds of picture.
+const AHEAD: usize = 5;
+/// How long the decoder may wait on a segment before the log calls it a stall.
+const STALL_LOG: Duration = Duration::from_millis(100);
 /// How many decoded pictures wait for their time. A third of a second at 30 fps.
 const FRAMES: usize = 10;
 /// How far the clock may run past the newest decoded picture, or back before the oldest
@@ -132,10 +134,14 @@ struct Shared {
     held: Mutex<Held>,
     arrived: Condvar,
     wanted: tokio::sync::Notify,
+    /// Told when the decoder moves to another place, so a fetch for the old one stops.
+    moved: tokio::sync::Notify,
     frames: Mutex<VecDeque<Frame>>,
     /// The most the picture is drawn at, width in the high half and height in the low.
     fit: AtomicU64,
     stop: AtomicBool,
+    /// Whether nobody is looking, so decoding waits. The buffer and the decoder stay.
+    paused: AtomicBool,
 }
 
 /// The segments fetched and not yet decoded.
@@ -143,6 +149,9 @@ struct Shared {
 struct Held {
     /// The segment the decoder reads next. The fetch keeps the ones from here to `AHEAD` on.
     want: usize,
+    /// Whether `want` is known yet. Until the clock says where playback is, nothing is fetched,
+    /// so a swap halfway through a song does not first download its opening segments.
+    placed: bool,
     segments: BTreeMap<usize, Bytes>,
     failed: Option<String>,
 }
@@ -151,6 +160,7 @@ impl Lane {
     /// Fetches the head of `feed` and starts the picture for `id` following `clock`, the decoder
     /// opening on the lane's own thread. Must run on tokio, where the fetch is spawned.
     pub async fn open(id: &str, mut feed: VideoFeed, clock: Clock) -> Result<Self> {
+        let opened = Instant::now();
         let head_end = feed
             .source
             .index_range
@@ -163,14 +173,29 @@ impl Lane {
         if segments.is_empty() {
             bail!("the video stream has no segment index");
         }
+        log::debug!(
+            "video: {id} head of {} bytes, {} segments, in {:?}",
+            head.len(),
+            segments.len(),
+            opened.elapsed()
+        );
+        let mut held = Held::default();
+        if let Some((playing, position)) = clock.now()
+            && playing == id
+        {
+            held.want = segment_at(&segments, position);
+            held.placed = true;
+        }
         let shared = Arc::new(Shared {
             id: id.to_owned(),
-            held: Mutex::new(Held::default()),
+            held: Mutex::new(held),
             arrived: Condvar::new(),
             wanted: tokio::sync::Notify::new(),
+            moved: tokio::sync::Notify::new(),
             frames: Mutex::new(VecDeque::new()),
             fit: AtomicU64::new(0),
             stop: AtomicBool::new(false),
+            paused: AtomicBool::new(false),
         });
         tokio::spawn(fetch(shared.clone(), feed.ranges, segments.clone()));
         let lane = Self {
@@ -181,7 +206,10 @@ impl Lane {
         thread::Builder::new()
             .name("maple-video".into())
             .spawn(move || match decoder(&track) {
-                Ok(decoder) => decode(shared, track, segments, clock, decoder),
+                Ok(decoder) => {
+                    log::debug!("video: decoder open {:?} after opening", opened.elapsed());
+                    decode(shared, track, segments, clock, decoder, opened)
+                }
                 Err(error) => shared.fail(format!("cannot open a decoder: {error:#}")),
             })
             .context("cannot start the video thread")?;
@@ -207,6 +235,12 @@ impl Lane {
         );
     }
 
+    /// Holds the decoding while the picture is not on screen. On resume the clock has moved on,
+    /// which reads as a seek, so decoding picks up from the segment under it.
+    pub fn pause(&self, paused: bool) {
+        self.shared.paused.store(paused, Ordering::Relaxed);
+    }
+
     /// Why the picture stopped, once it has.
     pub fn failed(&self) -> Option<String> {
         self.shared.held().failed.clone()
@@ -217,6 +251,7 @@ impl Drop for Lane {
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::Relaxed);
         self.shared.wanted.notify_one();
+        self.shared.moved.notify_waiters();
         self.shared.arrived.notify_all();
     }
 }
@@ -242,20 +277,45 @@ impl Shared {
 async fn fetch(shared: Arc<Shared>, mut ranges: Box<dyn Ranges>, segments: Arc<[Segment]>) {
     loop {
         let wanted = shared.wanted.notified();
+        let moved = shared.moved.notified();
         if shared.stopped() {
             return;
         }
         let next = {
             let held = shared.held();
             (held.want..(held.want + AHEAD).min(segments.len()))
-                .find(|index| !held.segments.contains_key(index))
+                .find(|index| held.placed && !held.segments.contains_key(index))
         };
         let Some(index) = next else {
             wanted.await;
             continue;
         };
         let segment = segments[index];
-        match ranges.range(segment.start, segment.end).await {
+        let fetched = Instant::now();
+        let mut range = Box::pin(ranges.range(segment.start, segment.end));
+        let mut moved = Box::pin(moved);
+        let bytes = loop {
+            tokio::select! {
+                bytes = &mut range => break Some(bytes),
+                () = &mut moved => {
+                    moved = Box::pin(shared.moved.notified());
+                    let held = shared.held();
+                    // A seek left this segment behind, or the lane is gone: stop asking.
+                    if shared.stopped() || !(held.want..held.want + AHEAD).contains(&index) {
+                        break None;
+                    }
+                }
+            }
+        };
+        drop(range);
+        let Some(bytes) = bytes else { continue };
+        log::debug!(
+            "video: {} segment {index} of {} bytes in {:?}",
+            shared.id,
+            segment.end - segment.start + 1,
+            fetched.elapsed()
+        );
+        match bytes {
             Ok(bytes) => {
                 let mut held = shared.held();
                 if (held.want..held.want + AHEAD).contains(&index) {
@@ -277,6 +337,7 @@ fn decode(
     segments: Arc<[Segment]>,
     clock: Clock,
     mut decoder: Box<dyn VideoDecoder>,
+    opened: Instant,
 ) {
     log::debug!(
         "video: {} {}x{} decoding with {}",
@@ -289,7 +350,15 @@ fn decode(
     let mut pending: VecDeque<Sample> = VecDeque::new();
     let mut decoded: Option<Duration> = None;
     let mut flushed = false;
+    // When the lane opened, until its first picture is queued, for the log.
+    let mut first = Some(opened);
+    // Since when the decoder has waited on a segment that has not arrived.
+    let mut starved: Option<Instant> = None;
     while !shared.stopped() && shared.held().failed.is_none() {
+        if shared.paused.load(Ordering::Relaxed) {
+            thread::sleep(NAP * 4);
+            continue;
+        }
         let position = match clock.now() {
             Some((id, position)) if id == shared.id => position,
             _ => {
@@ -318,10 +387,15 @@ fn decode(
                 .unwrap_or_else(PoisonError::into_inner)
                 .clear();
             let mut held = shared.held();
+            let moved = held.placed && held.want != index;
             held.want = index;
+            held.placed = true;
             held.segments
                 .retain(|&kept, _| (index..index + AHEAD).contains(&kept));
             drop(held);
+            if moved {
+                shared.moved.notify_waiters();
+            }
             shared.wanted.notify_one();
         }
         let queued = shared
@@ -340,6 +414,13 @@ fn decode(
             }
             let fit = shared.fit.load(Ordering::Relaxed);
             let frame = convert::to_bgra(&picture, ((fit >> 32) as u32, fit as u32));
+            if let Some(opened) = first.take() {
+                log::debug!(
+                    "video: {} first picture {:?} after opening",
+                    shared.id,
+                    opened.elapsed()
+                );
+            }
             shared
                 .frames
                 .lock()
@@ -365,6 +446,7 @@ fn decode(
         }
         let mut held = shared.held();
         let Some(bytes) = held.segments.remove(&index) else {
+            starved.get_or_insert_with(Instant::now);
             let _ = shared
                 .arrived
                 .wait_timeout(held, NAP * 4)
@@ -373,6 +455,15 @@ fn decode(
         };
         held.want = index + 1;
         drop(held);
+        if let Some(since) = starved.take()
+            && since.elapsed() > STALL_LOG
+        {
+            log::debug!(
+                "video: {} waited {:?} for segment {index}",
+                shared.id,
+                since.elapsed()
+            );
+        }
         shared.wanted.notify_one();
         next = Some(index + 1);
         match mp4::samples(&bytes, segments[index].start, &track) {
