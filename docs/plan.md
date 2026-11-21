@@ -201,3 +201,9 @@ Owner: allow video playback; audio stays first; video only with an account. Rese
 - Video UI additions (owner): enlarge when the right column is folded, plus a fullscreen video button/shortcut; opaque accent-tinted buffering/loading overlay with the 12-bar spinner, fading. Building (agent).
 - Video enlarge, full-window video (`v`), buffering overlay, left column centred: done `736b44a`.
 - M3-1 open points accepted (owner: "continue"): Round xl 32 px, selection = primary_container, nested "roles" in theme files. M3-2 (accent / adaptive / system accent wiring, THIRD-PARTY regeneration) building on feat/m3-overhaul.
+
+## Account menu (owner picks 2026-11-21, mockup F:\tmp\ytm-maple-rs\.superpowers\brainstorm\32789-1795250559\content\profile-menu.html)
+- 1A header + list, NO tiles (Account/History/Settings as rows); 2A flyout submenu, drill-in with Back when no room; 3B width ~21.5rem clamped 260-400px, name wraps 2 lines, identity + Sign out pinned, middle scrolls; 4B avatar max(36px, 3x font). Status: done (menu.rs drill-in + Back, account_menu.rs rows/pinned footer/scaled sizes; owner checks pending).
+
+## Settings side nav (owner picks 2026-11-21, mockup F:\tmp\ytm-maple-rs\.superpowers\brainstorm\32789-1795250559\content\settings-sidenav.html)
+- 1C groups open to their pages on a guide line; 2B active = fill + 3px marker bar + semibold; 3B sidebar toggle folds settings nav to icon rail; 4A search stays in title bar. Status: building.

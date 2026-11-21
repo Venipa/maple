@@ -48,8 +48,13 @@ const NEAR: usize = Near::InnerBar as usize + 1;
 type Close = Rc<dyn Fn(&(), &mut Window, &mut App) + 'static>;
 type Action = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
+/// The close handler of the open menu, and the submenu drilled into over it, which Escape and the
+/// Left arrow leave before they close the menu.
 #[derive(Default)]
-struct Escape(Rc<RefCell<Option<Close>>>);
+struct Escape(
+    Rc<RefCell<Option<Close>>>,
+    Rc<RefCell<Option<SubmenuState>>>,
+);
 
 impl Global for Escape {}
 
@@ -243,6 +248,15 @@ impl SubmenuState {
 
     fn contains(&self, position: Point<Pixels>) -> bool {
         self.is_open() && self.covers(position)
+    }
+
+    /// Closes the submenu now and drops what keeps it open, for a Back row.
+    fn close(&self) {
+        self.generation.set(self.generation.get().wrapping_add(1));
+        self.open.set(false);
+        self.near.set([false; NEAR]);
+        self.flip.set(None);
+        self.held.set(false);
     }
 
     pub fn reset(&self) {
@@ -707,6 +721,21 @@ impl Menu {
         self
     }
 
+    /// Pins `lead` above the header, if any, for a drilled-in submenu's Back row.
+    fn lead_header(mut self, lead: impl IntoElement) -> Self {
+        let lead = lead.into_any_element();
+        self.header = Some(match self.header.take() {
+            Some(header) => div()
+                .flex()
+                .flex_col()
+                .child(lead)
+                .child(header)
+                .into_any_element(),
+            None => lead,
+        });
+        self
+    }
+
     /// Pins `footer` under the rows, which scroll above it.
     pub fn footer(mut self, footer: impl IntoElement) -> Self {
         self.footer = Some(footer.into_any_element());
@@ -792,10 +821,20 @@ impl RenderOnce for Menu {
             searches.push(inner.clone());
         }
         let searches: Rc<[MenuSearch]> = searches.into();
+        // Every submenu of this menu and of the ones around it: closing or picking in the menu
+        // puts them all back, so none opens drilled in the next time.
+        let resets: Rc<[SubmenuState]> = outer
+            .iter()
+            .cloned()
+            .chain(hover_guard.clone())
+            .chain(submenu_states(&items))
+            .collect();
         let dismiss = dismiss.map(|dismiss| -> Close {
             let searches = searches.clone();
+            let resets = resets.clone();
             Rc::new(move |_, window, cx| {
                 release(&searches, window, cx);
+                resets.iter().for_each(SubmenuState::reset);
                 dismiss(&(), window, cx);
             })
         });
@@ -863,6 +902,7 @@ impl RenderOnce for Menu {
                 }
             })
             .collect();
+        let row_escape = cx.try_global::<Escape>().map(|escape| escape.1.clone());
         let (row_window, row_cx) = (&mut *window, &mut *cx);
         let rows = items.into_iter().enumerate().map(move |(place, item)| {
             let MenuItem {
@@ -882,7 +922,7 @@ impl RenderOnce for Menu {
                 artwork,
                 tooltip,
                 press,
-                submenu,
+                mut submenu,
                 stays,
             } = item;
 
@@ -909,6 +949,20 @@ impl RenderOnce for Menu {
                 false => releasing(press, &row_searches),
             });
             let submenu_state = submenu.as_ref().map(|submenu| submenu.state.clone());
+            let click_state = submenu_state.clone();
+            // A submenu with no room beside its menu opens over it, and a click rather than the
+            // pointer opens it and leaves it.
+            let drill = submenu.as_mut().and_then(|submenu| {
+                let menu = submenu.state.menu_bounds.get()?;
+                let width = match submenu.menu.base.style().size.width {
+                    Some(Length::Definite(DefiniteLength::Absolute(AbsoluteLength::Pixels(
+                        width,
+                    )))) => width,
+                    _ => SUBMENU_FALLBACK_WIDTH,
+                };
+                drills(menu, width, viewport_width).then_some(menu)
+            });
+            let reset_on_pick = resets.clone();
             let expanded = submenu.as_ref().map(|submenu| submenu.state.is_open());
             let has_artwork = artwork.is_some();
             let leading = leading.filter(|_| !has_artwork && icon.is_none());
@@ -1033,9 +1087,17 @@ impl RenderOnce for Menu {
                         glow.hover(*hovered);
                         cx.notify();
                     });
-                    if let Some(state) = submenu_state.as_ref() {
+                    if let Some(state) = submenu_state.as_ref().filter(|_| drill.is_none()) {
                         state.near(Near::Item, *hovered, window.window_handle(), cx);
                     }
+                })
+                .when_some(click_state.filter(|_| drill.is_some()), |this, state| {
+                    this.on_click(move |_, _, cx| {
+                        // held, so the pointer leaving the panel does not close it
+                        state.held.set(true);
+                        state.open.set(true);
+                        cx.refresh_windows();
+                    })
                 })
                 .when_some(tooltip.clone(), |this, key| {
                     this.aria_description(i18n::lookup(&key, None))
@@ -1049,6 +1111,7 @@ impl RenderOnce for Menu {
                         press(event, window, cx);
                         if let Some(action) = press_action.as_ref() {
                             action(event, window, cx);
+                            reset_on_pick.iter().for_each(SubmenuState::reset);
                         }
                     })
                     .when_some(pressed.filter(|_| !disabled), |this, from| {
@@ -1085,9 +1148,29 @@ impl RenderOnce for Menu {
                     let gap_outer = inner_outer.clone();
                     let gap_state = submenu.state.clone();
                     let reach_state = submenu.state.clone();
-                    match submenu.state.is_open() {
-                        false => this,
-                        true => this.child({
+                    match (submenu.state.is_open(), drill) {
+                        (false, _) => this,
+                        (true, Some(menu)) => {
+                            let state = submenu.state.clone();
+                            if let Some(escape) = row_escape.as_ref() {
+                                *escape.borrow_mut() = Some(state.clone());
+                            }
+                            let back = back_row(&state, &theme, tucked, rem);
+                            let inner = submenu.menu.lead_header(back).w(menu.size.width);
+                            this.child(
+                                deferred(
+                                    div().absolute().w(px(0.)).child(
+                                        anchored()
+                                            .anchor(Anchor::TopLeft)
+                                            .position(menu.origin)
+                                            .snap_to_window_with_margin(WINDOW_MARGIN)
+                                            .child(inner.inline().relative()),
+                                    ),
+                                )
+                                .with_priority(priority + 1),
+                            )
+                        }
+                        (true, None) => this.child({
                             let flip_left = submenu.state.flipped(viewport_width);
                             let panel = div()
                                 .absolute()
@@ -1430,8 +1513,22 @@ fn arm(close: Close, cx: &mut App) {
     if cx.try_global::<Escape>().is_none() {
         let armed: Rc<RefCell<Option<Close>>> = Rc::default();
         let watched = armed.clone();
+        let drilled: Rc<RefCell<Option<SubmenuState>>> = Rc::default();
+        let drills = drilled.clone();
         cx.observe_keystrokes(move |event, window, cx| {
-            if event.keystroke.key != ESCAPE_KEY {
+            let key = event.keystroke.key.as_str();
+            // Escape and Left step out of a drilled-in submenu before they close the menu
+            let back = drills
+                .borrow()
+                .clone()
+                .filter(|state| state.is_open() && (key == ESCAPE_KEY || key == "left"));
+            if let Some(state) = back {
+                state.close();
+                drills.borrow_mut().take();
+                cx.refresh_windows();
+                return;
+            }
+            if key != ESCAPE_KEY {
                 return;
             }
             let Some(close) = watched.borrow_mut().take() else {
@@ -1441,7 +1538,7 @@ fn arm(close: Close, cx: &mut App) {
         })
         .detach();
 
-        cx.set_global(Escape(armed));
+        cx.set_global(Escape(armed, drilled));
     }
 
     let armed = cx.global::<Escape>().0.clone();
@@ -1458,6 +1555,47 @@ fn flips(menu: Bounds<Pixels>, width: Pixels, viewport_width: Pixels) -> bool {
         (false, true) => true,
         (false, false) => left > right,
     }
+}
+
+/// Whether a submenu of `width` has no room on either side of its menu, so it opens over it.
+fn drills(menu: Bounds<Pixels>, width: Pixels, viewport_width: Pixels) -> bool {
+    let right = viewport_width - menu.right() - WINDOW_MARGIN;
+    let left = menu.left() - WINDOW_MARGIN;
+    right < width && left < width
+}
+
+/// The Back row at the top of a drilled-in submenu: it closes the submenu and shows the menu
+/// under it again.
+fn back_row(state: &SubmenuState, theme: &crate::Theme, tucked: Pixels, rem: Pixels) -> AnyElement {
+    let state = state.clone();
+    let label = i18n::lookup("nav-back", None);
+    div()
+        .id("menu-back")
+        .role(gpui::accesskit::Role::Button)
+        .aria_label(label.clone())
+        .flex()
+        .items_center()
+        .gap_2()
+        .px_3()
+        .py_1()
+        .mb_1()
+        .rounded(tucked)
+        .cursor_pointer()
+        .hover(|this| this.bg(theme.secondary_hover))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(move |_, _, cx| {
+            state.close();
+            cx.refresh_windows();
+        })
+        .child(
+            svg()
+                .path(icons::path("icons/chevron-left.svg"))
+                .size(rem)
+                .flex_none()
+                .text_color(theme.popover_foreground),
+        )
+        .child(label)
+        .into_any_element()
 }
 
 /// The states of every submenu reachable from `items`, nested ones included, so a click in any
