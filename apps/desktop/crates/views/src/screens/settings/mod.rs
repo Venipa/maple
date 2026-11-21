@@ -87,6 +87,7 @@ enum Slot {
     PlayerBarLayout,
     PlayerBarTransparent,
     PlayerBarTimeLeft,
+    SeekStyle,
     FullscreenControlsAutohide,
     OsFullscreen,
     Lyrics,
@@ -755,6 +756,7 @@ impl SettingsView {
                 t!("settings-player-bar-time-left"),
                 t!("settings-player-bar-time-left-detail"),
             ),
+            Slot::SeekStyle => (t!("settings-seek-style"), t!("settings-seek-style-detail")),
             Slot::VisualizerScreens => (
                 t!("settings-visualizer-screens"),
                 t!("settings-visualizer-screens-detail"),
@@ -1007,6 +1009,7 @@ impl SettingsView {
             Slot::PlayerBarLayout => div().into_any_element(),
             Slot::PlayerBarTransparent => self.player_bar_transparent_row(cx),
             Slot::PlayerBarTimeLeft => self.player_bar_time_left_row(cx),
+            Slot::SeekStyle => self.seek_style_row(cx),
             Slot::VisualizerScreens => self.visualizer_screens_row(cx),
             Slot::VisualizerAbsolute => self.visualizer_absolute_row(cx),
             Slot::Opacity => self.opacity_row(cx),

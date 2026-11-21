@@ -43,9 +43,6 @@ pub(crate) enum ExpandedTab {
 pub(crate) struct Expanded {
     open: bool,
     tab: ExpandedTab,
-    /// Whether the tabs column is folded away, leaving the cover alone. Opening the player or
-    /// revealing a tab unfolds it again.
-    folded: bool,
 }
 
 impl Global for Expanded {}
@@ -68,7 +65,6 @@ impl Expanded {
         let now = Self::get(cx);
         cx.set_global(Self {
             open: !now.open,
-            folded: false,
             ..now
         });
     }
@@ -76,10 +72,10 @@ impl Expanded {
     /// Opens the player on `tab`, or closes it when it already shows that tab.
     pub(crate) fn show(tab: ExpandedTab, cx: &mut App) {
         let now = Self::get(cx);
+        Self::set_folded(false, cx);
         cx.set_global(Self {
             open: !(now.open && now.tab == tab),
             tab,
-            folded: false,
         });
     }
 
@@ -92,24 +88,26 @@ impl Expanded {
 
     /// Opens the player on `tab` and leaves it open when it already shows it.
     pub(crate) fn reveal(tab: ExpandedTab, cx: &mut App) {
-        cx.set_global(Self {
-            open: true,
-            tab,
-            folded: false,
-        });
+        Self::set_folded(false, cx);
+        cx.set_global(Self { open: true, tab });
     }
 
+    /// Whether the tabs column is folded away, leaving the cover alone. It is remembered across
+    /// closing the player and restarts; revealing a tab unfolds it again.
     pub(crate) fn folded(cx: &App) -> bool {
-        Self::get(cx).folded
+        Maple::global(cx).settings.read(cx).expanded_folded()
     }
 
     /// Folds the tabs column away, or brings it back, for the title bar's right-sidebar toggle.
     pub(crate) fn toggle_fold(cx: &mut App) {
-        let now = Self::get(cx);
-        cx.set_global(Self {
-            folded: !now.folded,
-            ..now
-        });
+        Self::set_folded(!Self::folded(cx), cx);
+        // Setting the global again wakes the views that redraw on it.
+        cx.set_global(Self::get(cx));
+    }
+
+    fn set_folded(folded: bool, cx: &mut App) {
+        let settings = Maple::global(cx).settings.clone();
+        settings.update(cx, |settings, cx| settings.set_expanded_folded(folded, cx));
     }
 
     fn get(cx: &App) -> Self {
