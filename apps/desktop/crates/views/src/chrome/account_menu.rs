@@ -188,7 +188,7 @@ impl AccountMenu {
                 );
             MenuItem::new("account-switch", t!("account-switch"))
                 .icon("icons/arrow-right-left.svg")
-                .detail(muted(subtitle, &theme))
+                .value(subtitle)
                 .submenu(menu, self.accounts.clone())
         });
 
@@ -315,7 +315,7 @@ impl AccountMenu {
             .item(
                 MenuItem::new("account-theme", t!("account-theme"))
                     .icon("icons/palette.svg")
-                    .detail(muted(current, &theme))
+                    .value(current)
                     .submenu(themes, self.themes.clone()),
             )
             .item(MenuItem::separator("account-menu-quick"))
