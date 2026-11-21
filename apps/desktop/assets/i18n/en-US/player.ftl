@@ -104,3 +104,6 @@ video-switch-song = Song
 video-switch-video = Video
 video-sign-in = Sign in to watch videos
 video-picture = Music video
+video-fullscreen = Full window video
+video-fullscreen-leave = Leave full window video
+video-play-pause = Play or pause

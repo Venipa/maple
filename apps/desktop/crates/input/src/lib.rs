@@ -36,6 +36,7 @@ actions!(
         OpenSearch,
         OpenSettings,
         ToggleFullscreen,
+        ToggleVideoFullscreen,
         ToggleQueue,
         ToggleLyrics,
         TogglePowerbar,
