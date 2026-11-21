@@ -67,7 +67,7 @@ pub use listening::{CODE_LENGTH as SESSION_CODE_LENGTH, Listening, Member as Roo
 pub use logging::log_file;
 pub use lyrics::{Lyrics, LyricsState};
 pub use music::Repeat;
-pub use network::{Network, Reconnected};
+pub use network::{Network, Reconnected, metered};
 pub use outputs::Outputs;
 pub use overload::OutputLevel;
 pub use pins::{PinSort, Pins};

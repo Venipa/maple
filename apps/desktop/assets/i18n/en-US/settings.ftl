@@ -516,3 +516,17 @@ settings-contributor-commits = { $count ->
     [one] { $count } commit
    *[other] { $count } commits
 }
+
+## Settings > Playback > Videos
+settings-group-videos = Videos
+settings-videos = Music videos
+settings-videos-detail = Lets Song | Video in the expanded player switch a song to its music video and show the picture. Needs a signed-in account
+settings-videos-unsupported = Video isn't supported on Linux yet
+settings-video-height = Resolution
+settings-video-height-detail = The sharpest a music video streams at. Auto stops at 720p
+settings-video-height-auto = Auto (720p)
+settings-video-height-480 = 480p
+settings-video-height-720 = 720p
+settings-video-height-1080 = 1080p
+settings-video-metered = Audio only on metered connections
+settings-video-metered-detail = Keeps to the sound on a metered Wi-Fi, a hotspot or a mobile plan, so videos do not use up data

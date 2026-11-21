@@ -8,7 +8,7 @@ use music::{Encoding, Offer, Quality};
 use state::Sleep;
 use ui::{ActiveTheme as _, OptionCard, Scrubber, Switch, Text};
 
-use super::rows::{Announced as _, grid};
+use super::rows::{Announced as _, grid, segmented};
 use super::{Group, SettingsView, Slot};
 
 /// How many quality cards a row is laid out for, however few levels a service has.
@@ -36,6 +36,14 @@ impl SettingsView {
         }
         playing.extend([Slot::Sleep, Slot::StayAwake]);
         let mut groups = vec![Group::new("settings-group-playing", "icons/play.svg").rows(playing)];
+        if self.session.read(cx).provider_slug() == Some("youtube") {
+            let videos = self.settings.read(cx).videos().enabled && state::Video::supported();
+            let rows = match videos {
+                true => vec![Slot::Videos, Slot::VideoHeight, Slot::VideoMetered],
+                false => vec![Slot::Videos],
+            };
+            groups.push(Group::new("settings-group-videos", "icons/tv.svg").rows(rows));
+        }
         // one level is nothing to choose between, so it is stated in a row rather than offered
         match capabilities.qualities.len() {
             0 => {}
@@ -90,6 +98,87 @@ impl SettingsView {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.settings
                         .update(cx, |settings, cx| settings.set_sponsorblock(!on, cx));
+                }))
+                .into_any_element(),
+        )
+    }
+
+    /// Whether music videos play in the expanded player. Off by default, and offered disabled on
+    /// a system with no video decoder.
+    pub(super) fn videos_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let videos = self.settings.read(cx).videos();
+        let supported = state::Video::supported();
+        let on = videos.enabled && supported;
+        self.row(
+            t!("settings-videos"),
+            Switch::new("videos", on)
+                .name(t!("settings-videos"))
+                .disabled(!supported)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.settings.update(cx, |settings, cx| {
+                        settings.set_videos(
+                            state::VideoSettings {
+                                enabled: !on,
+                                ..videos
+                            },
+                            cx,
+                        )
+                    });
+                }))
+                .into_any_element(),
+        )
+    }
+
+    /// The most lines a music video streams at.
+    pub(super) fn video_height_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        use state::VideoHeight;
+        let videos = self.settings.read(cx).videos();
+        let choices = segmented(
+            "video-height",
+            [
+                (VideoHeight::Auto, t!("settings-video-height-auto")),
+                (VideoHeight::P480, t!("settings-video-height-480")),
+                (VideoHeight::P720, t!("settings-video-height-720")),
+                (VideoHeight::P1080, t!("settings-video-height-1080")),
+            ],
+            videos.max_height,
+            cx.listener(move |this, height: &VideoHeight, _, cx| {
+                let max_height = *height;
+                this.settings.update(cx, |settings, cx| {
+                    settings.set_videos(
+                        state::VideoSettings {
+                            max_height,
+                            ..videos
+                        },
+                        cx,
+                    )
+                });
+            }),
+        );
+        self.row(
+            t!("settings-video-height"),
+            choices.name(t!("settings-video-height")).into_any_element(),
+        )
+    }
+
+    /// Whether a metered connection keeps to the sound even with videos on.
+    pub(super) fn video_metered_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let videos = self.settings.read(cx).videos();
+        let on = videos.audio_only_on_metered;
+        self.row(
+            t!("settings-video-metered"),
+            Switch::new("video-metered", on)
+                .name(t!("settings-video-metered"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.settings.update(cx, |settings, cx| {
+                        settings.set_videos(
+                            state::VideoSettings {
+                                audio_only_on_metered: !on,
+                                ..videos
+                            },
+                            cx,
+                        )
+                    });
                 }))
                 .into_any_element(),
         )

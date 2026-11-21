@@ -103,6 +103,9 @@ enum Slot {
     Gapless,
     Autoplay,
     SponsorBlock,
+    Videos,
+    VideoHeight,
+    VideoMetered,
     KeepTracks,
     CacheSize,
     CacheUsage,
@@ -840,6 +843,21 @@ impl SettingsView {
                 t!("settings-sponsorblock"),
                 t!("settings-sponsorblock-detail"),
             ),
+            Slot::Videos => (
+                t!("settings-videos"),
+                match state::Video::supported() {
+                    true => t!("settings-videos-detail"),
+                    false => t!("settings-videos-unsupported"),
+                },
+            ),
+            Slot::VideoHeight => (
+                t!("settings-video-height"),
+                t!("settings-video-height-detail"),
+            ),
+            Slot::VideoMetered => (
+                t!("settings-video-metered"),
+                t!("settings-video-metered-detail"),
+            ),
             Slot::KeepTracks => (
                 t!("settings-keep-tracks"),
                 t!("settings-keep-tracks-detail"),
@@ -1023,6 +1041,9 @@ impl SettingsView {
             Slot::Gapless => self.gapless_row(cx),
             Slot::Autoplay => self.autoplay_row(cx),
             Slot::SponsorBlock => self.sponsorblock_row(cx),
+            Slot::Videos => self.videos_row(cx),
+            Slot::VideoHeight => self.video_height_row(cx),
+            Slot::VideoMetered => self.video_metered_row(cx),
             Slot::KeepTracks => self.keep_tracks_row(cx),
             Slot::CacheSize => self.cache_size_row(cx),
             Slot::CacheUsage => self.cache_usage_row(cx),

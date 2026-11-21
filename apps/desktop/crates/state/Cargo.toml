@@ -45,9 +45,11 @@ libc.workspace = true
 souvlaki.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Networking_Connectivity"] }
 windows-sys.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
 objc2-core-foundation.workspace = true
 objc2-io-kit.workspace = true
 
