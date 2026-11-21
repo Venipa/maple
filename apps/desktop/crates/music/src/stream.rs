@@ -580,7 +580,7 @@ impl<B: Body> Seek for Reader<B> {
 fn spool_file() -> io::Result<File> {
     let folder = dirs::cache_dir()
         .unwrap_or_else(std::env::temp_dir)
-        .join("maple");
+        .join(storage::app_dir_name());
     std::fs::create_dir_all(&folder)?;
     tempfile::tempfile_in(folder)
 }

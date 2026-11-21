@@ -3157,7 +3157,7 @@ fn write_settings(path: &Path, bytes: &[u8]) -> Result<()> {
 fn settings_path() -> PathBuf {
     dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("maple")
+        .join(storage::app_dir_name())
         .join("settings.json")
 }
 

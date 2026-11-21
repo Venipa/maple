@@ -7,5 +7,5 @@ const FILE: &str = "maple.log";
 pub fn log_file() -> Option<PathBuf> {
     let root = dirs::state_dir().or_else(dirs::cache_dir)?;
 
-    Some(root.join("maple").join(FILE))
+    Some(root.join(storage::app_dir_name()).join(FILE))
 }

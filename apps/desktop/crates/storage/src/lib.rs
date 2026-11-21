@@ -9,6 +9,15 @@ use rusqlite::Connection;
 
 pub use cache::Cache;
 
+/// The folder name under every per-user root (data, cache, config, state) and the instance
+/// socket's stem. Debug builds get `maple.dev` so they share nothing with an installed release.
+pub const fn app_dir_name() -> &'static str {
+    match cfg!(debug_assertions) {
+        true => "maple.dev",
+        false => "maple",
+    }
+}
+
 const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS app_state (
         key TEXT PRIMARY KEY,
@@ -97,7 +106,7 @@ impl Database {
     pub fn standard() -> Self {
         let data = dirs::data_local_dir()
             .unwrap_or_else(std::env::temp_dir)
-            .join("maple");
+            .join(crate::app_dir_name());
         Self {
             path: data.join("state.sqlite"),
             ready: Arc::new(Mutex::new(false)),
@@ -142,4 +151,19 @@ pub(crate) fn connect(
         *ready = true;
     }
     Ok(connection)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::app_dir_name;
+
+    #[test]
+    fn debug_builds_use_the_dev_folder() {
+        let expected = if cfg!(debug_assertions) {
+            "maple.dev"
+        } else {
+            "maple"
+        };
+        assert_eq!(app_dir_name(), expected);
+    }
 }

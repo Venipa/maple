@@ -9,10 +9,10 @@ use interprocess::local_socket::{ListenerOptions, Name, Stream};
 use tokio::sync::mpsc::{self, UnboundedSender};
 use tokio::sync::oneshot;
 
-const SOCKET: &str = match cfg!(debug_assertions) {
-    true => "maple-dev.sock",
-    false => "maple.sock",
-};
+/// The instance socket's name; debug builds get their own so they run beside an installed Maple.
+fn socket() -> String {
+    format!("{}.sock", storage::app_dir_name())
+}
 /// How long the running Maple waits for a connection to say what it wants, so a stalled peer
 /// never holds a thread for good.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -197,7 +197,9 @@ fn hand_over(name: Name<'_>, args: &[String]) -> bool {
 fn name() -> io::Result<Name<'static>> {
     use interprocess::local_socket::{GenericFilePath, ToFsName as _};
 
-    private_dir()?.join(SOCKET).to_fs_name::<GenericFilePath>()
+    private_dir()?
+        .join(socket())
+        .to_fs_name::<GenericFilePath>()
 }
 
 /// The instance socket as a named pipe, which `reachable` closes to other accounts.
@@ -205,7 +207,7 @@ fn name() -> io::Result<Name<'static>> {
 fn name() -> io::Result<Name<'static>> {
     use interprocess::local_socket::{GenericNamespaced, ToNsName as _};
 
-    SOCKET.to_ns_name::<GenericNamespaced>()
+    socket().to_ns_name::<GenericNamespaced>()
 }
 
 /// The user's runtime folder, which the session manager creates readable by this user alone. A
@@ -224,7 +226,7 @@ fn private_dir() -> io::Result<std::path::PathBuf> {
         (Some(runtime), None) => return Ok(runtime),
         (None, _) => dirs::cache_dir()
             .ok_or_else(|| io::Error::new(ErrorKind::NotFound, "no runtime or cache folder"))?
-            .join("maple"),
+            .join(storage::app_dir_name()),
     };
     std::fs::DirBuilder::new()
         .recursive(true)
