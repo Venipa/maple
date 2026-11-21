@@ -8,7 +8,7 @@ use gpui::{
 };
 use i18n::t;
 use state::{Availability, Maple, PlaybackState, Video, VideoMode};
-use ui::{ActiveTheme as _, Button, Motion, Spinner, TabBar, Text, ease_out_cubic, mix};
+use ui::{ActiveTheme as _, Artwork, Button, Motion, Spinner, TabBar, Text, ease_out_cubic, mix};
 
 /// How large the lock beside a locked switch stands, as a share of the small text size.
 const LOCK: f32 = 1.;
@@ -46,10 +46,16 @@ impl VideoStage {
 const IDLE: Duration = Duration::from_secs(2);
 /// How long the picture may stop while playing before it counts as buffering.
 const STARVED: Duration = Duration::from_millis(700);
-/// How long the loading overlay takes to fade in or out, in seconds.
+/// How long the loading overlay and the buffering spinner take to fade in or out, in seconds.
 const FADE: f32 = 0.18;
 /// How much of the accent the loading overlay's surface takes.
 const ACCENT: f32 = 0.22;
+/// How opaque the loading overlay over the cover is, so the cover still shows through.
+const VEIL: f32 = 0.7;
+/// The room around the buffering spinner inside its soft scrim.
+const SCRIM_PAD: f32 = 10.;
+/// How far the picture's controls stand in from its corner.
+const CONTROLS_INSET: f32 = 8.;
 
 type Size = (Pixels, Pixels);
 
@@ -74,16 +80,22 @@ pub(crate) struct VideoPicture {
     slot: Slot,
     /// The picture on screen. Each new one replaces it in the atlas.
     image: Option<Arc<RenderImage>>,
+    /// The track `image` belongs to. Another one playing means loading, not buffering.
+    image_id: Option<String>,
     /// The wait before the next look at the picture, while it plays.
     tick: Option<Task<()>>,
-    /// How opaque the loading overlay is, from 0 to 1.
+    /// How opaque the spinner is, from 0 to 1.
     shade: f32,
+    /// How opaque the loading overlay over the cover is, from 0 to 1.
+    veil: f32,
     shaded_at: Instant,
     /// When the picture last changed, to tell a stall from a still frame.
     last_frame: Instant,
     hovered: bool,
     /// When the pointer last moved over the stage.
     moved: Instant,
+    /// When this was last drawn, to tell a reopened player from a stalled picture.
+    drawn_at: Instant,
     idle: Option<Task<()>>,
 }
 
@@ -107,12 +119,15 @@ impl VideoPicture {
                 at: now,
             },
             image: None,
+            image_id: None,
             tick: None,
             shade: 1.,
+            veil: 1.,
             shaded_at: now,
             last_frame: now,
             hovered: false,
             moved: now,
+            drawn_at: now,
             idle: None,
         }
     }
@@ -171,16 +186,32 @@ impl VideoPicture {
 impl Render for VideoPicture {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.theme();
+        // Back on screen after a while away: the held picture is not a stall.
+        if self.drawn_at.elapsed() > STARVED {
+            self.last_frame = Instant::now();
+        }
+        self.drawn_at = Instant::now();
         // The slot's picture rests while the stage has the video.
-        let wanted = self.video.read(cx).showing() && self.stage == VideoStage::on(cx);
-        if !wanted {
-            if let Some(old) = self.image.take() {
-                let _ = window.drop_image(old);
-            }
+        // It keeps its last picture meanwhile, so coming back shows it without loading again.
+        let showing = self.video.read(cx).showing();
+        if !showing && let Some(old) = self.image.take() {
+            let _ = window.drop_image(old);
+        }
+        if !showing || self.stage != VideoStage::on(cx) {
             return div().into_any_element();
         }
+        let picture_id = self.video.read(cx).picture_id().map(str::to_owned);
+        if self.image_id != picture_id
+            && let Some(old) = self.image.take()
+        {
+            let _ = window.drop_image(old);
+        }
         let (width, height) = self.video.read(cx).size().unwrap_or((16, 9));
-        let shape = height as f32 / width.max(1) as f32;
+        // Until its first picture the slot shows the cover, square, under the loading overlay.
+        let shape = match self.image.is_some() {
+            true => height as f32 / width.max(1) as f32,
+            false => 1.,
+        };
         let (room, target) = match self.stage {
             true => {
                 let size = window.viewport_size();
@@ -212,6 +243,7 @@ impl Render for VideoPicture {
             if let Some(old) = self.image.replace(picture) {
                 let _ = window.drop_image(old);
             }
+            self.image_id = picture_id;
             self.last_frame = Instant::now();
         }
         let state = Maple::global(cx).playback.read(cx).state().clone();
@@ -233,27 +265,48 @@ impl Render for VideoPicture {
             }));
         }
 
-        // Loading, seeking and a starved queue all wait behind the same overlay.
-        let waiting = self.image.is_none()
+        // Loading, seeking and a starved queue all show the spinner. Only loading, before the
+        // first picture, lays the accented overlay over the cover; buffering keeps the picture
+        // in view with a small scrim behind the spinner.
+        let loading = self.image.is_none();
+        let waiting = loading
             || state == PlaybackState::Loading
             || (playing && self.last_frame.elapsed() > STARVED);
-        let goal = f32::from(waiting);
         let now = Instant::now();
         let dt = now.duration_since(self.shaded_at).as_secs_f32().min(0.05);
         self.shaded_at = now;
-        self.shade = match cx.reduce_motion() {
-            true => goal,
-            false if goal > self.shade => (self.shade + dt / FADE).min(goal),
-            false => (self.shade - dt / FADE).max(goal),
+        let reduce = cx.reduce_motion();
+        let step = |value: f32, goal: bool| {
+            let goal = f32::from(goal);
+            match reduce {
+                true => goal,
+                false if goal > value => (value + dt / FADE).min(goal),
+                false => (value - dt / FADE).max(goal),
+            }
         };
-        if self.shade != goal {
+        self.shade = step(self.shade, waiting);
+        self.veil = step(self.veil, loading);
+        if self.shade != f32::from(waiting) || self.veil != f32::from(loading) {
             window.request_animation_frame();
         }
         let veil = {
             let mut base = theme.background;
             base.a = 1.;
-            mix(base, theme.primary, ACCENT)
+            let mut veil = mix(base, theme.primary, ACCENT);
+            veil.a = VEIL;
+            veil
         };
+        let cover = loading
+            .then(|| {
+                let edge = (drawn.0 * scale).as_f32().ceil() as u32;
+                Maple::global(cx)
+                    .playback
+                    .read(cx)
+                    .shown_track(cx)
+                    .and_then(|track| track.cover)
+                    .map(|cover| music::cover::enlarged(&cover, edge))
+            })
+            .flatten();
         let stage = self.stage;
         let awake = self.hovered && (!stage || self.moved.elapsed() < IDLE);
         let radius = match stage {
@@ -261,13 +314,18 @@ impl Render for VideoPicture {
             false => theme.radius,
         };
 
+        // Concentric with the picture's corner the controls sit in.
+        let inner = match stage {
+            true => theme.radius,
+            false => (radius - px(CONTROLS_INSET)).max(Pixels::ZERO),
+        };
         let controls = awake.then(|| {
-            let backing = |inner: Button| {
+            let backing = |button: Button| {
                 div()
-                    .rounded(theme.radius)
+                    .rounded(inner)
                     .bg(theme.overlay)
                     .text_color(theme.overlay_foreground)
-                    .child(inner)
+                    .child(button)
             };
             let toggle = backing(
                 Button::new("video-fullscreen")
@@ -303,8 +361,8 @@ impl Render for VideoPicture {
             });
             div()
                 .absolute()
-                .right(px(8.))
-                .bottom(px(8.))
+                .right(px(CONTROLS_INSET))
+                .bottom(px(CONTROLS_INSET))
                 .flex()
                 .gap_2()
                 .children(play)
@@ -338,12 +396,27 @@ impl Render for VideoPicture {
                     .h(drawn.1)
                     .rounded(radius)
                     .overflow_hidden()
+                    .when(loading, |this| {
+                        this.child(Artwork::new(cover).size(drawn.0).corner_radius(radius))
+                    })
                     .when_some(self.image.clone(), |this, image| {
                         this.child(
                             img(image)
                                 .size_full()
                                 .rounded(radius)
                                 .object_fit(ObjectFit::Cover),
+                        )
+                    })
+                    // The overlay covers the frame edge to edge, so it takes the frame's own
+                    // radius: the frame's clip is square and would not round it.
+                    .when(self.veil > 0., |this| {
+                        this.child(
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .rounded(radius)
+                                .bg(veil)
+                                .opacity(self.veil),
                         )
                     })
                     .when(self.shade > 0., |this| {
@@ -354,10 +427,19 @@ impl Render for VideoPicture {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .bg(veil)
                                 .opacity(self.shade)
-                                .text_color(theme.foreground)
-                                .child(Spinner::new("video-loading")),
+                                .child(
+                                    div()
+                                        .flex()
+                                        .text_color(theme.foreground)
+                                        .when(!loading, |this| {
+                                            this.p(px(SCRIM_PAD))
+                                                .rounded_full()
+                                                .bg(theme.overlay)
+                                                .text_color(theme.overlay_foreground)
+                                        })
+                                        .child(Spinner::new("video-loading")),
+                                ),
                         )
                     })
                     .children(controls),
