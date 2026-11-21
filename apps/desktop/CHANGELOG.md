@@ -9,6 +9,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Home opens with a time-of-day greeting and tiles for your favorites and what you played lately.
+- A chip row at the top of Home narrows it to All, Local files or a YouTube Music mood such as Energize or Relax.
 - The YouTube Music player bar's cover shows a fullscreen icon on hover and toggles the fullscreen player.
 - Settings > Player bar > Progress bar style draws the seek bar as a thin line, the Material track or a wavy track that moves while music plays.
 - Settings > Appearance offers Material Symbols Rounded as an icon set.
@@ -21,6 +23,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Quick picks on Home are columns of four songs that scroll sideways like the shelves, with play on the cover as you hover a row.
 - The profile menu shows the active account and the current theme on the right of their rows instead of under the label.
 - The account menu lists Account, History and Settings as rows, scales with the text size, keeps your name and Sign out in view and opens Theme and Switch account over the menu when there is no room beside it.
 - The expanded player remembers whether its side panel is folded, across closing it and restarts.

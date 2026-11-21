@@ -92,6 +92,20 @@ user-playlists-empty = No public playlists yet
 # home page
 home-quick-picks = Quick picks
 home-quick-picks-empty = Like a few songs and they will show up here
+home-greeting = { $part ->
+    [morning] Good morning
+    [afternoon] Good afternoon
+   *[evening] Good evening
+}
+home-greeting-named = { $part ->
+    [morning] Good morning, { $name }
+    [afternoon] Good afternoon, { $name }
+   *[evening] Good evening, { $name }
+}
+home-filters = Narrow Home
+home-filter-all = All
+home-filter-local = Local files
+home-shortcuts = Shortcuts
 home-recently-added = Recently added
 home-recently-played = Recently played
 home-most-played = Most played

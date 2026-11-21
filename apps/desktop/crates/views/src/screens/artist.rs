@@ -934,6 +934,7 @@ impl ArtistView {
                         tile: card,
                         columns,
                         tabs: None,
+                        tall: None,
                     },
                     window,
                     cx,
