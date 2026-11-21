@@ -168,7 +168,14 @@ pub fn tucked(radius: Pixels, window: &Window) -> Pixels {
 /// The radius of something one inset (and the border) inside a surface rounded at `radius`, so
 /// the two curves run parallel. `rem` is the window's rem size, the theme's font size.
 pub fn tucked_in(radius: Pixels, rem: Pixels) -> Pixels {
-    (radius - rem * INSET - BORDER).max(Pixels::ZERO)
+    concentric(radius, rem * INSET + BORDER)
+}
+
+/// The radius of something `inset` inside a surface rounded at `radius`, such as a cover in a
+/// row's hover, so the two curves run parallel. A full-round surface keeps its contents round
+/// and a square one keeps them square.
+pub fn concentric(radius: Pixels, inset: Pixels) -> Pixels {
+    (radius - inset).max(Pixels::ZERO)
 }
 
 #[cfg(test)]

@@ -909,6 +909,8 @@ impl SearchView {
         let me = cx.entity().downgrade();
         let card = Card::new("best", title)
             .art(theme.metrics.cover * 0.45)
+            // the card's `p_3` stands between the cover and its rounded edge
+            .art_radius(ui::concentric(theme.radius, theme.font_size * 0.75))
             .cover(cover(hit))
             .when(matches!(kind, Kind::Artist), Card::circle)
             .eyebrow(noun(kind))

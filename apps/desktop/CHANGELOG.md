@@ -34,6 +34,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Covers in rows, menus, the sidebar, Up next and search results round in step with the row around them, for every Corners choice.
 - The YouTube Music bar no longer draws a border line under its progress bar.
 - The title-bar search narrows to fit between a page's own title-bar buttons instead of running under them as the window shrinks.
 - Playing a song further down Up next no longer adds the songs it skipped to the queue's History.

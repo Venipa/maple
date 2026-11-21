@@ -123,14 +123,16 @@ impl Styled for Ghost {
 }
 
 impl RenderOnce for Ghost {
-    fn render(mut self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let overrides = std::mem::take(self.base.style());
+        // The chip's `py_1`, which is all that stands between the cover and its rounded edge.
+        let inset = window.rem_size() * 0.25;
         let leading = self.art.then(|| match self.round {
             true => Avatar::new(self.cover.clone()).size(ART).into_any_element(),
             false => Artwork::new(self.cover.clone())
                 .size(ART)
-                .corner_radius(theme.radius)
+                .corner_radius(crate::metrics::concentric(theme.radius, inset))
                 .when_some(self.fallback.clone(), Artwork::fallback)
                 .into_any_element(),
         });
