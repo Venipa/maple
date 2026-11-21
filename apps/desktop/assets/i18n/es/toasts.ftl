@@ -96,7 +96,6 @@ toast-tags-saved = Se guardaron las etiquetas de { $name }
 toast-tags-failed = No se pudieron guardar las etiquetas
 toast-output-select-failed = No se pudo seleccionar { $name }
 toast-output-default-failed = No se pudo seleccionar el dispositivo predeterminado del sistema
-toast-library-pin-failed = No se pudo actualizar el elemento fijado en Spotify.
 
 # trouble
 trouble-offline = Sin conexión

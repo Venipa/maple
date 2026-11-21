@@ -96,7 +96,6 @@ toast-tags-saved = { $name } için etiketler kaydedildi
 toast-tags-failed = Etiketler kaydedilemedi
 toast-output-select-failed = { $name } seçilemedi
 toast-output-default-failed = Sistem varsayılanı cihaz seçilemedi
-toast-library-pin-failed = Spotify'daki sabitleme güncellenemedi.
 
 # trouble
 trouble-offline = Bağlantı yok

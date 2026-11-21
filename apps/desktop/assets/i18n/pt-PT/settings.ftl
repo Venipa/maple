@@ -160,7 +160,7 @@ settings-normalisation-detail = Manter as faixas num volume consistente
 settings-gapless = Reprodução contínua
 settings-gapless-detail = Tocar uma faixa a seguir à outra sem pausa, como o álbum foi sequenciado
 settings-keep-tracks = Manter faixas tocadas
-settings-keep-tracks-detail = Guardar o que toca, associado a este computador, para que tocar de novo não transfira nada. Desativar isto apaga o que foi guardado e não mexe nas suas transferências. O Spotify segue a mudança na próxima vez que o Maple iniciar
+settings-keep-tracks-detail = Guardar o que toca, associado a este computador, para que tocar de novo não transfira nada. Desativar isto apaga o que foi guardado e não mexe nas suas transferências.
 settings-cache-size = Tamanho da cache
 settings-cache-size-detail = Quanto espaço as faixas que tocou podem ocupar. As tocadas há mais tempo libertam espaço primeiro, e as transferências não entram na conta
 settings-cache-used-detail = Quanto as faixas mantidas após tocar ocupam neste computador. Limpá-las não mexe nas suas transferências
@@ -297,7 +297,7 @@ settings-license = Licença
 settings-license-detail = GNU General Public License versão 3 ou posterior
 settings-source = Código-fonte
 settings-source-detail = O código-fonte correspondente a esta compilação
-settings-notice = Copyright © 2026 Contribuidores do Maple. O Maple é distribuído com ABSOLUTAMENTE NENHUMA GARANTIA. É software livre, e pode redistribuí-lo sob os termos da GNU General Public License versão 3 ou posterior. O Maple não é oficial e não é afiliado ao Spotify AB.
+settings-notice = Copyright © 2026 Contribuidores do Maple. O Maple é distribuído com ABSOLUTAMENTE NENHUMA GARANTIA. É software livre, e pode redistribuí-lo sob os termos da GNU General Public License versão 3 ou posterior. O Maple não é oficial e não é afiliado ao YouTube.
 
 # themes
 theme-system = Sistema

@@ -160,7 +160,7 @@ settings-normalisation-detail = Mban këngët në një volum të qëndrueshëm
 settings-gapless = Luajtje pa ndërprerje
 settings-gapless-detail = Kalon nga një këngë te tjetra pa pauzë, ashtu si është renditur albumi
 settings-keep-tracks = Mbaj këngët e luajtura
-settings-keep-tracks-detail = Ruan atë që luan, të kyçur në këtë kompjuter, që riluajtja të mos shkarkojë asgjë. Fikja e fshin dhe nuk prek shkarkimet. Spotify e merr ndryshimin herën tjetër që niset Maple
+settings-keep-tracks-detail = Ruan atë që luan, të kyçur në këtë kompjuter, që riluajtja të mos shkarkojë asgjë. Fikja e fshin dhe nuk prek shkarkimet.
 settings-cache-size = Madhësia e cache-it
 settings-cache-size-detail = Sa hapësirë mund të zënë këngët që ke luajtur. Të luajturat më herët lirojnë vend të parat, dhe shkarkimet nuk llogariten
 settings-cache-used-detail = Sa zënë në këtë kompjuter këngët e mbajtura pas luajtjes. Pastrimi i tyre nuk prek shkarkimet
@@ -297,7 +297,7 @@ settings-license = Licenca
 settings-license-detail = GNU General Public License version 3 ose më vonë
 settings-source = Kodi burimor
 settings-source-detail = Burimi përkatës për këtë ndërtim
-settings-notice = Copyright © 2026 Maple Contributors. Maple vjen pa asnjë garanci. Është softuer i lirë, dhe mund ta rishpërndash sipas kushteve të GNU General Public License version 3 ose më vonë. Maple është jozyrtare dhe nuk është e lidhur me Spotify AB.
+settings-notice = Copyright © 2026 Maple Contributors. Maple vjen pa asnjë garanci. Është softuer i lirë, dhe mund ta rishpërndash sipas kushteve të GNU General Public License version 3 ose më vonë. Maple është jozyrtare dhe nuk është e lidhur me YouTube.
 
 # themes
 theme-system = Sistemi

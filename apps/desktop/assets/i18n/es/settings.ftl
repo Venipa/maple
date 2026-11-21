@@ -160,7 +160,7 @@ settings-normalisation-detail = Mantiene las pistas a un volumen constante
 settings-gapless = Reproducción sin pausas
 settings-gapless-detail = Encadena una pista con la siguiente sin pausa, tal como se secuenció el álbum
 settings-keep-tracks = Guardar las pistas reproducidas
-settings-keep-tracks-detail = Guarda lo que reproduces, bloqueado a este equipo, para que volver a reproducirlo no descargue nada. Desactivarlo lo elimina y no toca tus descargas. Spotify aplica el cambio la próxima vez que se inicie Maple
+settings-keep-tracks-detail = Guarda lo que reproduces, bloqueado a este equipo, para que volver a reproducirlo no descargue nada. Desactivarlo lo elimina y no toca tus descargas.
 settings-cache-size = Tamaño de la caché
 settings-cache-size-detail = Cuánto espacio pueden ocupar las pistas que reproduciste. Las que se reprodujeron hace más tiempo dejan sitio primero, y las descargas no cuentan
 settings-cache-used-detail = Lo que ocupan en este equipo las pistas guardadas tras reproducirlas. Vaciarlas no toca tus descargas
@@ -297,7 +297,7 @@ settings-license = Licencia
 settings-license-detail = Licencia Pública General de GNU, versión 3 o posterior
 settings-source = Código fuente
 settings-source-detail = El código fuente correspondiente a esta compilación
-settings-notice = Copyright © 2026 Maple Contributors. Maple se distribuye sin ninguna garantía. Es software libre y puedes redistribuirlo según los términos de la Licencia Pública General de GNU, versión 3 o posterior. Maple es un cliente no oficial y no está afiliado a Spotify AB.
+settings-notice = Copyright © 2026 Maple Contributors. Maple se distribuye sin ninguna garantía. Es software libre y puedes redistribuirlo según los términos de la Licencia Pública General de GNU, versión 3 o posterior. Maple es un cliente no oficial y no está afiliado a YouTube.
 
 # themes
 theme-system = Sistema

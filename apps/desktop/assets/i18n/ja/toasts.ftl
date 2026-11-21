@@ -87,7 +87,6 @@ toast-tags-saved = { $name } のタグを保存しました
 toast-tags-failed = タグを保存できませんでした
 toast-output-select-failed = { $name } を選択できません
 toast-output-default-failed = システムのデフォルトデバイスを選択できません
-toast-library-pin-failed = Spotify のピン留めを更新できませんでした。
 
 # trouble
 trouble-offline = 接続されていません
