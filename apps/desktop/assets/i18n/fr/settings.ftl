@@ -292,16 +292,10 @@ settings-remove-folder = Retirer le dossier
 settings-rescan = Réanalyser
 settings-scan-walking = Analyse…
 settings-scan-done = Terminé en { $seconds } s
-settings-version = Version
-settings-version-detail = La version de Maple que vous utilisez
 settings-license = Licence
 settings-license-detail = GNU General Public License version 3 ou ultérieure
 settings-source = Code source
 settings-source-detail = Le code source correspondant à cette version
-settings-team = Équipe
-settings-role-lead-maintainer = Mainteneur principal
-settings-role-maintainer = Mainteneur
-settings-role-contributor = Contributeur
 
 # themes
 theme-system = Système

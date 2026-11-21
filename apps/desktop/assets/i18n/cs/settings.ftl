@@ -294,16 +294,10 @@ settings-remove-folder = Odebrat složku
 settings-rescan = Znovu prohledat
 settings-scan-walking = Prohledává se…
 settings-scan-done = Hotovo za { $seconds } s
-settings-version = Verze
-settings-version-detail = Sestavení aplikace Maple, které používáš
 settings-license = Licence
 settings-license-detail = GNU General Public License verze 3 nebo novější
 settings-source = Zdrojový kód
 settings-source-detail = Zdrojový kód pro toto sestavení
-settings-team = Tým
-settings-role-lead-maintainer = Hlavní správce
-settings-role-maintainer = Správce
-settings-role-contributor = Přispěvatel
 
 # themes
 theme-system = Podle systému

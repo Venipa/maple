@@ -161,13 +161,14 @@ enum Slot {
     Pace,
     Saver,
     AdaptiveMenu,
-    Version,
     Updates,
     AutoUpdate,
     Channel,
     Log,
     License,
     Source,
+    Website,
+    Issues,
 }
 
 /// What a tab scrolls to once it is laid out.
@@ -612,7 +613,7 @@ impl SettingsView {
                         .flex()
                         .flex_col()
                         .gap(GROUPS)
-                        .child(this.team(cx))
+                        .children(this.contributors(cx))
                         .child(this.notice(cx))
                         .into_any_element()
                 })
@@ -944,7 +945,6 @@ impl SettingsView {
             Slot::ScrobbleProvider => self.scrobble_provider_meta(cx)?,
             Slot::Keybind(index) => self.keybind_meta(index, cx)?,
             Slot::KeybindsReset => (t!("keybinds-reset-all"), SharedString::default()),
-            Slot::Version => (t!("settings-version"), t!("settings-version-detail")),
             Slot::Updates => (
                 t!("settings-check-updates"),
                 t!("settings-check-updates-detail"),
@@ -960,6 +960,8 @@ impl SettingsView {
             Slot::Log => (t!("settings-log"), t!("settings-log-detail")),
             Slot::License => (t!("settings-license"), t!("settings-license-detail")),
             Slot::Source => (t!("settings-source"), t!("settings-source-detail")),
+            Slot::Website => (t!("settings-website"), t!("settings-website-detail")),
+            Slot::Issues => (t!("settings-issues"), t!("settings-issues-detail")),
         };
         Some(meta)
     }
@@ -1061,13 +1063,14 @@ impl SettingsView {
             Slot::ScrobbleProvider => self.scrobble_provider_row(cx),
             Slot::Keybind(index) => self.keybind_row(index, cx),
             Slot::KeybindsReset => self.keybinds_reset_row(cx),
-            Slot::Version => self.version_row(),
             Slot::Updates => self.updates_row(cx),
             Slot::AutoUpdate => self.auto_update_row(cx),
             Slot::Channel => self.channel_row(cx),
             Slot::Log => self.log_row(cx),
             Slot::License => self.license_row(cx),
             Slot::Source => self.source_row(cx),
+            Slot::Website => self.website_row(cx),
+            Slot::Issues => self.issues_row(cx),
         }
     }
 

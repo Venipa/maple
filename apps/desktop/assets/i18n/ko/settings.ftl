@@ -377,19 +377,12 @@ settings-open-folder = 폴더 열기
 settings-rescan = 다시 스캔
 settings-scan-walking = 스캔 중…
 settings-scan-done = { $seconds }초 만에 완료됨
-settings-version = 버전
-settings-version-detail = 현재 실행 중인 Maple 빌드 버전
 
 # A nightly's version followed by the shortened hash of the commit it was built from.
-settings-version-commit = { $version } ({ $commit })
 settings-license = 라이선스
 settings-license-detail = GNU 일반 공중 사용 허가서(GPL) 버전 3 이상
 settings-source = 소스 코드
 settings-source-detail = 이 빌드에 해당하는 소스 코드
-settings-team = 팀
-settings-role-lead-maintainer = 수석 관리자
-settings-role-maintainer = 관리자
-settings-role-contributor = 기여자
 
 # themes
 theme-system = 시스템

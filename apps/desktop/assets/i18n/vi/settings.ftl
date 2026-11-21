@@ -357,16 +357,10 @@ settings-open-folder = Mở thư mục
 settings-rescan = Quét lại
 settings-scan-walking = Đang quét…
 settings-scan-done = Xong trong { $seconds } giây
-settings-version = Phiên bản
-settings-version-detail = Bản dựng maple bạn đang chạy
 settings-license = Giấy phép
 settings-license-detail = Giấy phép Công cộng GNU phiên bản 3 trở lên
 settings-source = Mã nguồn
 settings-source-detail = Mã nguồn tương ứng của bản dựng này
-settings-team = Nhóm
-settings-role-lead-maintainer = Người duy trì chính
-settings-role-maintainer = Người duy trì
-settings-role-contributor = Người đóng góp
 
 # themes
 theme-system = Hệ thống

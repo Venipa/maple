@@ -374,19 +374,12 @@ settings-open-folder = Buka folder
 settings-rescan = Pindai ulang
 settings-scan-walking = Memindai…
 settings-scan-done = Selesai dalam { $seconds } detik
-settings-version = Versi
-settings-version-detail = Versi build Maple yang sedang Anda jalankan
 
 # A nightly's version followed by the shortened hash of the commit it was built from.
-settings-version-commit = { $version } ({ $commit })
 settings-license = Lisensi
 settings-license-detail = GNU General Public License versi 3 atau yang lebih baru
 settings-source = Kode sumber
 settings-source-detail = Sumber kode yang sesuai untuk build ini
-settings-team = Tim
-settings-role-lead-maintainer = Pemelihara Utama
-settings-role-maintainer = Pemelihara
-settings-role-contributor = Kontributor
 
 # themes
 theme-system = System

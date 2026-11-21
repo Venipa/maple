@@ -292,16 +292,10 @@ settings-remove-folder = Hiq dosjen
 settings-rescan = Ri-skano
 settings-scan-walking = Duke skanuar…
 settings-scan-done = Përfundoi në { $seconds }s
-settings-version = Versioni
-settings-version-detail = Ndërtimi i maple që po ekzekuton
 settings-license = Licenca
 settings-license-detail = GNU General Public License version 3 ose më vonë
 settings-source = Kodi burimor
 settings-source-detail = Burimi përkatës për këtë ndërtim
-settings-team = Ekipi
-settings-role-lead-maintainer = Mirëmbajtës kryesor
-settings-role-maintainer = Mirëmbajtës
-settings-role-contributor = Kontribues
 
 # themes
 theme-system = Sistemi

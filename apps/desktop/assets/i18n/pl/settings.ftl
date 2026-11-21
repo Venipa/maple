@@ -295,16 +295,10 @@ settings-remove-folder = Usuń folder
 settings-rescan = Skanuj ponownie
 settings-scan-walking = Skanuję…
 settings-scan-done = Gotowe w { $seconds } s
-settings-version = Wersja
-settings-version-detail = Wydanie sonory, które jest teraz uruchomione
 settings-license = Licencja
 settings-license-detail = GNU General Public License w wersji 3 lub nowszej
 settings-source = Kod źródłowy
 settings-source-detail = Kod źródłowy odpowiadający temu wydaniu
-settings-team = Zespół
-settings-role-lead-maintainer = Główny developer
-settings-role-maintainer = Developer
-settings-role-contributor = Współtwórca
 
 # themes
 theme-system = Systemowy

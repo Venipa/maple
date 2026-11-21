@@ -290,16 +290,10 @@ settings-remove-folder = Klasörü kaldır
 settings-rescan = Yeniden tara
 settings-scan-walking = Taranıyor…
 settings-scan-done = { $seconds } saniyede bitti
-settings-version = Sürüm
-settings-version-detail = Çalıştırdığın maple yapısı
 settings-license = Lisans
 settings-license-detail = GNU Genel Kamu Lisansı sürüm 3 ya da sonrası
 settings-source = Kaynak kodu
 settings-source-detail = Bu yapıya karşılık gelen kaynak
-settings-team = Ekip
-settings-role-lead-maintainer = Baş Bakımcı
-settings-role-maintainer = Bakımcı
-settings-role-contributor = Katkıda Bulunan
 
 # themes
 theme-system = Sistem
@@ -428,7 +422,6 @@ settings-scrobble-provider = { $provider } dinlemeleri için scrobble yap
 settings-scrobble-provider-detail = { $provider } zaten Last.fm'e scrobble yapıyorsa dinlemelerin iki kez sayılmaması için bu ayarı kapat
 settings-scrobble-server-optional = Sunucu adresi (isteğe bağlı)
 settings-open-folder = Klasörü aç
-settings-version-commit = { $version } ({ $commit })
 theme-install-title = “{ $name }” kurulsun mu?
 theme-install-detail = Tema, tema klasörüne eklenir.
 theme-install-confirm = Kur

@@ -295,16 +295,10 @@ settings-remove-folder = Видалити папку
 settings-rescan = Пересканувати
 settings-scan-walking = Сканую…
 settings-scan-done = Готово за { $seconds } с
-settings-version = Версія
-settings-version-detail = Складання Maple, яке зараз запущено
 settings-license = Ліцензія
 settings-license-detail = GNU General Public License версії 3 або новішої
 settings-source = Початковий код
 settings-source-detail = Початковий код, що відповідає цьому складанню
-settings-team = Команда
-settings-role-lead-maintainer = Головний розробник
-settings-role-maintainer = Розробник
-settings-role-contributor = Контриб'ютор
 
 # themes
 theme-system = Системна
