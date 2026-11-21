@@ -48,6 +48,9 @@ pub(crate) enum ExpandedTab {
 pub(crate) struct Expanded {
     open: bool,
     tab: ExpandedTab,
+    /// Whether the tabs column is folded away, leaving the cover alone. Opening the player or
+    /// revealing a tab unfolds it again.
+    folded: bool,
 }
 
 impl Global for Expanded {}
@@ -70,6 +73,7 @@ impl Expanded {
         let now = Self::get(cx);
         cx.set_global(Self {
             open: !now.open,
+            folded: false,
             ..now
         });
     }
@@ -80,6 +84,7 @@ impl Expanded {
         cx.set_global(Self {
             open: !(now.open && now.tab == tab),
             tab,
+            folded: false,
         });
     }
 
@@ -92,7 +97,24 @@ impl Expanded {
 
     /// Opens the player on `tab` and leaves it open when it already shows it.
     pub(crate) fn reveal(tab: ExpandedTab, cx: &mut App) {
-        cx.set_global(Self { open: true, tab });
+        cx.set_global(Self {
+            open: true,
+            tab,
+            folded: false,
+        });
+    }
+
+    pub(crate) fn folded(cx: &App) -> bool {
+        Self::get(cx).folded
+    }
+
+    /// Folds the tabs column away, or brings it back, for the title bar's right-sidebar toggle.
+    pub(crate) fn toggle_fold(cx: &mut App) {
+        let now = Self::get(cx);
+        cx.set_global(Self {
+            folded: !now.folded,
+            ..now
+        });
     }
 
     fn get(cx: &App) -> Self {
@@ -287,6 +309,7 @@ impl Render for ExpandedPlayer {
             - theme.metrics.title_bar
             - PlayerBar::height(window, cx)
             - pad * 2.;
+        let folded = Expanded::folded(cx);
         let style = self.settings.read(cx).player_style();
         let immersive = style == PlayerStyle::Immersive;
         let big = style == PlayerStyle::BigCover;
@@ -298,6 +321,11 @@ impl Render for ExpandedPlayer {
         let cover = match (side_by_side, style) {
             (false, _) => (content - pad * 2.)
                 .min(height * STACKED_SHARE)
+                .max(theme.metrics.cover),
+            // Folded, the cover has the whole area to itself.
+            (true, _) if folded => (content - pad * 2.)
+                .min(px(COVER_MAX))
+                .min(fits)
                 .max(theme.metrics.cover),
             (true, PlayerStyle::WideQueue | PlayerStyle::Immersive) => px(COVER_MAX)
                 .min(content * WIDE_COVER_SHARE)
@@ -327,11 +355,15 @@ impl Render for ExpandedPlayer {
                 side_by_side,
                 |this| {
                     this.flex_row().gap(px(PAIR_GAP)).when(
-                        !matches!(style, PlayerStyle::WideQueue | PlayerStyle::Immersive),
+                        folded || !matches!(style, PlayerStyle::WideQueue | PlayerStyle::Immersive),
                         |this| this.justify_center(),
                     )
                 },
-                |this| this.flex_col().gap(pad),
+                |this| {
+                    this.flex_col()
+                        .gap(pad)
+                        .when(folded, |this| this.justify_center().items_center())
+                },
             )
             .p(pad)
             .child(match big && side_by_side {
@@ -344,28 +376,30 @@ impl Render for ExpandedPlayer {
                     .into_any_element(),
                 false => self.playing(cover, window, cx).into_any_element(),
             })
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .min_w_0()
-                    .min_h_0()
-                    .gap_3()
-                    .map(|this| match (side_by_side, big) {
-                        (true, true) => this.flex_none().w(px(BIG_QUEUE)),
-                        (true, false) if !columns => this.flex_1().max_w(px(QUEUE_MAX)),
-                        _ => this.flex_1(),
-                    })
-                    .when(immersive, |this| {
-                        this.p(pad)
-                            .rounded(theme.radius)
-                            .border_1()
-                            .border_color(theme.border)
-                            .bg(theme.background.opacity(FROST))
-                    })
-                    .child(self.tabs(tab, cx))
-                    .child(div().flex_1().min_h_0().child(self.pane(tab, cx))),
-            );
+            .when(!folded, |this| {
+                this.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .min_w_0()
+                        .min_h_0()
+                        .gap_3()
+                        .map(|this| match (side_by_side, big) {
+                            (true, true) => this.flex_none().w(px(BIG_QUEUE)),
+                            (true, false) if !columns => this.flex_1().max_w(px(QUEUE_MAX)),
+                            _ => this.flex_1(),
+                        })
+                        .when(immersive, |this| {
+                            this.p(pad)
+                                .rounded(theme.radius)
+                                .border_1()
+                                .border_color(theme.border)
+                                .bg(theme.background.opacity(FROST))
+                        })
+                        .child(self.tabs(tab, cx))
+                        .child(div().flex_1().min_h_0().child(self.pane(tab, cx))),
+                )
+            });
 
         match cx.reduce_motion() {
             true => player.into_any_element(),

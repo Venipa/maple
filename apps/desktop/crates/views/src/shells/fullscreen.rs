@@ -1292,6 +1292,7 @@ impl Shell for FullscreenView {
         TitleBarOptions {
             navigation: false,
             sidebar_open: false,
+            sidebar_width: gpui::Pixels::ZERO,
             sidebar_right: None,
             border: false,
             content: None,

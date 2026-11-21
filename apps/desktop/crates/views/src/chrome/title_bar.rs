@@ -50,6 +50,8 @@ const TRAFFIC_LIGHTS_SPAN: f32 = 65.;
 pub(crate) struct TitleBarOptions {
     pub navigation: bool,
     pub sidebar_open: bool,
+    /// The width the left sidebar occupies, which the history buttons right-align within.
+    pub sidebar_width: Pixels,
     pub sidebar_right: Option<bool>,
     pub border: bool,
     pub content: Option<AnyView>,
@@ -62,6 +64,7 @@ impl Default for TitleBarOptions {
         Self {
             navigation: false,
             sidebar_open: false,
+            sidebar_width: Pixels::ZERO,
             sidebar_right: None,
             border: true,
             content: None,
@@ -370,6 +373,7 @@ impl Render for TitleBar {
             true => Pixels::ZERO,
             false => self.centring,
         };
+        let sidebar_width = self.options.sidebar_width;
         let window_fullscreen = window.is_fullscreen();
         let settings = self.settings.read(cx);
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -381,9 +385,10 @@ impl Render for TitleBar {
         // the right sidebar's toggle does from the right.
         let inset = traffic_lights_inset(settings, height).filter(|_| !window_fullscreen);
         let decorated = cfg!(not(target_os = "macos")) && controls;
-        let leading = decorated && settings.controls_on_left();
+        // Windows always draws its standard controls on the right; the options are hidden there.
+        let leading = decorated && !cfg!(target_os = "windows") && settings.controls_on_left();
         #[cfg(not(target_os = "macos"))]
-        let traffic_light = settings.traffic_light_controls();
+        let traffic_light = !cfg!(target_os = "windows") && settings.traffic_light_controls();
         #[cfg(target_os = "macos")]
         let traffic_light = false;
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -456,7 +461,13 @@ impl Render for TitleBar {
                     .when(leading, |this| {
                         this.child(window_controls(true, traffic_light))
                     })
-                    .when(navigation, |this| this.child(self.toggle(cx))),
+                    .when(navigation, |this| this.child(self.toggle(cx)))
+                    // The history buttons sit at the sidebar's right edge, or right after the
+                    // toggle when the sidebar is closed or folded.
+                    .when(navigation, |this| {
+                        this.min_w(sidebar_width)
+                            .child(div().flex_none().ml_auto().child(self.history(window, cx)))
+                    }),
             )
             .child(
                 div()
@@ -492,15 +503,7 @@ impl Render for TitleBar {
                     })
                     // The history buttons and the page controls take equal shares around the
                     // search field, so the field stays in the middle of the bar.
-                    .child(
-                        div()
-                            .flex()
-                            .flex_1()
-                            .min_w_0()
-                            .items_center()
-                            .gap_1()
-                            .when(navigation, |this| this.child(self.history(window, cx))),
-                    )
+                    .child(div().flex().flex_1().min_w_0().items_center().gap_1())
                     .when_some(search, |this, search| this.child(search))
                     .child(
                         div()

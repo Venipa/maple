@@ -328,10 +328,13 @@ impl Root {
                 .shells
                 .workspace
                 .update(cx, |workspace, cx| workspace.toggle_sidebar(cx)),
-            TitleBarEvent::ToggleSidebarRight => this
-                .shells
-                .workspace
-                .update(cx, |workspace, cx| workspace.toggle_sidebar_right(cx)),
+            TitleBarEvent::ToggleSidebarRight => match Expanded::is_open(cx) {
+                true => Expanded::toggle_fold(cx),
+                false => this
+                    .shells
+                    .workspace
+                    .update(cx, |workspace, cx| workspace.toggle_sidebar_right(cx)),
+            },
         })
         .detach();
 
@@ -580,7 +583,11 @@ impl Root {
         // The YouTube Music bar has no side panel buttons: the queue and lyrics shortcuts open the
         // expanded player on the same tab.
         if let Some(tab) = Self::player_tab(tab, cx) {
-            Expanded::show(tab, cx);
+            // Already open, the buttons switch tabs and unfold the column rather than close it.
+            match Expanded::is_open(cx) {
+                true => Expanded::reveal(tab, cx),
+                false => Expanded::show(tab, cx),
+            }
             return;
         }
         self.shells
@@ -591,7 +598,8 @@ impl Root {
     /// The tab of the expanded player a side panel shortcut stands for, while the YouTube Music
     /// player is the style in use.
     fn player_tab(tab: SideTab, cx: &App) -> Option<ExpandedTab> {
-        let youtube = Maple::global(cx).settings.read(cx).player_style() != PlayerStyle::Quiet;
+        let youtube = Expanded::is_open(cx)
+            || Maple::global(cx).settings.read(cx).player_style() != PlayerStyle::Quiet;
         match (youtube, tab) {
             (true, SideTab::Queue) => Some(ExpandedTab::UpNext),
             (true, SideTab::Lyrics) => Some(ExpandedTab::Lyrics),

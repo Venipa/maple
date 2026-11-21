@@ -146,9 +146,9 @@ enum Slot {
     ServerSideDecorations,
     #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
     Decorations,
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     Side,
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     TrafficLights,
     #[cfg(any(
         target_os = "windows",
@@ -366,6 +366,7 @@ impl SettingsView {
         .detach();
         let search = cx.new(|cx| {
             Input::new("settings-search", cx)
+                .compact()
                 .icon("icons/search.svg")
                 .clearable()
         });
@@ -805,12 +806,12 @@ impl SettingsView {
                 t!("settings-window-controls"),
                 t!("settings-window-controls-detail"),
             ),
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             Slot::Side => (
                 t!("settings-controls-side"),
                 t!("settings-controls-side-detail"),
             ),
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             Slot::TrafficLights => (
                 t!("settings-traffic-light-controls"),
                 t!("settings-traffic-light-controls-detail"),
@@ -1005,9 +1006,9 @@ impl SettingsView {
             Slot::ServerSideDecorations => self.server_side_decorations_row(cx),
             #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
             Slot::Decorations => self.decorations_row(cx),
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             Slot::Side => self.side_row(cx),
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             Slot::TrafficLights => self.traffic_light_controls_row(cx),
             #[cfg(any(
                 target_os = "windows",
