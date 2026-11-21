@@ -199,3 +199,4 @@ Owner: allow video playback; audio stays first; video only with an account. Rese
   - Open: signed-in live check by the owner; output latency measure; gpui `PaintSurface` for DirectX/wgpu (v2, removes the per-frame atlas texture); ffmpeg fallback (VP9, Linux) behind `VideoDecoder`; OMV/UGC tracks without a song counterpart show no switch yet.
 - Video UI additions (owner): enlarge when the right column is folded, plus a fullscreen video button/shortcut; opaque accent-tinted buffering/loading overlay with the 12-bar spinner, fading. Building (agent).
 - Video enlarge, full-window video (`v`), buffering overlay, left column centred: done `736b44a`.
+- M3-1 open points accepted (owner: "continue"): Round xl 32 px, selection = primary_container, nested "roles" in theme files. M3-2 (accent / adaptive / system accent wiring, THIRD-PARTY regeneration) building on feat/m3-overhaul.
