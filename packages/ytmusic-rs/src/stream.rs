@@ -211,7 +211,7 @@ impl AudioStream {
 
 /// The stream host answered a range with an error status. Asking again gets the same answer.
 #[derive(Debug)]
-pub(crate) struct Refused(reqwest::StatusCode);
+pub(crate) struct Refused(pub(crate) reqwest::StatusCode);
 
 impl std::fmt::Display for Refused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

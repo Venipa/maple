@@ -8,6 +8,7 @@ use crate::client::{NetworkBlocked, YtMusic};
 use crate::context::{Client, random_string};
 use crate::models::{AudioFormat, VideoFormat};
 use crate::stream::AudioStream;
+use crate::video::VideoStream;
 
 const CHUNK: u64 = 1024 * 1024;
 const PARALLEL: usize = 4;
@@ -395,6 +396,47 @@ impl YtMusic {
         if !self.is_cookie_auth() {
             bail!("video streams are only asked for by a signed-in session");
         }
+        let token = self.po_token(video_id).await;
+        self.signed_video(video_id, VideoChoice::Within(max_height), &token)
+            .await
+    }
+
+    /// The video-only stream for `video_id` as [`video_format`](Self::video_format) picks it,
+    /// ready to hand out byte ranges. Nothing is fetched until the caller asks for a range.
+    pub async fn open_video(
+        self: &Arc<Self>,
+        video_id: &str,
+        max_height: u32,
+    ) -> Result<(VideoFormat, VideoStream)> {
+        let format = self.video_format(video_id, max_height).await?;
+        let stream = VideoStream::new(self, video_id, &format);
+        Ok((format, stream))
+    }
+
+    /// A fresh url for the `itag` video stream of `video_id`, with a minted token, for a
+    /// stream the host stopped serving partway through.
+    pub(crate) async fn renewed_video(&self, video_id: &str, itag: u32) -> Result<VideoFormat> {
+        let binding = self
+            .stream_binding(video_id)
+            .await
+            .context("no session binding to mint a token for")?;
+        let token = self
+            .po_tokens
+            .await_minted(&binding)
+            .await
+            .context("no proof-of-origin token was minted in time")?;
+        self.signed_video(video_id, VideoChoice::Itag(itag), &token)
+            .await
+    }
+
+    /// The signed-in client's video stream for `video_id` as `choice` picks it, deciphered and
+    /// carrying `token`.
+    async fn signed_video(
+        &self,
+        video_id: &str,
+        choice: VideoChoice,
+        token: &str,
+    ) -> Result<VideoFormat> {
         let (formats, solver) = self.adaptive_formats(video_id, Client::Music).await?;
         let video: Vec<Ciphered> = formats
             .iter()
@@ -409,13 +451,25 @@ impl YtMusic {
                 .collect::<Vec<_>>()
                 .join(" ")
         );
-        let chosen = choose_video(video, max_height, |format| {
-            (&format.codec, format.height, format.fps, format.bitrate)
-        })
-        .with_context(|| format!("no h.264 or vp9 video stream for {video_id}"))?;
-        let token = self.po_token(video_id).await;
+        let chosen = match choice {
+            VideoChoice::Itag(itag) => video
+                .into_iter()
+                .find(|format| format.itag == itag)
+                .with_context(|| format!("the player no longer offers video itag {itag}"))?,
+            // shortcut: the OS decoders Maple uses take H.264 only, so VP9 is never picked;
+            // drop this filter once a VP9-capable (ffmpeg) backend exists.
+            VideoChoice::Within(max_height) => choose_video(
+                video
+                    .into_iter()
+                    .filter(|format| format.codec.starts_with("avc1"))
+                    .collect(),
+                max_height,
+                |format| (&format.codec, format.height, format.fps, format.bitrate),
+            )
+            .with_context(|| format!("no h.264 video stream for {video_id}"))?,
+        };
         let url = decipher(&solver, &chosen).await?;
-        Ok(chosen.into_video(with_pot(&url, &token), Client::Music))
+        Ok(chosen.into_video(with_pot(&url, token), Client::Music))
     }
 
     /// Every adaptive format `client` offers for `video_id`, audio and video, still ciphered,
@@ -585,6 +639,15 @@ async fn range(
     let response = crate::stream::request(http, url, agent, start, end).await?;
     let chunk = response.bytes().await.context("cannot read stream chunk")?;
     Ok(chunk.to_vec())
+}
+
+/// Which video stream to take from a player answer.
+#[derive(Clone, Copy)]
+enum VideoChoice {
+    /// The best H.264 stream at most this many lines tall.
+    Within(u32),
+    /// The stream with this itag, for a renewal.
+    Itag(u32),
 }
 
 struct Ciphered {

@@ -540,20 +540,32 @@ impl MusicApi for YouTubeClient {
         &self,
         track_id: &str,
         max_height: u32,
-    ) -> Result<Option<crate::VideoSource>> {
-        let format = self.api.video_format(track_id, max_height).await?;
-        Ok(Some(crate::VideoSource {
-            url: format.url,
-            user_agent: format.user_agent,
-            mime: format.mime,
-            codec: format.codec,
-            width: format.width,
-            height: format.height,
-            fps: format.fps,
-            bitrate: format.bitrate,
-            content_length: format.content_length,
-            init_range: format.init_range,
-            index_range: format.index_range,
+    ) -> Result<Option<crate::video::VideoFeed>> {
+        let (format, stream) = self.api.open_video(track_id, max_height).await?;
+        log::debug!(
+            "video: {track_id} itag {} {} {}x{} {} fps {} kbps",
+            format.itag,
+            format.codec,
+            format.width,
+            format.height,
+            format.fps,
+            format.bitrate / 1000
+        );
+        Ok(Some(crate::video::VideoFeed {
+            source: crate::VideoSource {
+                url: format.url,
+                user_agent: format.user_agent,
+                mime: format.mime,
+                codec: format.codec,
+                width: format.width,
+                height: format.height,
+                fps: format.fps,
+                bitrate: format.bitrate,
+                content_length: format.content_length,
+                init_range: format.init_range,
+                index_range: format.index_range,
+            },
+            ranges: Box::new(stream),
         }))
     }
 
