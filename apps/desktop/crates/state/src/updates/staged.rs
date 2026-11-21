@@ -81,7 +81,11 @@ impl Staged {
 
 /// Where downloads and the staged update's manifest live.
 pub(super) fn folder() -> Option<PathBuf> {
-    Some(dirs::cache_dir()?.join("maple").join("updates"))
+    Some(
+        dirs::cache_dir()?
+            .join(storage::app_dir_name())
+            .join("updates"),
+    )
 }
 
 /// Puts an update an earlier run staged in place and arranges for the new version to start once

@@ -1353,7 +1353,7 @@ fn footprint(path: &Path) -> u64 {
 fn pinned_root() -> PathBuf {
     dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
-        .join("maple")
+        .join(storage::app_dir_name())
         .join("downloads")
 }
 
