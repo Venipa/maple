@@ -10,11 +10,11 @@ use gpui::{
 
 use crate::Badge;
 use crate::artwork::cover_palette;
-use crate::artwork::{Artwork, Avatar, ROUNDED};
+use crate::artwork::{Artwork, Avatar};
 use crate::button::Button;
 use crate::glass::{GLASS_BLUR, blurring};
 use crate::label::Tails as _;
-use crate::metrics::{LEADING, Text, snapped};
+use crate::metrics::{LEADING, Text, concentric, snapped};
 use crate::motion::{PRESS_SCALE, PRESS_SCALE_CARD, glow_fill, glowing, pressing, solid_fill};
 use crate::skeleton::Skeleton;
 use crate::theme::ActiveTheme as _;
@@ -403,7 +403,16 @@ impl RenderOnce for Card {
         // and the theme's primary until then.
         let play_fill =
             theme.cover_fill(cover.as_deref().and_then(|cover| cover_palette(cover, cx)));
-        let art_radius = art_radius.or_else(|| tile.map(|_| theme.radius));
+        let corners = match tucked {
+            true => crate::metrics::tucked(theme.radius, window),
+            false => theme.radius,
+        };
+        // A tile's cover touches the card's edges and shares its corners; a row's sits one inset
+        // inside its hover, so its corners run parallel to the row's.
+        let art_radius = art_radius.unwrap_or_else(|| match tile {
+            Some(_) => corners,
+            None => concentric(corners, inset),
+        });
         let art = art
             .or(tile)
             .unwrap_or_else(|| snapped(height - inset * 2., window));
@@ -435,7 +444,7 @@ impl RenderOnce for Card {
             false if circle => Avatar::new(cover).size(art).into_any_element(),
             false => Artwork::new(cover)
                 .size(art)
-                .when_some(art_radius, Artwork::corner_radius)
+                .corner_radius(art_radius)
                 .when_some(fallback, Artwork::fallback)
                 .when(accent, Artwork::accent)
                 .into_any_element(),
@@ -494,10 +503,9 @@ impl RenderOnce for Card {
                             .into_any_element()
                     }
                     None => {
-                        let corner = match (circle, art_radius) {
-                            (true, _) => art / 2.,
-                            (false, Some(radius)) => radius,
-                            (false, None) => theme.radius.min(ROUNDED),
+                        let corner = match circle {
+                            true => art / 2.,
+                            false => art_radius,
                         };
                         let size = px((art / px(1.) * SCRIM_RATIO).round()).max(SCRIM_MIN);
 
@@ -650,10 +658,7 @@ impl RenderOnce for Card {
                 |this| this.flex_col().gap_2().w(art),
                 |this| this.items_center().gap_3().px(inset),
             )
-            .rounded(match tucked {
-                true => crate::metrics::tucked(theme.radius, window),
-                false => theme.radius,
-            })
+            .rounded(corners)
             .when(listed, |this| {
                 this.flex_none().h(height).py(inset).w_full().min_w_0()
             })
