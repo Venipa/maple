@@ -1,10 +1,10 @@
-//! The YouTube Music bar: transport and the time on the left, the song with its thumbs and
-//! menu in the middle, volume, repeat, shuffle and the player chevron on the right, and the seek
-//! line along the top edge. Clicking the bar anywhere the controls leave bare opens the expanded
-//! player.
+//! The YouTube Music bar: the song on the left, transport with a round play button in the
+//! centre, the time, thumbs, volume and the player chevron on the right, and the seek line along
+//! the top edge. Clicking the bar anywhere the controls leave bare opens the expanded player and
+//! right-clicking it opens the track menu.
 
 use gpui::prelude::*;
-use gpui::{App, Context, Div, MouseButton, Stateful, Window, div, px};
+use gpui::{App, Context, Div, MouseButton, MouseDownEvent, Stateful, Window, div, px};
 use state::{Maple, PlayerStyle};
 use ui::{ActiveTheme as _, Button, Room};
 
@@ -15,8 +15,9 @@ use crate::shared::transport::{next, previous, repeat, shuffle, toggle};
 /// The width of the border along the bar's top, which the seek line covers.
 const BORDER: gpui::Pixels = px(1.);
 
-/// The share of the bar's width the song in the middle takes.
-const CENTRE_SHARE: f32 = 0.36;
+/// How many controls tall the round play button is, and the share of the foreground it lifts to.
+const PLAY_SCALE: f32 = 1.3;
+const PLAY_HOVER: f32 = 0.85;
 
 impl PlayerBar {
     /// Fills `base`, the bar's surface, with the YouTube Music layout.
@@ -39,54 +40,37 @@ impl PlayerBar {
                 .capabilities_of(state::Shelf::of(id))
                 .dislike
         });
-        let centre = window.viewport_size().width * CENTRE_SHARE;
-
         let left = div()
             .flex()
             .flex_1()
             .min_w_0()
             .items_center()
-            .gap_1()
-            .child(previous(&playback, false, cx))
-            .child(toggle(&playback, true, false, cx))
-            .child(next(&playback, false, cx))
-            .when(room.fits(Room::Roomy), |this| {
-                this.child(div().ml_2().child(self.clock.clone()))
+            .gap_3()
+            .child(self.artwork(window, cx))
+            .when(room.fits(Room::Snug), |this| {
+                this.child(guarded(self.track_details(false, true, cx)).flex_initial())
             });
 
+        let big = theme.metrics.control * PLAY_SCALE;
         let middle = div()
             .flex()
             .flex_none()
             .items_center()
-            .justify_center()
-            .gap_3()
-            .w(centre)
-            .min_w_0()
-            .child(guarded(self.artwork(window, cx)).flex_none())
-            .when(room.fits(Room::Snug), |this| {
-                this.child(guarded(self.track_details(false, true, cx)).flex_initial())
-            })
+            .gap_1()
             .when(room.fits(Room::Roomy), |this| {
-                this.child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .when(rating, |this| this.child(self.thumbs_down(cx)))
-                        .child(self.thumbs_up(cx))
-                        .child(
-                            Button::new("player-more")
-                                .ghost()
-                                .small()
-                                .icon("icons/ellipsis.svg")
-                                .tooltip_above("player-more")
-                                .tint(theme.muted_foreground)
-                                .disabled(shown.is_none())
-                                .on_click(cx.listener(|this, event: &gpui::ClickEvent, _, cx| {
-                                    this.open_playing_menu(event.position(), cx);
-                                })),
-                        ),
-                )
+                this.child(shuffle(&playback, false, cx))
+            })
+            .child(previous(&playback, false, cx))
+            .child(
+                toggle(&playback, true, false, cx)
+                    .fill(theme.foreground, theme.foreground.opacity(PLAY_HOVER))
+                    .tint(theme.background)
+                    .rounded_full()
+                    .size(big),
+            )
+            .child(next(&playback, false, cx))
+            .when(room.fits(Room::Roomy), |this| {
+                this.child(repeat(&playback, false, cx))
             });
 
         let sound = match room.fits(Room::Wide) {
@@ -99,13 +83,23 @@ impl PlayerBar {
             .min_w_0()
             .items_center()
             .justify_end()
-            .gap_1()
+            .gap_2()
+            .when(room.fits(Room::Roomy), |this| {
+                this.child(self.clock.clone()).child(guarded(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .rounded_full()
+                        .bg(theme.secondary)
+                        .when(rating, |this| {
+                            this.child(self.thumbs_down(cx).rounded_full())
+                        })
+                        .child(self.thumbs_up(cx).rounded_full()),
+                ))
+            })
             .when(room.fits(Room::Snug), |this| {
                 this.child(guarded(sound).flex_none())
-            })
-            .when(room.fits(Room::Roomy), |this| {
-                this.child(repeat(&playback, false, cx))
-                    .child(shuffle(&playback, false, cx))
             })
             .child(
                 Button::new("player-expand")
@@ -126,6 +120,14 @@ impl PlayerBar {
         base.items_center()
             .gap_4()
             .on_click(|_, _, cx| Expanded::toggle(cx))
+            // Right-clicking the bare bar opens the track menu, as the cover and title do.
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    window.prevent_default();
+                    this.open_playing_menu(event.position, cx);
+                }),
+            )
             .child(left)
             .child(middle)
             .child(right)
