@@ -587,8 +587,7 @@ impl Root {
     /// The tab of the expanded player a side panel shortcut stands for, while the YouTube Music
     /// player is the style in use.
     fn player_tab(tab: SideTab, cx: &App) -> Option<ExpandedTab> {
-        let youtube =
-            Maple::global(cx).settings.read(cx).player_style() == PlayerStyle::YouTubeMusic;
+        let youtube = Maple::global(cx).settings.read(cx).player_style() != PlayerStyle::Quiet;
         match (youtube, tab) {
             (true, SideTab::Queue) => Some(ExpandedTab::UpNext),
             (true, SideTab::Lyrics) => Some(ExpandedTab::Lyrics),

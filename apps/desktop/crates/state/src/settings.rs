@@ -517,21 +517,37 @@ impl PlayerBarLayout {
     }
 }
 
-/// Which player the app draws. `YouTubeMusic` is the bar with like and dislike that opens the
-/// expanded player in the content area; `Quiet` keeps the classic bar and the full-window view.
+/// Which player the app draws. Every style but `Quiet` draws the bar with like and dislike and
+/// opens the expanded player in the content area, and they differ only in how that view is laid
+/// out: `YouTubeMusic` centres the cover and the queue as a pair, `WideQueue` lets the queue
+/// fill the width as a table, `Immersive` floods the view with the cover's colour and frosts the
+/// queue, and `BigCover` gives the cover the room the fixed queue column leaves. `Quiet` keeps
+/// the classic bar and the full-window view.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PlayerStyle {
     #[default]
     YouTubeMusic,
+    WideQueue,
+    Immersive,
+    BigCover,
     Quiet,
 }
 
 impl PlayerStyle {
-    pub const ALL: [Self; 2] = [Self::YouTubeMusic, Self::Quiet];
+    pub const ALL: [Self; 5] = [
+        Self::YouTubeMusic,
+        Self::WideQueue,
+        Self::Immersive,
+        Self::BigCover,
+        Self::Quiet,
+    ];
 
     pub fn id(self) -> &'static str {
         match self {
             Self::YouTubeMusic => "youtube-music",
+            Self::WideQueue => "wide-queue",
+            Self::Immersive => "immersive",
+            Self::BigCover => "big-cover",
             Self::Quiet => "quiet",
         }
     }
@@ -540,16 +556,19 @@ impl PlayerStyle {
     pub fn key(self) -> &'static str {
         match self {
             Self::YouTubeMusic => "settings-player-style-youtube-music",
+            Self::WideQueue => "settings-player-style-wide-queue",
+            Self::Immersive => "settings-player-style-immersive",
+            Self::BigCover => "settings-player-style-big-cover",
             Self::Quiet => "settings-player-style-quiet",
         }
     }
 
     /// Reads a saved style id, falling back to YouTube Music for a missing or unknown one.
     pub fn from_id(id: &str) -> Self {
-        match id {
-            "quiet" => Self::Quiet,
-            _ => Self::YouTubeMusic,
-        }
+        Self::ALL
+            .into_iter()
+            .find(|style| style.id() == id)
+            .unwrap_or_default()
     }
 }
 
