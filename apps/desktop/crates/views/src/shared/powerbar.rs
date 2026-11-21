@@ -45,6 +45,9 @@ pub(crate) struct Powerbar {
     /// Whether the window is too narrow for the field, so only the icon is drawn.
     narrow: bool,
     input: Entity<Input>,
+    /// The settings page's own search field, which stands in for `input` while settings are
+    /// open, so the one field in the title bar searches whatever the window is showing.
+    settings_search: Option<Entity<Input>>,
     search: Entity<Search>,
     playback: Entity<Playback>,
     playback_status: PlaybackStatus,
@@ -152,9 +155,15 @@ impl Powerbar {
                 .detach();
 
                 // An artist or album link in a result navigates on its own, so the dropdown
-                // goes away with any move to another page.
-                cx.observe(&router::trail(cx), |this: &mut Powerbar, _, cx| {
+                // goes away with any move to another page, and the text typed for the page
+                // left behind goes with it. The search page keeps what was asked of it.
+                cx.observe(&router::trail(cx), |this: &mut Powerbar, trail, cx| {
                     this.dismissed = true;
+                    if trail.read(cx).current() != Destination::Search
+                        && !this.input.read(cx).text().is_empty()
+                    {
+                        this.input.update(cx, |input, cx| input.set_text("", cx));
+                    }
                     cx.notify();
                 })
                 .detach();
@@ -164,6 +173,7 @@ impl Powerbar {
                     dismissed: false,
                     narrow: false,
                     input,
+                    settings_search: None,
                     search,
                     playback,
                     playback_status: current_status,
@@ -181,6 +191,19 @@ impl Powerbar {
         cx.global::<Installed>().0.clone()
     }
 
+    /// Hands the field the settings page's search to show while settings are open.
+    pub fn set_settings_search(&mut self, input: Entity<Input>, cx: &mut Context<Self>) {
+        self.settings_search = Some(input);
+        cx.notify();
+    }
+
+    /// The settings field when settings are on show and it has been handed over.
+    fn settings_field(&self, cx: &App) -> Option<Entity<Input>> {
+        self.settings_search
+            .clone()
+            .filter(|_| router::trail(cx).read(cx).current().in_settings())
+    }
+
     /// The installed field, for the title bar to draw. `None` until the window builds it.
     pub fn installed(cx: &App) -> Option<Entity<Self>> {
         cx.try_global::<Installed>()
@@ -193,6 +216,10 @@ impl Powerbar {
         let Some(bar) = Self::installed(cx) else {
             return;
         };
+        if let Some(field) = bar.read(cx).settings_field(cx) {
+            field.update(cx, |input, cx| input.focus(window, cx));
+            return;
+        }
         bar.update(cx, |this, cx| match (this.narrow, this.open) {
             (true, _) => cx.emit(PowerbarEvent::Search(String::new())),
             (false, true) => this.close(window, cx),
@@ -715,6 +742,20 @@ impl Render for Powerbar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.theme();
         self.narrow = !Chrome::window_room(window).fits(Room::Wide);
+        if let Some(field) = self.settings_field(cx) {
+            // Settings search has no dropdown: its results replace the page itself.
+            return div()
+                .id("title-search")
+                .role(Role::Search)
+                .aria_label(t!("settings-search"))
+                .relative()
+                .flex_none()
+                .w(WIDTH.min(window.viewport_size().width / 2.))
+                .occlude()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(field)
+                .into_any_element();
+        }
         if self.narrow {
             return Button::new("title-search-icon")
                 .ghost()

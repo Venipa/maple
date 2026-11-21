@@ -463,9 +463,6 @@ impl Render for DraggedSource {
 pub(super) fn source_name(provider: &str) -> SharedString {
     let key = match provider {
         music::lyrics::LOCAL => "common-local-files",
-        "Subsonic" => "settings-lyrics-provider-subsonic",
-        "Jellyfin" => "settings-lyrics-provider-jellyfin",
-        "Spotify" => "settings-lyrics-provider-spotify",
         "YouTube Music" => "settings-lyrics-provider-youtube",
         "Apple Music" => "settings-lyrics-provider-apple-music",
         "Musixmatch" => "settings-lyrics-provider-musixmatch",

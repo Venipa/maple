@@ -2,7 +2,7 @@
 use gpui::Decorations;
 use gpui::accesskit::Role;
 use gpui::prelude::*;
-use gpui::{AnyElement, App, SharedString, Window, div, px};
+use gpui::{AnyElement, App, Bounds, SharedString, Window, div, px};
 use gpui::{
     AnyView, Context, Entity, EventEmitter, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Render,
@@ -22,6 +22,9 @@ use state::{AppSettings, Maple};
 const SYSTEM_ZOOMS: bool = cfg!(target_os = "windows");
 /// The rule between the current screen's controls and the account and sidebar segment.
 const SEGMENT_RULE: Pixels = px(1.);
+/// The least room either half of the bar's middle keeps beside the search field, so centring
+/// the field never squeezes the history buttons or the page controls.
+const MIN_SIDE: Pixels = px(120.);
 
 /// Tells whether the page a refresh reloaded is still waiting for its data.
 pub(crate) type Busy = Box<dyn Fn(&App) -> bool>;
@@ -85,6 +88,10 @@ pub(crate) struct TitleBar {
     downloads: Entity<DownloadsButton>,
     /// The account menu's group, so it closes when another of the bar's menus opens.
     popovers: Popovers,
+    /// How far the middle of the bar is narrowed from its left (positive) or right (negative)
+    /// edge so the search field lands on the window's centre, whatever the controls on either
+    /// side take. Measured from the field's own place, so it settles in a frame or two.
+    centring: Pixels,
 }
 
 impl EventEmitter<TitleBarEvent> for TitleBar {}
@@ -111,6 +118,27 @@ impl TitleBar {
             spin: Spin::default(),
             downloads: cx.new(DownloadsButton::new),
             popovers: Popovers::default(),
+            centring: Pixels::ZERO,
+        }
+    }
+
+    /// Takes the place the search field drew at and moves the bar's middle so the field's centre
+    /// lands on the window's. A middle too narrow to give up that much keeps the field between
+    /// the controls instead, so nothing is pushed over them.
+    fn centre(
+        &mut self,
+        field: Bounds<Pixels>,
+        middle: Pixels,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let delta = window.viewport_size().width / 2. - (field.left() + field.size.width / 2.);
+        // narrowing the middle by `2 * delta` from one side moves the field by `delta`
+        let room = ((middle - field.size.width) / 2. - MIN_SIDE).max(Pixels::ZERO);
+        let next = (self.centring + delta * 2.).clamp(-room * 2., room * 2.);
+        if (next - self.centring).abs() > px(0.5) {
+            self.centring = next;
+            cx.notify();
         }
     }
 
@@ -275,7 +303,7 @@ impl TitleBar {
                         MenuItem::new("account-manage", t!("account-manage"))
                             .icon("icons/user-round.svg")
                             .on_click(|_, _, cx| {
-                                navigate(Destination::Settings(SettingsPage::Providers), cx)
+                                navigate(Destination::Settings(SettingsPage::Account), cx)
                             }),
                     )
                     .item(MenuItem::separator("account-pages"))
@@ -346,6 +374,12 @@ impl Render for TitleBar {
             .navigation
             .then(|| Powerbar::installed(cx))
             .flatten();
+        // narrower than the field's room the field folds to an icon beside the buttons
+        let folded = !super::Chrome::window_room(window).fits(ui::Room::Wide);
+        let centring = match folded {
+            true => Pixels::ZERO,
+            false => self.centring,
+        };
         let window_fullscreen = window.is_fullscreen();
         let settings = self.settings.read(cx);
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -438,6 +472,33 @@ impl Render for TitleBar {
                     .min_w_0()
                     .gap_1()
                     .items_center()
+                    .map(|this| match centring > Pixels::ZERO {
+                        true => this.ml(centring),
+                        false => this.mr(-centring),
+                    })
+                    .on_children_prepainted({
+                        let this = cx.entity();
+                        move |bounds, window, cx| {
+                            // The middle is the history buttons, the field and the page
+                            // controls. A bar with no field, or one folded to the icon, is not
+                            // centred.
+                            let [_, field, _] = bounds.as_slice() else {
+                                return;
+                            };
+                            let (field, middle) = (
+                                *field,
+                                bounds[0].size.width + field.size.width + bounds[2].size.width,
+                            );
+                            this.update(cx, |bar, cx| match folded {
+                                true if bar.centring != Pixels::ZERO => {
+                                    bar.centring = Pixels::ZERO;
+                                    cx.notify();
+                                }
+                                true => {}
+                                false => bar.centre(field, middle, window, cx),
+                            });
+                        }
+                    })
                     // The history buttons and the page controls take equal shares around the
                     // search field, so the field stays in the middle of the bar.
                     .child(

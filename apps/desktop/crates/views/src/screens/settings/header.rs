@@ -1,7 +1,6 @@
 use gpui::prelude::*;
 use gpui::{Context, Entity, Pixels, Render, Window, div, px};
-use router::{Destination, SettingsPage, SettingsTab, navigate};
-use ui::{ActiveTheme as _, Button, Room, TabBar, VeilEdge, effects, veil};
+use ui::{ActiveTheme as _, VeilEdge, effects, veil};
 
 use super::{Layout, SettingsView};
 use crate::screens::equalizer::EqualizerView;
@@ -10,32 +9,22 @@ use crate::screens::equalizer::EqualizerView;
 /// strip, so this is also the widest the haze gets.
 const BLUR: Pixels = px(1.);
 
-/// The search field and the pill bar of tabs that float over every settings page in the
+/// The strip of space and haze that floats over the top of every settings page in the
 /// workspace. The workspace lays it over the content outside the page's transition, so a page
 /// change fades the rows and nothing else. It measures itself so the pages start below it.
 pub struct SettingsHeader {
     view: Entity<SettingsView>,
     /// The equalizer page, which starts below the header too and has to hear when it moves.
     equalizer: Entity<EqualizerView>,
-    /// The tab clicked last, kept free of the hover shade until the pointer leaves it, so the
-    /// change of selection never flashes.
-    calm: Option<SettingsTab>,
 }
 
 impl SettingsHeader {
     pub fn new(
         view: Entity<SettingsView>,
         equalizer: Entity<EqualizerView>,
-        cx: &mut Context<Self>,
+        _cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&view, |_, _, cx| cx.notify()).detach();
-        cx.observe(&router::trail(cx), |_, _, cx| cx.notify())
-            .detach();
-        Self {
-            view,
-            equalizer,
-            calm: None,
-        }
+        Self { view, equalizer }
     }
 }
 
@@ -43,52 +32,6 @@ impl Render for SettingsHeader {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let layout = Layout::of(window, cx);
         let theme = *cx.theme();
-        let view = self.view.read(cx);
-        let search = view.search();
-        // a search lights no tab, since its results come from all of them
-        let chosen = match view.searching() {
-            true => None,
-            false => router::trail(cx)
-                .read(cx)
-                .current()
-                .settings_page()
-                .map(SettingsPage::tab),
-        };
-        let calm = self.calm;
-        // a narrow column keeps the icons and leaves the names to the tooltips
-        let named = layout.room().fits(Room::Roomy);
-        let shown =
-            chosen.and_then(|chosen| SettingsTab::ALL.iter().position(|tab| *tab == chosen));
-
-        let tabs = TabBar::new("settings-tabs")
-            .name(i18n::lookup("nav-settings", None))
-            .max_w_full()
-            .blurred()
-            .reveal(shown)
-            .items(SettingsTab::ALL.map(|tab| {
-                Button::new(tab.id())
-                    .icon(tab.icon())
-                    .map(|button| match named {
-                        true => button.label(i18n::lookup(tab.key(), None)),
-                        false => button.tooltip(tab.key()),
-                    })
-                    .small()
-                    .ghost()
-                    .selected(chosen == Some(tab))
-                    .when(calm == Some(tab), Button::hoverless)
-                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                        if !hovered && this.calm == Some(tab) {
-                            this.calm = None;
-                            cx.notify();
-                        }
-                    }))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.calm = Some(tab);
-                        this.view.update(cx, |view, cx| view.clear_search(cx));
-                        navigate(Destination::Settings(tab.lead()), cx);
-                    }))
-            }));
-
         let view = self.view.clone();
         let equalizer = self.equalizer.clone();
 
@@ -122,16 +65,6 @@ impl Render for SettingsHeader {
                     window,
                 ))
             })
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .w_full()
-                    .gap_2()
-                    .py(theme.metrics.inset)
-                    .child(div().w(layout.width).child(search))
-                    .child(div().flex().justify_center().w(layout.width).child(tabs)),
-            )
+            .child(div().w_full().h(theme.metrics.inset))
     }
 }

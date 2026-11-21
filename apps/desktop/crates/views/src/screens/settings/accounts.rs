@@ -1,65 +1,26 @@
 use std::path::PathBuf;
-use std::time::Duration;
 
-use gpui::accesskit::{Role, Toggled};
+use gpui::accesskit::Role;
 use gpui::prelude::*;
-use gpui::{
-    AnyElement, App, ClickEvent, Context, ElementId, FontWeight, Hsla, Pixels, SharedString,
-    Window, div, px, relative, svg,
-};
+use gpui::{AnyElement, Context, FontWeight, SharedString, div, px};
 use i18n::t;
-use music::{AccountChoices, SignIn, SignInPrompt};
-use router::{Destination, SettingsPage, navigate};
-use state::{Failure, Maple, Scan, SessionState};
-use ui::{
-    ActiveTheme as _, Avatar, Button, HoverFade, Initials, LEADING, Modal, Radio, Skeleton, Text,
-    Theme, mix,
-};
+use music::{AccountChoices, SignIn};
+use state::{Maple, Scan, SessionState};
+use ui::{ActiveTheme as _, Avatar, Button, Initials, Modal, Skeleton, Text};
 
-use super::rows::drill;
 use super::{Group, SettingsView, Slot};
 use crate::shared::device_code::device_code;
 use crate::shared::local;
 use crate::shared::popups::{AccountPicker, CookiePrompt};
 use crate::shared::text;
 
-/// The icon beside a provider's sign-in error.
-const ERROR_ICON: Pixels = px(14.);
-/// How large a provider's mark draws, and how long it takes to turn to its brand colour under
-/// the pointer.
-const MARK: Pixels = px(22.);
-const MARK_FADE: Duration = Duration::from_millis(160);
 /// How many buttons tall the sign-in choice stands, however few it lists.
 const CHOICES: f32 = 3.;
-/// What the guest row answers to, where a provider row answers to its slug.
-const GUEST: &str = "guest";
+/// How wide the account card's picture draws.
+const PICTURE: gpui::Pixels = px(64.);
 
-/// What a row does when it is clicked.
-type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
-
-pub(super) struct Account {
-    slug: &'static str,
-    name: &'static str,
-    options: Vec<SignIn>,
-    web_sign_in: bool,
-    stored: bool,
-    active: bool,
-    cancel: bool,
-    error: Option<Failure>,
-}
-
-/// The guest entry the accounts block draws under the providers. It is a card of the app's
-/// own, not a provider: it stands for the anonymous session `slug` offers, so signing out of
-/// it signs that provider out.
-#[derive(Clone, Copy)]
-pub(super) struct Guest {
-    slug: &'static str,
-    stored: bool,
-    active: bool,
-}
-
-/// Which sign-in methods a provider card lists. Anonymous never appears there, because guest
-/// mode has a card of its own, and a stored account is asked for nothing.
+/// Which sign-in methods the account card offers. Anonymous never appears there, and a stored
+/// account is asked for nothing.
 fn offered(method: &SignIn, stored: bool) -> bool {
     match method {
         SignIn::Default | SignIn::Secret => !stored,
@@ -68,93 +29,182 @@ fn offered(method: &SignIn, stored: bool) -> bool {
 }
 
 impl SettingsView {
+    /// The Account page: the YouTube Music card above, then the music folders on this computer.
     pub(super) fn accounts_groups(&self) -> Vec<Group> {
-        vec![
-            Group::new("settings-group-services", "icons/music.svg").cards(Slot::Accounts),
-            Group::new("settings-group-local-files", "icons/file-music.svg")
-                .rows([Slot::LocalFolder]),
-        ]
+        vec![Group::new("nav-local", "icons/monitor.svg").rows([Slot::Folders])]
     }
 
-    pub(super) fn music_folders_groups(&self) -> Vec<Group> {
-        vec![Group::untitled().rows([Slot::Folders])]
-    }
-
+    /// The YouTube Music account card: the picture and name of whoever is signed in with their
+    /// Premium or Free badge, and the buttons to switch account, sign out, sign in as a guest
+    /// would, or paste cookies by hand. A sign-in in flight shows Cancel in their place.
     pub(super) fn profile(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.theme();
-        let muted = theme.muted_foreground;
-        // The service the account belongs to, named next to the region so the card says which
-        // provider it is rather than a bare country code.
-        let provider = self
-            .session
-            .read(cx)
+        let session = self.session.read(cx);
+        let provider = session
             .providers()
             .find(|info| info.active)
-            .map(|info| info.name.to_string());
+            .or_else(|| session.providers().next());
+        let waiting = provider.as_ref().is_some_and(|info| info.pending);
+        let error = provider.as_ref().and_then(|info| info.error.clone());
+        let pending = session.is_pending();
+        let (name, detail, picture) = match session.state() {
+            SessionState::SignedIn(profile) if session.authenticated() => (
+                profile.display_name.clone().into(),
+                t!("settings-profile-signed-in"),
+                match &profile.avatar {
+                    Some(avatar) => Avatar::new(Some(avatar.clone()))
+                        .size(PICTURE)
+                        .into_any_element(),
+                    None => Initials::new(profile.display_name.clone(), PICTURE).into_any_element(),
+                },
+            ),
+            SessionState::SignedIn(_) | SessionState::SignedOut => (
+                t!("login-guest-title"),
+                t!("settings-profile-guest"),
+                Initials::new(t!("login-guest-title"), PICTURE).into_any_element(),
+            ),
+            _ => (
+                SharedString::default(),
+                SharedString::default(),
+                Skeleton::new().size(PICTURE).circle().into_any_element(),
+            ),
+        };
+        let signed_in = session.authenticated();
+        let badge = match (signed_in, session.premium()) {
+            (true, Some(true)) => Some((t!("settings-profile-premium"), true)),
+            (true, Some(false)) => Some((t!("settings-profile-free"), false)),
+            _ => None,
+        };
+
+        let buttons = provider.map(|info| {
+            let (slug, label, options, web_sign_in) =
+                (info.slug, info.name, info.options, info.web_sign_in);
+            let mut buttons: Vec<AnyElement> = Vec::new();
+            match (waiting, signed_in) {
+                (true, _) => buttons.push(self.cancel_button("account", cx)),
+                (false, true) => {
+                    let switch = options;
+                    buttons.push(
+                        Button::new("account-switch")
+                            .label(t!("settings-switch-account"))
+                            .icon("icons/users-round.svg")
+                            .small()
+                            .outline()
+                            .disabled(pending)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.start_sign_in(slug, label, &switch, web_sign_in, cx)
+                            }))
+                            .into_any_element(),
+                    );
+                    buttons.push(
+                        Button::new("account-sign-out")
+                            .label(t!("settings-sign-out"))
+                            .icon("icons/log-out.svg")
+                            .small()
+                            .ghost()
+                            .tint(theme.muted_foreground)
+                            .disabled(pending)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.session
+                                    .update(cx, |session, cx| session.forget(slug, cx));
+                            }))
+                            .into_any_element(),
+                    );
+                }
+                (false, false) => buttons.push(
+                    Button::new("account-sign-in")
+                        .label(t!("settings-sign-in"))
+                        .small()
+                        .primary()
+                        .disabled(pending)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.start_sign_in(slug, label, &options, web_sign_in, cx)
+                        }))
+                        .into_any_element(),
+                ),
+            }
+            if !waiting {
+                buttons.push(
+                    Button::new("account-paste-cookies")
+                        .label(t!("login-connect-cookies"))
+                        .icon("icons/clipboard.svg")
+                        .small()
+                        .ghost()
+                        .tint(theme.muted_foreground)
+                        .disabled(pending)
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.start_manual(slug, label, cx)),
+                        )
+                        .into_any_element(),
+                );
+            }
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .children(buttons)
+        });
 
         div()
+            .id("settings-account-card")
+            .role(Role::Group)
+            .aria_label(t!("settings-group-account"))
             .flex()
             .items_center()
             .gap_4()
-            .child(match self.session.read(cx).state() {
-                SessionState::SignedIn(profile) => match &profile.avatar {
-                    Some(avatar) => Avatar::new(Some(avatar.clone()))
-                        .size(px(64.))
-                        .into_any_element(),
-                    None => Initials::new(profile.display_name.clone(), px(64.)).into_any_element(),
-                },
-                _ => Skeleton::new().size(px(64.)).circle().into_any_element(),
-            })
+            .child(div().flex_none().child(picture))
             .child(
                 div()
                     .flex()
                     .flex_col()
+                    .flex_1()
+                    .min_w_0()
                     .gap_1()
-                    .child(match self.session.read(cx).state() {
-                        SessionState::SignedIn(profile) => {
-                            ui::spoken("settings-profile-name", profile.display_name.clone())
-                                .text_size(theme.text(Text::Large))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .into_any_element()
-                        }
-                        _ => Skeleton::new().w(px(140.)).h(px(14.)).into_any_element(),
-                    })
-                    .child(match self.session.read(cx).state() {
-                        SessionState::SignedIn(profile) => ui::spoken(
-                            "settings-profile-account",
-                            match &provider {
-                                Some(provider) => t!(
-                                    "settings-profile-account",
-                                    provider = provider,
-                                    account = &profile.id
-                                ),
-                                None => SharedString::from(profile.id.clone()),
-                            },
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(match name.is_empty() {
+                                true => Skeleton::new().w(px(140.)).h(px(14.)).into_any_element(),
+                                false => ui::spoken("settings-profile-name", name)
+                                    .text_size(theme.text(Text::Large))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .truncate()
+                                    .into_any_element(),
+                            })
+                            .children(badge.map(|(label, premium)| {
+                                ui::spoken("settings-profile-badge", label)
+                                    .flex_none()
+                                    .px_2()
+                                    .rounded_full()
+                                    .text_size(theme.text(Text::Small))
+                                    .map(|pill| match premium {
+                                        true => pill
+                                            .bg(theme.primary)
+                                            .text_color(theme.primary_foreground),
+                                        false => {
+                                            pill.bg(theme.muted).text_color(theme.muted_foreground)
+                                        }
+                                    })
+                            })),
+                    )
+                    .child(
+                        ui::spoken("settings-profile-account", detail)
+                            .text_color(theme.muted_foreground)
+                            .text_size(theme.text(Text::Small)),
+                    )
+                    .children(error.map(|error| {
+                        ui::spoken(
+                            "settings-account-error",
+                            crate::shared::trouble::short(&error),
                         )
-                        .text_color(muted)
                         .text_size(theme.text(Text::Small))
-                        .into_any_element(),
-                        _ => Skeleton::new().w(px(90.)).h(px(10.)).into_any_element(),
-                    }),
+                        .text_color(theme.danger)
+                    }))
+                    .children(buttons.map(|buttons| div().mt_1().child(buttons))),
             )
-    }
-
-    /// The row that opens the music folders page, saying how many folders it watches.
-    pub(super) fn local_folder_row(&self, cx: &mut Context<Self>) -> AnyElement {
-        let paths = self.session.read(cx).local_paths().len();
-        let value = match paths {
-            0 => t!("settings-local-folder-empty"),
-            count => t!("settings-local-folder-count", count = count),
-        };
-
-        drill(
-            "music-folders",
-            t!("settings-music-folders"),
-            Some(value),
-            cx,
-        )
-        .on_click(|_, _, cx| navigate(Destination::Settings(SettingsPage::MusicFolders), cx))
-        .into_any_element()
     }
 
     /// The music folders page's list: one row per watched folder with its remove button, then
@@ -320,201 +370,6 @@ impl SettingsView {
         });
     }
 
-    /// The provider accounts as plain data, shared by the row, its height and its search
-    /// entry, so the three never disagree about what is shown.
-    pub(super) fn providers(&self, cx: &App) -> Vec<Account> {
-        let session = self.session.read(cx);
-        let signed_out = matches!(session.state(), SessionState::SignedOut);
-        let guest = !session.authenticated();
-        let waiting = match session.state() {
-            SessionState::Authorizing(prompt) => !matches!(prompt, Some(SignInPrompt::Accounts(_))),
-            _ => false,
-        };
-        let loading = session.is_pending();
-        let chosen = self.chosen.filter(|_| loading);
-        session
-            .providers()
-            .map(|info| Account {
-                slug: info.slug,
-                name: info.name,
-                options: info.options,
-                web_sign_in: info.web_sign_in,
-                stored: info.stored && !info.guest,
-                // a session on its way up reports no account yet, so while it loads the card
-                // it belongs to keeps the radio rather than leaving the list blank
-                active: match chosen {
-                    Some(picked) => picked == info.slug,
-                    None if loading => info.active && !info.guest,
-                    None => info.active && !signed_out && !guest,
-                },
-                cancel: waiting && info.pending,
-                error: info.error,
-            })
-            .collect()
-    }
-
-    /// The guest card, when a provider offers an anonymous session at all. A guest run leaves
-    /// that provider's own card connected to nothing, so only this card reports it.
-    pub(super) fn guest(&self, cx: &App) -> Option<Guest> {
-        let session = self.session.read(cx);
-        let signed_out = matches!(session.state(), SessionState::SignedOut);
-        let info = session.providers().find(|info| {
-            info.options
-                .iter()
-                .any(|option| matches!(option, SignIn::Anonymous))
-        })?;
-        let loading = session.is_pending();
-        let active = match self.chosen.filter(|_| loading) {
-            Some(picked) => picked == GUEST,
-            None if loading => info.active && info.guest,
-            None => info.active && !signed_out && !session.authenticated(),
-        };
-        Some(Guest {
-            slug: info.slug,
-            stored: info.guest,
-            active,
-        })
-    }
-
-    /// The words the accounts row answers a search with: every provider name, and the guest
-    /// entry when one is shown.
-    pub(super) fn account_words(&self, cx: &App) -> String {
-        let mut names: Vec<String> = self
-            .providers(cx)
-            .iter()
-            .map(|account| account.name.to_string())
-            .collect();
-        if self.guest(cx).is_some() {
-            names.push(t!("login-guest-title").to_string());
-        }
-        names.join(" ")
-    }
-
-    /// One row per provider, then the guest row when a provider offers guest mode, with a
-    /// small gap between them so each row's fill stands on its own.
-    pub(super) fn accounts_rows(&self, cx: &mut Context<Self>) -> AnyElement {
-        let pending = self.session.read(cx).is_pending();
-        let providers = self.providers(cx);
-        let guest = self.guest(cx);
-        let count = providers.len() + usize::from(guest.is_some());
-        let mut rows = Vec::new();
-        for (place, account) in providers.into_iter().enumerate() {
-            rows.push(self.account_row(account, pending, (place, count), cx));
-        }
-        if let Some(guest) = guest {
-            rows.push(self.guest_row(guest, pending, (count - 1, count), cx));
-        }
-
-        div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .children(rows)
-            .into_any_element()
-    }
-
-    /// A provider's row at `place`, its index and the length of the list. Clicking a provider
-    /// that is signed in but not in use switches to it, clicking one signed out starts its
-    /// sign-in, and one being signed in offers to stop.
-    pub(super) fn account_row(
-        &self,
-        account: Account,
-        pending: bool,
-        place: (usize, usize),
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let Account {
-            slug,
-            name,
-            options,
-            web_sign_in,
-            stored,
-            active,
-            cancel,
-            error,
-        } = account;
-        let status = active.then(|| t!("settings-provider-current"));
-        let offer = match (cancel, stored) {
-            (true, _) => Offer::Cancel(self.cancel_button(slug, cx)),
-            (false, true) => Offer::Choice {
-                leave: Some(self.sign_out_button(slug, slug, pending, cx)),
-            },
-            (false, false) => Offer::SignIn,
-        };
-        let press: Option<Press> = match (cancel, stored, active) {
-            (true, ..) | (false, true, true) => None,
-            (false, true, false) => Some(Box::new(cx.listener(move |this, _, _, cx| {
-                this.chosen = Some(slug);
-                this.session
-                    .update(cx, |session, cx| session.switch(slug, cx));
-            }))),
-            (false, false, _) => Some(Box::new(cx.listener(move |this, _, _, cx| {
-                this.chosen = None;
-                this.start_sign_in(slug, name, &options, web_sign_in, cx);
-            }))),
-        };
-
-        ProviderRow {
-            id: SharedString::from(format!("account-{slug}")),
-            logo: crate::shared::provider_logo(slug),
-            brand: crate::shared::provider_brand(slug, cx),
-            active,
-            name: name.into(),
-            status,
-            offer,
-            press: press.filter(|_| !pending),
-            error,
-            place,
-        }
-        .into_any_element()
-    }
-
-    /// The guest row. It is always a choice, since guest mode needs no account, and its sign
-    /// out button drives the provider the anonymous session belongs to, so it carries an id of
-    /// its own rather than that provider's, which has a row too.
-    pub(super) fn guest_row(
-        &self,
-        guest: Guest,
-        pending: bool,
-        place: (usize, usize),
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let Guest {
-            slug,
-            stored,
-            active,
-        } = guest;
-        let status = active.then(|| t!("settings-provider-current"));
-        let leave = active.then(|| self.sign_out_button(GUEST, slug, pending, cx));
-        let press: Option<Press> = (!active).then(|| -> Press {
-            Box::new(cx.listener(move |this, _, _, cx| {
-                this.chosen = Some(GUEST);
-                match stored {
-                    true => this
-                        .session
-                        .update(cx, |session, cx| session.switch(slug, cx)),
-                    false => this.session.update(cx, |session, cx| {
-                        session.sign_in(slug, SignIn::Anonymous, cx)
-                    }),
-                }
-            }))
-        });
-
-        ProviderRow {
-            id: SharedString::from("account-guest"),
-            logo: "icons/hat-glasses.svg",
-            brand: cx.theme().foreground,
-            active,
-            name: t!("login-guest-title"),
-            status,
-            offer: Offer::Choice { leave },
-            press: press.filter(|_| !pending),
-            error: None,
-            place,
-        }
-        .into_any_element()
-    }
-
     /// The button that stops a sign-in in flight.
     fn cancel_button(&self, id: &'static str, cx: &mut Context<Self>) -> AnyElement {
         Button::new(SharedString::from(format!("cancel-{id}")))
@@ -522,33 +377,6 @@ impl SettingsView {
             .small()
             .outline()
             .on_click(cx.listener(|this, _, _, cx| this.abandon(cx)))
-            .into_any_element()
-    }
-
-    /// The button that signs `slug` out, carrying `id` so the guest row's never clashes with
-    /// the provider's own.
-    fn sign_out_button(
-        &self,
-        id: &'static str,
-        slug: &'static str,
-        pending: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let theme = *cx.theme();
-
-        Button::new(SharedString::from(format!("sign-out-{id}")))
-            .ghost()
-            .icon("icons/log-out.svg")
-            .tooltip("settings-sign-out")
-            .tint(theme.muted_foreground)
-            .size(theme.metrics.control_small)
-            .px_0()
-            .disabled(pending)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.chosen = None;
-                this.session
-                    .update(cx, |session, cx| session.forget(slug, cx));
-            }))
             .into_any_element()
     }
 
@@ -823,229 +651,9 @@ impl SettingsView {
     }
 }
 
-/// How tall one line of `step` text stands at the leading every label is set in.
-fn line(theme: &Theme, step: Text) -> Pixels {
-    px((theme.text(step) / px(1.) * LEADING).round())
-}
-
-/// What a provider row ends with.
-pub(super) enum Offer {
-    /// The radio saying whether the row is the one in use, with the sign out button before it
-    /// when there is an account to leave.
-    Choice { leave: Option<AnyElement> },
-    /// A quiet "Sign in" for a provider with no account yet. The row's own click answers it.
-    SignIn,
-    /// The button that stops a sign-in in flight.
-    Cancel(AnyElement),
-}
-
-/// One provider as a soft borderless row: its mark, the name over a muted status, and the
-/// `offer` at the end. Only the provider in use (`active`) sits on a fill and shows its `brand`
-/// colour. The others are muted and warm to their
-/// colour and a lighter fill under the pointer. The sign out button keeps a slot of its own on
-/// every row, shown on hover and always on the active row, so nothing moves as it comes and
-/// goes. A sign-in error wraps under the name on a line of its own. Screen readers hear the
-/// row as one node named after the provider, a radio button for an account to switch to and a
-/// button for one to sign in to, with the status, hint and error as its description.
-#[derive(IntoElement)]
-pub(super) struct ProviderRow {
-    id: SharedString,
-    logo: &'static str,
-    brand: Hsla,
-    active: bool,
-    name: SharedString,
-    status: Option<SharedString>,
-    offer: Offer,
-    press: Option<Press>,
-    error: Option<Failure>,
-    /// The row's index in the list and the list's length.
-    place: (usize, usize),
-}
-
-impl RenderOnce for ProviderRow {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let ProviderRow {
-            id,
-            logo,
-            brand,
-            active,
-            name,
-            status,
-            offer,
-            press,
-            error,
-            place: (position, count),
-        } = self;
-        let theme = *cx.theme();
-        let role = match offer {
-            Offer::Choice { .. } => Role::RadioButton,
-            Offer::SignIn => Role::Button,
-            Offer::Cancel(_) => Role::Group,
-        };
-        let hint = matches!(offer, Offer::SignIn).then(|| t!("settings-provider-sign-in"));
-        let description = status
-            .iter()
-            .chain(hint.iter())
-            .cloned()
-            .chain(error.as_ref().map(crate::shared::trouble::short))
-            .map(|part| part.to_string())
-            .collect::<Vec<_>>()
-            .join(", ");
-        let fade = window.use_keyed_state((ElementId::from(id.clone()), "mark"), cx, |_, _| {
-            HoverFade::new(MARK_FADE)
-        });
-        let hover = fade.update(cx, |fade, cx| fade.level(window, cx));
-        let mark = match active {
-            true => brand,
-            false => mix(theme.muted_foreground, brand, hover),
-        };
-        let fill = match (active, press.is_some()) {
-            (true, _) => theme.secondary_active,
-            (false, true) => theme.secondary_hover.opacity(hover),
-            (false, false) => theme.secondary_hover.opacity(0.),
-        };
-        let trailing = match offer {
-            Offer::Choice { leave } => {
-                let shown = active || hover > 0.;
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        div()
-                            .flex()
-                            .justify_center()
-                            .w(theme.metrics.control_small)
-                            .opacity(match active {
-                                true => 1.,
-                                false => hover,
-                            })
-                            .children(leave.filter(|_| shown)),
-                    )
-                    .child(Radio::new(SharedString::from(format!("{id}-radio")), active).silent())
-                    .into_any_element()
-            }
-            Offer::SignIn => div()
-                .text_size(theme.text(Text::Label))
-                .text_color(mix(theme.muted_foreground, theme.foreground, hover))
-                .children(hint)
-                .into_any_element(),
-            Offer::Cancel(cancel) => cancel,
-        };
-
-        div()
-            .id(id)
-            .role(role)
-            .aria_label(name.clone())
-            .when(role == Role::RadioButton, |this| {
-                this.aria_toggled(Toggled::from(active))
-            })
-            .when(!description.is_empty(), |this| {
-                this.aria_description(description)
-            })
-            .aria_position_in_set(position + 1)
-            .aria_size_of_set(count)
-            .flex()
-            .flex_col()
-            .mx_neg_3()
-            .px_3()
-            .rounded(theme.radius)
-            .bg(fill)
-            .on_hover(move |hovered, window, cx| {
-                fade.update(cx, |fade, _| fade.set(*hovered));
-                window.refresh();
-            })
-            .when_some(press, |this, press| {
-                this.cursor_pointer()
-                    .on_click(move |event, window, cx| press(event, window, cx))
-            })
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .h(theme.metrics.list_row)
-                    .child(
-                        div().relative().flex_none().size(MARK).child(
-                            svg()
-                                .path(icons::path(logo))
-                                .absolute()
-                                .inset_0()
-                                .size(MARK)
-                                .text_color(mark),
-                        ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .truncate()
-                                    .line_height(relative(LEADING))
-                                    .text_size(theme.text(Text::Body))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(name),
-                            )
-                            .children(status.map(|status| {
-                                div()
-                                    .truncate()
-                                    .line_height(relative(LEADING))
-                                    .text_size(theme.text(Text::Small))
-                                    .text_color(theme.muted_foreground)
-                                    .child(status)
-                            })),
-                    )
-                    .child(div().flex().flex_none().items_center().child(trailing)),
-            )
-            .when_some(error, |this, error| {
-                let notice = account_error(&error, cx).into_any_element();
-                this.child(
-                    div()
-                        .flex()
-                        .gap_3()
-                        .pb_3()
-                        .child(div().flex_none().w(MARK))
-                        .child(div().flex_1().min_w_0().child(notice)),
-                )
-            })
-    }
-}
-
 /// How many buttons one sign-in method draws: the method itself, and the manual paste beside
 /// a cookie one. A provider that draws exactly one never opens the choice dialog.
 pub(super) fn method_count(method: &SignIn, web_sign_in: bool) -> usize {
     let manual = matches!(method, SignIn::Secret);
     usize::from(!manual || web_sign_in) + usize::from(manual)
-}
-
-/// A provider's sign-in error in one line, for the fixed-height card. The full notice does
-/// not fit a measured row.
-pub(super) fn account_error(error: &Failure, cx: &App) -> impl IntoElement {
-    let theme = *cx.theme();
-    div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .h(line(&theme, Text::Small).max(ERROR_ICON))
-        .child(
-            svg()
-                .path(icons::path("icons/circle-alert.svg"))
-                .size(ERROR_ICON)
-                .flex_none()
-                .text_color(theme.danger),
-        )
-        .child(
-            div()
-                .min_w_0()
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
-                .line_height(relative(LEADING))
-                .text_size(theme.text(Text::Small))
-                .text_color(theme.muted_foreground)
-                .child(crate::shared::trouble::short(error)),
-        )
 }

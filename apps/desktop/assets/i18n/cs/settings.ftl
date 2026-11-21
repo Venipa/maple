@@ -4,7 +4,6 @@ settings-search-results = Výsledky hledání
 
 # where a search result lives: a drill-in page under the page it opens from
 settings-result-place = { $parent } › { $page }
-settings-page-providers = Poskytovatelé
 settings-page-appearance = Vzhled
 settings-page-player-bar = Panel přehrávače
 settings-player-bar-layout = Rozložení
@@ -26,7 +25,6 @@ settings-page-scrobbling = Scrobbling
 settings-page-general = Obecné
 settings-page-about = O aplikaci
 settings-tab-integrations = Integrace
-settings-group-services = Streamovací služby
 settings-group-local-files = Místní soubory
 settings-group-background = Pozadí
 settings-group-controls = Ovládání
@@ -256,8 +254,6 @@ settings-lyrics-providers-selected = { $count ->
     [few] Vybráni { $count } poskytovatelé
    *[other] Vybráno { $count } poskytovatelů
     }
-settings-lyrics-provider-subsonic = Subsonic
-settings-lyrics-provider-spotify = Spotify
 settings-lyrics-provider-youtube = YouTube Music
 settings-lyrics-provider-apple-music = Apple Music
 settings-lyrics-provider-musixmatch = Musixmatch
@@ -272,10 +268,6 @@ settings-group-text = Text
 settings-group-motion = Pohyb
 settings-adaptive-menu = Adaptivní kontextová nabídka
 settings-adaptive-menu-detail = Vynechá položky, které řádek už ukazuje, například album nebo interpreta
-settings-accounts = Spravovat účty
-settings-accounts-detail = Služby, ze kterých toto zařízení umí přehrávat
-settings-provider-current = Přehrává se z této služby
-settings-provider-sign-in = Přihlásit se
 settings-profile-account = { $provider } · { $account }
 settings-sign-out = Odhlásit se
 settings-lastfm = Last.fm
