@@ -29,7 +29,6 @@ player-fullscreen-leave = Quitter le plein écran
 devices-jam-host = Hôte
 devices-jam-you = Vous
 devices-jam-remove = Retirer
-}
 fullscreen-artwork = Pochette
 
 # play button

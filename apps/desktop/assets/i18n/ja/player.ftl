@@ -29,7 +29,6 @@ player-fullscreen-leave = フルスクリーンを終了
 devices-jam-host = ホスト
 devices-jam-you = あなた
 devices-jam-remove = 削除
-}
 fullscreen-artwork = アートワーク
 
 # play button

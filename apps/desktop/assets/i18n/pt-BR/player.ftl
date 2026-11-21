@@ -29,7 +29,6 @@ player-fullscreen-leave = Sair da tela cheia
 devices-jam-host = Anfitrião
 devices-jam-you = Você
 devices-jam-remove = Remover
-}
 fullscreen-artwork = Capa
 
 # play button

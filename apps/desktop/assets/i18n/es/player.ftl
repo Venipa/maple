@@ -29,7 +29,6 @@ player-fullscreen-leave = Salir de pantalla completa
 devices-jam-host = Anfitrión
 devices-jam-you = Tú
 devices-jam-remove = Quitar
-}
 fullscreen-artwork = Portada
 
 # play button

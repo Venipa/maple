@@ -31,9 +31,7 @@ player-time-left-spoken = Tersisa { $time }
 devices-jam-host = Host
 devices-jam-you = Anda
 devices-jam-remove = Keluarkan
-}
 devices-jam-remove-member = Hapus { $name }
-}
 player-sessions = Sesi
 devices-session-start = Mulai Sesi
 devices-session-join = Bergabung dengan Sesi…

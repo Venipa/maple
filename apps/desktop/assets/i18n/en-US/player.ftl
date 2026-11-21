@@ -32,7 +32,6 @@ devices-jam-host = Host
 devices-jam-you = You
 devices-jam-remove = Remove
 devices-jam-remove-member = Remove { $name }
-}
 player-sessions = Sessions
 devices-session-start = Start a Session
 devices-session-join = Join a Session…

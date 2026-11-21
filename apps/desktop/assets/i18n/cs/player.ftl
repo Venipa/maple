@@ -29,7 +29,6 @@ player-fullscreen-leave = Ukončit celou obrazovku
 devices-jam-host = Hostitel
 devices-jam-you = Ty
 devices-jam-remove = Odebrat
-}
 fullscreen-artwork = Obálka
 
 # play button

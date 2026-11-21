@@ -29,7 +29,6 @@ player-fullscreen-leave = Dil nga ekrani i plotë
 devices-jam-host = Organizatori
 devices-jam-you = Ti
 devices-jam-remove = Hiq
-}
 fullscreen-artwork = Kopertina
 
 # play button
