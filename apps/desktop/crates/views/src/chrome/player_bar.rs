@@ -31,6 +31,12 @@ use crate::shared::transport::{
 use crate::shared::volume::{RisingVolume, VolumeHost, rising_volume, turn_volume};
 use ytm::{guard, guarded, is_youtube};
 
+/// How dark the YouTube Music cover goes under the pointer, and how long that takes.
+const COVER_SCRIM: f32 = 0.45;
+const COVER_FADE: std::time::Duration = std::time::Duration::from_millis(140);
+/// The size of the fullscreen icon on the cover.
+const COVER_ICON: Pixels = px(20.);
+
 const SEEK_MAX: f32 = 560.;
 const VOLUME_WIDTH: f32 = 110.;
 /// The least a volume slider that gives way to the seek bar shrinks to.
@@ -327,7 +333,7 @@ impl PlayerBar {
     fn now_playing(
         &self,
         room: bool,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let label = match self.playback.read(cx).shown_track(cx) {
@@ -350,7 +356,7 @@ impl PlayerBar {
     }
 
     /// The playing cover keeps its album link and context menu in every layout.
-    fn artwork(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn artwork(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let layout = self.settings.read(cx).player_bar_layout();
         let artwork = ui::snapped(
@@ -371,14 +377,36 @@ impl PlayerBar {
             true => t!("song-view-album"),
             false => SharedString::from(track.album.clone()),
         });
+        let youtube = is_youtube(cx);
+        let theme = *cx.theme();
+        let fade = window.use_keyed_state("now-playing-cover-hover", cx, |_, _| {
+            ui::HoverFade::new(COVER_FADE)
+        });
+        let lit = fade.update(cx, |fade, cx| fade.level(window, cx));
         div()
             .id("now-playing-artwork")
+            .relative()
             .when_some(track.and_then(|track| track.pin()), Pinnable::pin)
-            .when_some(
-                track.and_then(|track| track.album_id.clone()),
-                |this, album| this.link(Destination::Album(album.into())),
-            )
-            .when_some(album, |this, album| this.aria_label(album))
+            .map(|this| match youtube {
+                // The YouTube Music cover toggles the fullscreen player; the title keeps the
+                // album link.
+                true => this
+                    .role(Role::Button)
+                    .aria_label(t!("player-fullscreen"))
+                    .cursor_pointer()
+                    .tip("player-fullscreen", Perch::Above)
+                    .on_hover(move |hovered, _, cx| fade.update(cx, |fade, _| fade.set(*hovered)))
+                    .on_click(|_, window, cx| {
+                        cx.stop_propagation();
+                        window.dispatch_action(Box::new(ToggleFullscreen), cx)
+                    }),
+                false => this
+                    .when_some(
+                        track.and_then(|track| track.album_id.clone()),
+                        |this, album| this.link(Destination::Album(album.into())),
+                    )
+                    .when_some(album, |this, album| this.aria_label(album)),
+            })
             .when(track.is_some(), |this| {
                 this.on_mouse_down(
                     MouseButton::Right,
@@ -399,6 +427,24 @@ impl PlayerBar {
                 )
                 .seen_as(COVER_FLIGHT),
             )
+            .when(youtube, |this| {
+                this.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(Artwork::rounding(cx))
+                        .bg(gpui::black().opacity(COVER_SCRIM * lit))
+                        .child(
+                            gpui::svg()
+                                .path(icons::path("icons/maximize.svg"))
+                                .size(COVER_ICON)
+                                .text_color(theme.overlay_foreground.opacity(lit)),
+                        ),
+                )
+            })
             .flex_none()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
     }

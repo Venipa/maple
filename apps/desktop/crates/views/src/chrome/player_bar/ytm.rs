@@ -24,7 +24,7 @@ impl PlayerBar {
     pub(super) fn youtube_bar(
         &mut self,
         base: Stateful<Div>,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let theme = *cx.theme();
