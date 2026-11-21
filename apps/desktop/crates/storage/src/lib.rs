@@ -57,6 +57,11 @@ const SCHEMA: &str = "
         track_id TEXT PRIMARY KEY,
         added_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS guest_likes (
+        track_id TEXT PRIMARY KEY,
+        added_at INTEGER NOT NULL,
+        track TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS favorite_albums (
         album_id TEXT PRIMARY KEY,
         added_at INTEGER NOT NULL

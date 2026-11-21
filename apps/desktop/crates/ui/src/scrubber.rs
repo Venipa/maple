@@ -529,7 +529,7 @@ impl RenderOnce for Scrubber {
                 |this| this.justify_center().h_full().w(reach),
                 |this| {
                     match edge {
-                        true => this.items_start().pt((pin - line) / 2.),
+                        true => this.items_start(),
                         false => this.items_center(),
                     }
                     .w_full()
