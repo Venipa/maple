@@ -56,8 +56,6 @@ pub struct Lyrics {
     ahead: Option<Task<()>>,
     ahead_of: Option<String>,
     save: Option<Task<()>>,
-    /// Moves the old lyrics.json into the cache database, once.
-    _migration: Task<()>,
 }
 
 impl Lyrics {
@@ -112,10 +110,6 @@ impl Lyrics {
         let priority = settings.read(cx).lyrics_provider_priority();
         let worded_first = settings.read(cx).lyrics_word_synced_first();
         let store = Sheets::new(storage::Cache::standard());
-        let moving = store.clone();
-        let migration = cx
-            .background_executor()
-            .spawn(async move { moving.migrate() });
         Self {
             state: LyricsState::Idle,
             hits: Vec::new(),
@@ -140,7 +134,6 @@ impl Lyrics {
             ahead: None,
             ahead_of: None,
             save: None,
-            _migration: migration,
         }
     }
 

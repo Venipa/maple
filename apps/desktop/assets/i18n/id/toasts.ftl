@@ -60,7 +60,6 @@ toast-track-unplayable = { $name } tidak dapat diputar
 toast-playback-stopped = Pemutaran dihentikan karena beberapa lagu berturut-turut tidak dapat diputar
 toast-throttled = { $name } sedang membatasi pemutaran. Mencoba lagi sebentar lagi
 toast-still-throttled = { $name } masih membatasi pemutaran. Tekan putar untuk mencoba lagi
-toast-subsonic-library-failed = Pilihan perpustakaan tidak dapat disimpan
 toast-library-add-failed = { $name } tidak dapat ditambahkan ke koleksi Anda
 toast-library-remove-failed = { $name } tidak dapat dihapus dari koleksi Anda
 toast-library-added = Ditambahkan ke koleksi Anda

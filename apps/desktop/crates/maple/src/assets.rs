@@ -7,6 +7,10 @@ include!(concat!(env!("OUT_DIR"), "/fonts.rs"));
 
 /// Where About asks for the app icon, and the icon this platform shows for the app.
 const APP_ICON: &str = "brand/maple.svg";
+/// The bare mark, headphones and leaf on a transparent ground, which the onboarding badge shows.
+/// Swapping in character art later means replacing this one file.
+const MARK: &str = "brand/maple-mark.svg";
+const MARK_SVG: &[u8] = include_bytes!("../../../assets/brand/maple-mark.svg");
 #[cfg(target_os = "macos")]
 const APP_ICON_SVG: &[u8] = include_bytes!("../../../assets/macos/maple.svg");
 #[cfg(target_os = "windows")]
@@ -73,6 +77,9 @@ impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         if path == APP_ICON {
             return Ok(Some(Cow::Borrowed(APP_ICON_SVG)));
+        }
+        if path == MARK {
+            return Ok(Some(Cow::Borrowed(MARK_SVG)));
         }
         if let Some(bytes) = icons::asset(path) {
             return Ok(Some(Cow::Borrowed(bytes)));

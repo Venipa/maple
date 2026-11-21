@@ -16,12 +16,12 @@ use state::{
     Sleep,
 };
 use ui::{
-    Activate, ActiveTheme as _, Card, Deck, Dismiss, Input, Lazy, Popovers, Scrollbar,
-    ScrubberState, SelectNext, SelectPrevious, Vacancy, snapped,
+    ActiveTheme as _, Card, Deck, Dismiss, Input, Lazy, Popovers, Scrollbar, ScrubberState,
+    Vacancy, snapped,
 };
 
 use crate::chrome::{Chrome, OutputPicker};
-use crate::shared::popups::{Credentials, SearchPopup};
+use crate::shared::popups::SearchPopup;
 use crate::shared::text;
 
 mod about;
@@ -67,7 +67,6 @@ const STORAGE_POLL: Duration = Duration::from_secs(2);
 enum Slot {
     Accounts,
     LocalFolder,
-    SubsonicLibrary,
     Folders,
     Theme,
     Adaptive,
@@ -265,8 +264,6 @@ pub struct SettingsView {
     /// The user's theme family waiting for the user to confirm its deletion.
     deleting_theme: Option<String>,
     /// The fields of a sign-in to a server of the user's own.
-    credentials: Credentials,
-    credentials_for: Option<&'static str>,
     secret: Entity<Input>,
     manual_secret: Option<(&'static str, &'static str)>,
     scrobbling: Entity<Scrobbling>,
@@ -292,15 +289,6 @@ pub struct SettingsView {
     /// session tears the old provider down and brings the new one up, which reports nothing
     /// active in between.
     chosen: Option<&'static str>,
-    /// Whether the library picker is up.
-    library_picker: bool,
-    /// The row the picker's keyboard cursor is on. `None` puts it on the choice in effect, which
-    /// is where it starts once the libraries arrive.
-    library_cursor: Option<usize>,
-    /// The option list's scroll position, moved to follow the cursor.
-    library_scroll: ScrollHandle,
-    /// The library the stored account reads, held so a render never reads the stored account.
-    selected_library: Option<music::Library>,
     languages: SearchPopup,
     typefaces: SearchPopup,
     typeface_faced: RefCell<HashSet<SharedString>>,
@@ -421,7 +409,6 @@ impl SettingsView {
         let output_picker = cx.new(|cx| OutputPicker::new(outputs.clone(), popovers.clone(), cx));
         let previews = preview::Previews::new(cx);
 
-        let selected_library = session.read(cx).library();
         Self {
             session,
             _storage: storage,
@@ -446,8 +433,6 @@ impl SettingsView {
             popovers,
             theme_variants: None,
             deleting_theme: None,
-            credentials: Credentials::new(cx),
-            credentials_for: None,
             secret: cx.new(|cx| Input::new("login-cookie-hint", cx)),
             manual_secret: None,
             sign_in_for: None,
@@ -455,10 +440,6 @@ impl SettingsView {
             grabbed: false,
             sign_in_running: false,
             chosen: None,
-            library_picker: false,
-            library_cursor: None,
-            library_scroll: ScrollHandle::new(),
-            selected_library,
             scrobbling,
             scrobble_first: cx.new(|cx| Input::new("common-api-key", cx)),
             scrobble_second: cx.new(|cx| Input::new("settings-scrobble-secret", cx)),
@@ -506,9 +487,6 @@ impl SettingsView {
         // a device plugged in since the list was read is only found by asking again
         if page.tab() == SettingsTab::Playback {
             self.outputs.update(cx, |outputs, cx| outputs.refresh(cx));
-        }
-        if page.tab() == SettingsPage::Providers.tab() {
-            self.selected_library = self.session.read(cx).library();
         }
         self.clear_search(cx);
         cx.notify();
@@ -562,7 +540,7 @@ impl SettingsView {
     /// The groups a page shows, in order.
     fn groups(&self, page: SettingsPage, cx: &App) -> Vec<Group> {
         match page {
-            SettingsPage::Providers => self.accounts_groups(cx),
+            SettingsPage::Providers => self.accounts_groups(),
             SettingsPage::Appearance => self.appearance_groups(cx),
             SettingsPage::PlayerBar => self.player_bar_groups(),
             SettingsPage::NowPlaying => self.now_playing_groups(cx),
@@ -751,7 +729,6 @@ impl SettingsView {
                     false => SharedString::default(),
                 },
             ),
-            Slot::SubsonicLibrary => (t!("settings-subsonic-library"), SharedString::default()),
             Slot::Theme => (t!("settings-theme"), t!("settings-theme-detail")),
             Slot::Adaptive => (t!("settings-adaptive"), t!("settings-adaptive-detail")),
             Slot::CommunityThemes => (
@@ -1002,7 +979,6 @@ impl SettingsView {
             Slot::TaskbarProgress => self.taskbar_progress_row(cx),
             Slot::Accounts => div().into_any_element(),
             Slot::LocalFolder => self.local_folder_row(cx),
-            Slot::SubsonicLibrary => self.subsonic_library_row(cx),
             Slot::Folders => self.folders(cx),
             Slot::Theme | Slot::Icons | Slot::Corners | Slot::PageWidth => div().into_any_element(),
             Slot::Adaptive => self.adaptive_row(cx),
@@ -1428,10 +1404,7 @@ impl Render for SettingsView {
 
         // only one of these is ever up: a prompt the sign-in raised hides the choice behind
         // it, and the choice holds the veil until that prompt arrives
-        let taken = accounts.is_some()
-            || code.is_some()
-            || manual_secret.is_some()
-            || self.credentials_for.is_some();
+        let taken = accounts.is_some() || code.is_some() || manual_secret.is_some();
         let sign_in_for = self.sign_in_for.filter(|_| !taken);
 
         // a dialog takes the key focus, since escape only reaches the page from inside it
@@ -1439,8 +1412,7 @@ impl Render for SettingsView {
         let dialog = taken
             || sign_in_for.is_some()
             || self.scrobble_prompt.is_some()
-            || theme_delete.is_some()
-            || self.library_picker;
+            || theme_delete.is_some();
         match (dialog, self.grabbed) {
             (true, false) => {
                 window.focus(&self.focus, cx);
@@ -1477,22 +1449,14 @@ impl Render for SettingsView {
                 cx.propagate();
             }
         }))
-        // the library picker's keyboard: arrows walk the cursor, enter chooses; a closed
-        // picker passes every one of these on untouched
-        .on_action(cx.listener(|this, _: &SelectNext, _, cx| this.library_walk(1, cx)))
-        .on_action(cx.listener(|this, _: &SelectPrevious, _, cx| this.library_walk(-1, cx)))
-        .on_action(cx.listener(|this, _: &Activate, _, cx| this.library_activate(cx)))
         .when_some(accounts, |this, accounts| {
             this.child(self.account_modal(accounts, cx).into_any_element())
         })
         .when_some(code, |this, (code, url)| {
             this.child(self.code_prompt(code, url, cx).into_any_element())
         })
-        .when_some(manual_secret, |this, (slug, provider)| {
-            this.child(self.secret_prompt(slug, provider, cx).into_any_element())
-        })
-        .when(self.credentials_for.is_some(), |this| {
-            this.child(self.credentials_prompt(cx).into_any_element())
+        .when_some(manual_secret, |this, (_, provider)| {
+            this.child(self.secret_prompt(provider, cx).into_any_element())
         })
         .when_some(self.scrobble_prompt, |this, service| {
             this.child(self.scrobble_modal(service, cx).into_any_element())
@@ -1501,9 +1465,6 @@ impl Render for SettingsView {
             this.child(self.sign_in_prompt(slug, provider, cx).into_any_element())
         })
         .when_some(theme_delete, |this, modal| this.child(modal))
-        .when(self.library_picker, |this| {
-            this.child(self.library_modal(cx).into_any_element())
-        })
     }
 }
 

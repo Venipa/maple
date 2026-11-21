@@ -60,7 +60,6 @@ toast-track-unplayable = { $name }을(를) 재생할 수 없습니다.
 toast-playback-stopped = 여러 트랙을 연속으로 재생할 수 없어 재생이 중지되었습니다.
 toast-throttled = { $name }에서 일시적으로 재생을 제한하고 있습니다. 잠시 후 다시 시도합니다.
 toast-still-throttled = { $name }에서 여전히 재생을 제한하고 있습니다. 다시 시도하려면 재생 버튼을 누르세요.
-toast-subsonic-library-failed = 라이브러리 선택을 저장하지 못했습니다.
 toast-library-add-failed = { $name }을(를) 라이브러리에 추가하지 못했습니다.
 toast-library-remove-failed = { $name }을(를) 라이브러리에서 제거하지 못했습니다.
 toast-library-added = 라이브러리에 추가됨

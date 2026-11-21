@@ -131,6 +131,13 @@ pub trait MusicApi: Send + Sync {
     fn share_url(&self, kind: MediaKind, id: &str) -> Option<String>;
     async fn profile(&self) -> Result<UserProfile>;
 
+    /// Whether the signed-in account has the provider's paid tier. `None` when the provider has
+    /// no such tier, the session is a guest one, or the answer could not be worked out, so a
+    /// caller shows nothing rather than a guess.
+    async fn premium(&self) -> Option<bool> {
+        None
+    }
+
     async fn user(&self, _user_id: &str) -> Result<UserDetail> {
         anyhow::bail!("user profiles are not supported")
     }
@@ -937,22 +944,11 @@ pub enum SignIn {
     Anonymous,
     Secret,
     Path(Vec<PathBuf>),
-    Credentials {
-        server: String,
-        username: String,
-        password: String,
-    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SignInProblem {
-    Premium,
-    /// Apple Music says the signed-in Apple ID has no active subscription.
-    Subscription,
-    Region,
-    Credentials,
     /// The server did not accept the username and password typed for a new sign-in.
-    Password,
     Network,
     /// The provider refuses the network the app connects from, as Google does for some VPN
     /// servers. Another network gets through.
@@ -979,11 +975,6 @@ pub struct SignInFailure(pub SignInProblem);
 impl std::fmt::Display for SignInFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let reason = match self.0 {
-            SignInProblem::Premium => "the account has no Spotify Premium",
-            SignInProblem::Subscription => "the account has no active Apple Music subscription",
-            SignInProblem::Region => "the account is out of its home region",
-            SignInProblem::Credentials => "the stored credentials are no longer valid",
-            SignInProblem::Password => "the server did not accept that username and password",
             SignInProblem::Network => "the provider could not be reached",
             SignInProblem::Blocked => "the provider refuses requests from this network",
             SignInProblem::Cancelled => "authorization was cancelled in the browser",
@@ -1083,42 +1074,10 @@ pub struct WebSignIn {
     pub agent: Option<&'static str>,
 }
 
-/// One of the libraries a self-hosted server keeps apart, which a stored account can be limited
-/// to. It is kept beside the account so a launch can name the choice before the server is asked,
-/// and so a library the server no longer lists is still reported by name rather than silently
-/// widened back to everything.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct Library {
-    pub id: i64,
-    /// The server's name for it, when it has one.
-    #[serde(default)]
-    pub name: Option<String>,
-}
-
 #[async_trait]
 pub trait MusicProvider: Send + Sync {
     fn name(&self) -> &'static str;
     fn slug(&self) -> &'static str;
-
-    /// Whether a stored account can be limited to one library of its server. Only such a
-    /// provider answers the other library calls.
-    fn has_libraries(&self) -> bool {
-        false
-    }
-    /// The library the stored account is limited to, or `None` when it reads the whole server.
-    /// It reads what is stored and asks the server nothing.
-    fn library(&self) -> Option<Library> {
-        None
-    }
-    /// Every library the stored account's server offers.
-    async fn libraries(&self) -> Result<Vec<Library>> {
-        anyhow::bail!("this provider has no libraries")
-    }
-    /// Keeps the library the stored account reads, or the whole server with `None`. It only
-    /// stores the choice, so a live session applies it once it is rebuilt.
-    fn choose_library(&self, _library: Option<Library>) -> Result<()> {
-        anyhow::bail!("this provider has no libraries")
-    }
 
     /// Forgets whatever the provider remembers about its last scan, so the next one reads
     /// everything again. Only a provider that scans files has anything to forget, and only a

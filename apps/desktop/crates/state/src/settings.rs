@@ -363,10 +363,6 @@ struct Values {
     /// until they go online again.
     offline_mode: bool,
     equalizer: bool,
-    /// The ten band gains an older Maple saved. Read once to seed the profiles when there are
-    /// none, never written back, and read leniently like the keys that replaced it.
-    #[serde(skip_serializing, deserialize_with = "equalizer::read_gains")]
-    equalizer_bands: Vec<f32>,
     /// The stored curves, kept even while `equalizer` is off. `equalizer_profile` picks the one
     /// that plays. Both read leniently, so a hand-edited mistake never makes the file unreadable.
     #[serde(deserialize_with = "equalizer::Profile::read_all")]
@@ -608,7 +604,6 @@ struct Appearance {
     reduce_motion: String,
     motion_pace: String,
     battery_saver: String,
-    theme_overrides: ThemeOverrides,
     fullscreen_controls_autohide: String,
     os_fullscreen: bool,
 }
@@ -662,7 +657,6 @@ impl Default for Values {
             offline_mode: false,
             cache_gb: crate::vault::CACHE_GB,
             equalizer: false,
-            equalizer_bands: Vec::new(),
             equalizer_profiles: Vec::new(),
             equalizer_profile: 0,
             equalizer_rules: Vec::new(),
@@ -908,7 +902,6 @@ impl Default for Appearance {
             reduce_motion: Stillness::default().id().to_owned(),
             motion_pace: Pace::default().id().to_owned(),
             battery_saver: Saver::default().id().to_owned(),
-            theme_overrides: ThemeOverrides::default(),
             fullscreen_controls_autohide: FullscreenControlsAutohide::Automatic.id().to_owned(),
             os_fullscreen: false,
         }
@@ -1563,12 +1556,11 @@ impl AppSettings {
             .clamp(0., ui::MAX_TRANSPARENCY)
     }
 
-    /// Combines the selected theme file with legacy overrides from `settings.json`.
+    /// The overrides of the selected theme file.
     pub fn theme_overrides(&self) -> ThemeOverrides {
-        let inline = &self.values.appearance.theme_overrides;
         self.theme_variant()
-            .map(|(_, variant)| variant.overrides.clone().merged(inline))
-            .unwrap_or_else(|| inline.clone())
+            .map(|(_, variant)| variant.overrides.clone())
+            .unwrap_or_default()
     }
 
     /// Writes the theme or family a link offered into the themes folder and selects it the way

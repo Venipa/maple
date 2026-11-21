@@ -98,8 +98,7 @@ pub const VOLUME_STEP: f32 = 0.05;
 const SEEK_STEP: Duration = Duration::from_secs(5);
 /// How long a pause may last before play reloads the track instead of resuming the engine. What
 /// an engine holds goes stale while paused, and resuming it plays out the queued audio and then
-/// reports the track as ended. Apple's license asks for renewal 13 minutes after it is issued,
-/// and that clock starts at the load rather than the pause, so this leaves room for a long track.
+/// reports the track as ended. A stream url can also expire while paused, so this leaves room for a long track.
 const STALE_PAUSE: Duration = Duration::from_secs(5 * 60);
 const TAPER_DB: f32 = 50.;
 /// A level this low counts as muted, matching the player's volume button.
@@ -248,8 +247,7 @@ pub enum PlaybackState {
 /// of the toast that says so, and a row that cannot play shows the same words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unreachable {
-    /// The track is downloaded, but the named provider opens its downloads only online, as
-    /// Apple Music does.
+    /// The track is downloaded, but the named provider opens its downloads only online.
     Download(SharedString),
     /// Offline mode keeps Maple from streaming.
     OfflineMode,
@@ -2624,9 +2622,8 @@ impl Playback {
         }));
     }
 
-    /// Changes how many gigabytes the cache of played tracks may take. A lower limit evicts
-    /// the least recently played tracks right away. Downloads do not count toward it, and
-    /// Spotify's own files do but only follow a new limit at its next sign-in.
+    /// the least recently played tracks right away. Downloads do not count toward it.
+    /// Downloads do not count toward it either.
     pub fn set_cache_gb(&mut self, gb: u32, cx: &mut Context<Self>) {
         let (low, high) = crate::vault::CACHE_GB_RANGE;
         let gb = gb.clamp(low, high);
@@ -2687,7 +2684,7 @@ impl Playback {
     }
 
     /// Turns caching played tracks on or off. Turning it off also removes every cached track,
-    /// and downloads stay. Spotify keeps its own files and follows at its next sign-in.
+    /// and downloads stay.
     pub fn set_keep_tracks(&mut self, on: bool, cx: &mut Context<Self>) {
         if self.keep_tracks == on {
             return;
@@ -3353,9 +3350,9 @@ fn throttle_wait(throttles: u8) -> Duration {
         .min(THROTTLE_CAP)
 }
 
-/// Drops an engine on a thread of its own. Spotify's waits for its player thread to end, which
-/// sits out an output device that takes CoreAudio ten seconds to give up on, so dropping it here
-/// would hold the window for as long.
+/// Drops an engine on a thread of its own. An engine waits for its player thread to end, which
+/// can sit out an output device that takes CoreAudio ten seconds to give up on, so dropping it
+/// here would hold the window for as long.
 fn retire(engine: Option<Box<dyn Player>>) {
     let Some(engine) = engine else {
         return;
