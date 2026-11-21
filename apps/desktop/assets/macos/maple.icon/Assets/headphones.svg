@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="1024" height="1024">
+<g transform="translate(14 14)"><clipPath id="band"><path d="M17 60C17 12 83 12 83 60H100V0H0V60Z"/></clipPath>
+<g clip-path="url(#band)"><path d="M38 31C31 22 19 13 13.5 17.5C8.5 22 10.5 35 17 50Z" fill="#ff8a65"/><path d="M38 31C31 22 19 13 13.5 17.5C8.5 22 10.5 35 17 50Z" fill="#ff8a65" transform="matrix(-1 0 0 1 100 0)"/><path d="M31.5 29.5C27 25 20 20.5 17.5 22.5C15 25 16 32 19.5 40Z" fill="#ffd3c2"/><path d="M31.5 29.5C27 25 20 20.5 17.5 22.5C15 25 16 32 19.5 40Z" fill="#ffd3c2" transform="matrix(-1 0 0 1 100 0)"/></g>
+<path d="M17 60C17 12 83 12 83 60" fill="none" stroke="#ff8a65" stroke-width="6" stroke-linecap="round"/>
+<rect x="8" y="50" width="16" height="26" rx="8" fill="#ff8a65"/><rect x="76" y="50" width="16" height="26" rx="8" fill="#ff8a65"/></g>
+</svg>
