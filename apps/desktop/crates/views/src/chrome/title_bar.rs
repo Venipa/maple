@@ -17,7 +17,7 @@ use crate::shared::powerbar::Powerbar;
 use i18n::t;
 use input::Refresh;
 use router::{Destination, Navigation, SettingsPage, navigate, open_settings};
-use state::{AppSettings, Maple};
+use state::{AppSettings, Maple, SessionState};
 
 const SYSTEM_ZOOMS: bool = cfg!(target_os = "windows");
 /// The rule between the current screen's controls and the account and sidebar segment.
@@ -266,6 +266,12 @@ impl TitleBar {
             .read(cx)
             .providers()
             .any(|info| info.active && info.guest);
+        let avatar = match session.read(cx).state() {
+            SessionState::SignedIn(profile) if session.read(cx).authenticated() => {
+                profile.avatar.clone().map(SharedString::from)
+            }
+            _ => None,
+        };
         let mut services: Vec<MenuItem> = session
             .read(cx)
             .connected()
@@ -297,6 +303,7 @@ impl TitleBar {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
                 Picker::icon("account", &self.popovers, "icons/circle-user-round.svg")
+                    .avatar(avatar)
                     .tooltip("tool-account")
                     .width(Picker::REGULAR)
                     .items(services)
