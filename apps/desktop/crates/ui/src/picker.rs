@@ -1,6 +1,7 @@
 use gpui::prelude::*;
 use gpui::{AnyElement, App, ClickEvent, Hsla, Pixels, SharedString, StyleRefinement, Window, px};
 
+use crate::artwork::Avatar;
 use crate::button::Button;
 use crate::menu::{Menu, MenuItem, TRIGGER_GAP};
 use crate::popover::{Open, Popover, Popovers};
@@ -23,6 +24,7 @@ pub struct Picker {
     name: Option<SharedString>,
     /// A small element drawn before the current choice on the trigger.
     leading: Option<AnyElement>,
+    avatar: Option<SharedString>,
     tooltip: Option<&'static str>,
     above: bool,
     tint: Option<Hsla>,
@@ -56,6 +58,7 @@ impl Picker {
             face: Face::Label(current.into()),
             name: None,
             leading: None,
+            avatar: None,
             tooltip: None,
             above: false,
             tint: None,
@@ -101,6 +104,12 @@ impl Picker {
     /// one before theirs.
     pub fn leading(mut self, leading: impl IntoElement) -> Self {
         self.leading = Some(leading.into_any_element());
+        self
+    }
+
+    /// Shows the picture at `url` in place of an icon face, which stays as its fallback.
+    pub fn avatar(mut self, url: Option<SharedString>) -> Self {
+        self.avatar = url;
         self
     }
 
@@ -210,6 +219,7 @@ impl RenderOnce for Picker {
             face,
             name,
             leading,
+            avatar,
             tooltip,
             above,
             tint,
@@ -241,9 +251,15 @@ impl RenderOnce for Picker {
             Face::Plain(label) => Button::new(SharedString::from(format!("{key}-picker")))
                 .label(label)
                 .outline(),
-            Face::Icon(icon) => Button::new(SharedString::from(format!("{key}-picker")))
-                .icon(icon)
-                .ghost(),
+            Face::Icon(icon) => {
+                let button = Button::new(SharedString::from(format!("{key}-picker"))).ghost();
+                match avatar {
+                    Some(url) => {
+                        button.leading(Avatar::new(Some(url)).size(px(16.)).fallback(icon))
+                    }
+                    None => button.icon(icon),
+                }
+            }
         };
         let button = button
             .steady()
