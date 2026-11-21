@@ -355,6 +355,8 @@ struct Values {
     normalisation: bool,
     gapless: bool,
     sponsorblock: bool,
+    /// The Videos card of Settings > Playback: off until the listener turns it on.
+    videos: crate::video::VideoSettings,
     /// Whether played tracks are kept, sealed, so playing one again downloads nothing.
     keep_tracks: bool,
     /// How many gigabytes the cache of played tracks may take. Downloads do not count.
@@ -695,6 +697,7 @@ impl Default for Values {
             normalisation: false,
             gapless: true,
             sponsorblock: false,
+            videos: crate::video::VideoSettings::default(),
             keep_tracks: true,
             offline_mode: false,
             cache_gb: crate::vault::CACHE_GB,
@@ -1721,6 +1724,17 @@ impl AppSettings {
 
     pub fn set_sponsorblock(&mut self, enabled: bool, cx: &mut Context<Self>) {
         self.values.sponsorblock = enabled;
+        self.schedule_save(cx);
+    }
+
+    /// Whether music videos are offered, how tall they stream and whether a metered connection
+    /// keeps to audio.
+    pub fn videos(&self) -> crate::video::VideoSettings {
+        self.values.videos
+    }
+
+    pub fn set_videos(&mut self, videos: crate::video::VideoSettings, cx: &mut Context<Self>) {
+        self.values.videos = videos;
         self.schedule_save(cx);
     }
 

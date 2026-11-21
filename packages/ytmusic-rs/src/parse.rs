@@ -1,6 +1,8 @@
 use serde_json::Value;
 
-use crate::models::{Album, AlbumKind, AlbumRef, ArtistRef, Playlist, Thumbnail, Track, TrackKind};
+use crate::models::{
+    Album, AlbumKind, AlbumRef, ArtistRef, Counterpart, Playlist, Thumbnail, Track, TrackKind,
+};
 use crate::nav::{Nav as _, find_all};
 use crate::util::{parse_clock, parse_year};
 
@@ -235,17 +237,60 @@ pub fn panel_track(item: &Value) -> Option<Track> {
 }
 
 fn panel_kind(renderer: &Value) -> TrackKind {
-    let video_type = renderer.str_at(&[
+    match video_type(renderer) {
+        Some("MUSIC_VIDEO_TYPE_ATV") | None => TrackKind::Song,
+        Some(_) => TrackKind::Video,
+    }
+}
+
+/// The `musicVideoType` a watch-next panel item plays as: `MUSIC_VIDEO_TYPE_ATV` for a song,
+/// `_OMV` or `_UGC` for a video.
+fn video_type(renderer: &Value) -> Option<&str> {
+    renderer.str_at(&[
         "navigationEndpoint",
         "watchEndpoint",
         "watchEndpointMusicSupportedConfigs",
         "watchEndpointMusicConfig",
         "musicVideoType",
-    ]);
-    match video_type {
-        Some("MUSIC_VIDEO_TYPE_ATV") | None => TrackKind::Song,
-        Some(_) => TrackKind::Video,
-    }
+    ])
+}
+
+/// The song and music video YouTube Music links to `video_id`, read from a watch-next answer.
+/// A track with a linked half sits in a `playlistPanelVideoWrapperRenderer`, as ytmusicapi
+/// reads it; one without has no counterpart. Two halves that are both videos are no pair.
+pub fn counterpart(next: &Value, video_id: &str) -> Option<Counterpart> {
+    find_renderers(next, "playlistPanelVideoWrapperRenderer")
+        .into_iter()
+        .find_map(|wrapper| {
+            let primary = wrapper.at(&["primaryRenderer", "playlistPanelVideoRenderer"])?;
+            let other = wrapper.at(&[
+                "counterpart",
+                "0",
+                "counterpartRenderer",
+                "playlistPanelVideoRenderer",
+            ])?;
+            let (primary_id, other_id) =
+                (primary.str_at(&["videoId"])?, other.str_at(&["videoId"])?);
+            if video_id != primary_id && video_id != other_id {
+                return None;
+            }
+            const SONG: &str = "MUSIC_VIDEO_TYPE_ATV";
+            let primary_is_song = match (video_type(primary), video_type(other)) {
+                (Some(SONG), _) => true,
+                (_, Some(SONG)) => false,
+                // An untyped primary beside a typed video is the song, as `panel_kind` reads it.
+                (None, Some(_)) => true,
+                _ => return None,
+            };
+            let (song_id, video_id) = match primary_is_song {
+                true => (primary_id, other_id),
+                false => (other_id, primary_id),
+            };
+            Some(Counterpart {
+                song_id: song_id.to_string(),
+                video_id: video_id.to_string(),
+            })
+        })
 }
 
 /// A video card from the artist page "Videos" carousel. Cards without a watch endpoint are
@@ -625,6 +670,72 @@ mod tests {
         assert_eq!(album.kind, AlbumKind::Album);
         assert_eq!(album.year, Some(2019));
         assert_eq!(album.artists[0].name, "Artist");
+    }
+
+    /// A watch-next item with a linked music video, shaped as YouTube Music sends it.
+    fn wrapper(primary: (&str, &str), other: (&str, &str)) -> Value {
+        let item = |(id, kind): (&str, &str)| {
+            json!({ "playlistPanelVideoRenderer": {
+                "videoId": id,
+                "navigationEndpoint": { "watchEndpoint": {
+                    "videoId": id,
+                    "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": {
+                        "musicVideoType": kind
+                    } }
+                } }
+            } })
+        };
+        json!({ "contents": { "singleColumnMusicWatchNextResultsRenderer": { "playlist": {
+            "playlistPanelRenderer": { "contents": [
+                { "playlistPanelVideoWrapperRenderer": {
+                    "primaryRenderer": item(primary),
+                    "counterpart": [ { "counterpartRenderer": item(other), "segmentMap": {} } ]
+                } },
+                { "playlistPanelVideoRenderer": { "videoId": "next1" } }
+            ] }
+        } } } })
+    }
+
+    #[test]
+    fn reads_the_counterpart_of_a_song() {
+        let next = wrapper(
+            ("song1", "MUSIC_VIDEO_TYPE_ATV"),
+            ("omv1", "MUSIC_VIDEO_TYPE_OMV"),
+        );
+        let pair = counterpart(&next, "song1").unwrap();
+        assert_eq!(
+            (pair.song_id.as_str(), pair.video_id.as_str()),
+            ("song1", "omv1")
+        );
+    }
+
+    #[test]
+    fn reads_the_counterpart_of_a_video() {
+        let next = wrapper(
+            ("omv1", "MUSIC_VIDEO_TYPE_OMV"),
+            ("song1", "MUSIC_VIDEO_TYPE_ATV"),
+        );
+        let pair = counterpart(&next, "omv1").unwrap();
+        assert_eq!(
+            (pair.song_id.as_str(), pair.video_id.as_str()),
+            ("song1", "omv1")
+        );
+    }
+
+    #[test]
+    fn no_counterpart_without_a_wrapper_or_for_another_track() {
+        let plain = json!({ "playlistPanelVideoRenderer": { "videoId": "song1" } });
+        assert_eq!(counterpart(&plain, "song1"), None);
+        let next = wrapper(
+            ("song1", "MUSIC_VIDEO_TYPE_ATV"),
+            ("omv1", "MUSIC_VIDEO_TYPE_OMV"),
+        );
+        assert_eq!(counterpart(&next, "other"), None);
+        let videos = wrapper(
+            ("ugc1", "MUSIC_VIDEO_TYPE_UGC"),
+            ("omv1", "MUSIC_VIDEO_TYPE_OMV"),
+        );
+        assert_eq!(counterpart(&videos, "ugc1"), None);
     }
 
     #[test]

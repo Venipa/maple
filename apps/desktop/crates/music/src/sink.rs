@@ -135,6 +135,12 @@ impl Cue {
         self.played.load(Ordering::Relaxed)
     }
 
+    /// Counts `samples` as drawn by the output, as a test stands in for one.
+    #[cfg(test)]
+    pub(crate) fn heard_for_test(&self, samples: u64) {
+        self.played.fetch_add(samples, Ordering::Relaxed);
+    }
+
     /// Decides a write: refused after a clear, reported when armed, plain otherwise. A clear
     /// that lands during the armed write wins, since that packet predates the seek behind it.
     pub(crate) fn admit(&self) -> bool {

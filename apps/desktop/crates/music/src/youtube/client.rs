@@ -536,6 +536,35 @@ impl MusicApi for YouTubeClient {
         explore::related(&self.api, track_id).await
     }
 
+    async fn video_stream(
+        &self,
+        track_id: &str,
+        max_height: u32,
+    ) -> Result<Option<crate::VideoSource>> {
+        let format = self.api.video_format(track_id, max_height).await?;
+        Ok(Some(crate::VideoSource {
+            url: format.url,
+            user_agent: format.user_agent,
+            mime: format.mime,
+            codec: format.codec,
+            width: format.width,
+            height: format.height,
+            fps: format.fps,
+            bitrate: format.bitrate,
+            content_length: format.content_length,
+            init_range: format.init_range,
+            index_range: format.index_range,
+        }))
+    }
+
+    async fn counterpart(&self, track_id: &str) -> Result<Option<crate::Counterpart>> {
+        let pair = self.api.counterpart(track_id).await?;
+        Ok(pair.map(|pair| crate::Counterpart {
+            song_id: pair.song_id,
+            video_id: pair.video_id,
+        }))
+    }
+
     async fn uploaded_tracks(&self) -> Result<Vec<Track>> {
         explore::uploaded_tracks(&self.api).await
     }

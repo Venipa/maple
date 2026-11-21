@@ -32,6 +32,15 @@ impl YtMusic {
             .and_then(crate::util::parse_clock)
     }
 
+    /// The song and music video YouTube Music links to `video_id`, for its Song | Video switch.
+    /// `None` when the track has no linked half.
+    pub async fn counterpart(&self, video_id: &str) -> Result<Option<crate::models::Counterpart>> {
+        let response = self
+            .execute("next", Client::Music, json!({ "videoId": video_id }))
+            .await?;
+        Ok(parse::counterpart(&response, video_id))
+    }
+
     pub async fn resolve_song(&self, track: &Track) -> Result<Option<Track>> {
         if !track.is_video() {
             return Ok(None);
