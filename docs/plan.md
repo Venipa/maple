@@ -107,7 +107,9 @@ Touches `views/src/chrome/title_bar.rs`, `chrome/sidebar_left.rs`, `shared/power
 
 | Item | Status |
 |---|---|
-| Picks (search, sidebar, settings layout, tab style, regrouping) | open |
+| Picks (search, sidebar, settings layout, tab style, regrouping) | done: 1A 2A 3B 4A 5A (mockup `shell-search-settings.html`) |
+| Shell part 1: title-bar search (1A), sidebar (2A), Explore, Library pill tabs + source chips, Uploads, pill tabs app-wide (4A) | built, uncommitted (`powerbar.rs` is now the title-bar field + dropdown; `youtube/explore.rs`, `state/explore.rs`, `screens/explore.rs`, `screens/library/mod.rs`, `ui/tabs.rs`); screenshots in `shots/` |
+| Settings rail (3B) and groups (5A) | open |
 
 ## App icon (Maple leaf)
 

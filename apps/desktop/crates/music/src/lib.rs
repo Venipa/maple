@@ -465,6 +465,41 @@ pub trait MusicApi: Send + Sync {
     async fn genre_cover(&self, _genre_id: &str) -> Result<Option<String>> {
         Ok(None)
     }
+
+    /// What YouTube suggests while `query` is being typed, best first. Defaults to none.
+    async fn search_suggestions(&self, _query: &str) -> Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+
+    /// The shelves of the provider's Explore landing page. Defaults to none.
+    async fn explore(&self) -> Result<Vec<GenreSection>> {
+        Ok(Vec::new())
+    }
+
+    /// The shelves of the provider's New releases page. Defaults to none.
+    async fn new_releases(&self) -> Result<Vec<GenreSection>> {
+        Ok(Vec::new())
+    }
+
+    /// The shelves of the provider's charts. Defaults to none.
+    async fn charts(&self) -> Result<Vec<GenreSection>> {
+        Ok(Vec::new())
+    }
+
+    /// The songs the account uploaded to the provider. Defaults to none.
+    async fn uploaded_tracks(&self) -> Result<Vec<Track>> {
+        Ok(Vec::new())
+    }
+
+    /// The releases the account uploaded, as albums. Defaults to none.
+    async fn uploaded_albums(&self) -> Result<Vec<Album>> {
+        Ok(Vec::new())
+    }
+
+    /// The artists the account's uploads are by. Defaults to none.
+    async fn uploaded_artists(&self) -> Result<Vec<SavedArtist>> {
+        Ok(Vec::new())
+    }
 }
 
 #[async_trait]

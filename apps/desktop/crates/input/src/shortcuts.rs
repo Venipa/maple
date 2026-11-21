@@ -231,7 +231,7 @@ const SHORTCUTS: &[Shortcut] = &[
         section: Section::Navigation,
         scope: Scope::Anywhere,
         bind: bind::<TogglePowerbar>,
-        defaults: &["cmd-k", "ctrl-k"],
+        defaults: &["cmd-k", "ctrl-k", "/"],
         mac: &[],
     },
     Shortcut {
@@ -240,7 +240,7 @@ const SHORTCUTS: &[Shortcut] = &[
         section: Section::Navigation,
         scope: Scope::Anywhere,
         bind: bind::<OpenFilter>,
-        defaults: &["/"],
+        defaults: &["cmd-shift-f", "ctrl-shift-f"],
         mac: &[],
     },
     Shortcut {
