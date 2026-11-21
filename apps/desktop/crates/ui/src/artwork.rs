@@ -929,6 +929,12 @@ impl Avatar {
         self.art = self.art.size(size);
         self
     }
+
+    /// The icon drawn in place of the picture while it loads or if it fails.
+    pub fn fallback(mut self, icon: impl Into<SharedString>) -> Self {
+        self.art = self.art.fallback(icon);
+        self
+    }
 }
 
 impl Styled for Avatar {
