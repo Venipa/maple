@@ -74,3 +74,25 @@ lyrics-source = Lyrics from { $source }
 lyrics-source-local = Lyrics from the local file
 lyrics-writers = Written by { $writers }
 lyrics-instrumental-break = Instrumental break
+
+# youtube music player
+player-like = Like
+player-unlike = Remove like
+player-dislike = Dislike
+player-undislike = Remove dislike
+player-more = More
+player-quiet = Quiet player
+player-expand = Open the player
+player-collapse = Close the player
+player-expanded = Player
+player-expanded-tabs = Player views
+player-tab-up-next = Up next
+player-tab-lyrics = Lyrics
+player-tab-related = Related
+player-related-empty = Related songs are not available for this track yet
+player-playing-from = Playing from
+player-playing-from-queue = Playing from your queue
+player-autoplay = Autoplay
+player-autoplay-detail = Similar songs play when the queue ends
+player-autoplay-off = Turn on Autoplay to see what plays next
+player-seek = Seek

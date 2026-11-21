@@ -84,6 +84,7 @@ enum Slot {
     Visualizer,
     VisualizerScreens,
     VisualizerAbsolute,
+    PlayerStyle,
     PlayerBarLayout,
     PlayerBarTransparent,
     PlayerBarTimeLeft,
@@ -741,6 +742,10 @@ impl SettingsView {
                 t!("settings-ambient-motion-detail"),
             ),
             Slot::Visualizer => (t!("settings-visualizer"), t!("settings-visualizer-detail")),
+            Slot::PlayerStyle => (
+                t!("settings-player-style"),
+                t!("settings-player-style-detail"),
+            ),
             Slot::PlayerBarLayout => (
                 t!("settings-player-bar-layout"),
                 t!("settings-player-bar-layout-detail"),
@@ -986,6 +991,7 @@ impl SettingsView {
             Slot::Ambient => self.ambient_row(cx),
             Slot::AmbientMotion => self.ambient_motion_row(cx),
             Slot::Visualizer => div().into_any_element(),
+            Slot::PlayerStyle => self.player_style_row(cx),
             Slot::PlayerBarLayout => div().into_any_element(),
             Slot::PlayerBarTransparent => self.player_bar_transparent_row(cx),
             Slot::PlayerBarTimeLeft => self.player_bar_time_left_row(cx),

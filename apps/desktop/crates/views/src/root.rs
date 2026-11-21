@@ -9,8 +9,8 @@ use input::{
 use router::{Destination, NavigationEvent, back, forward, navigate};
 use state::{
     ArtistDetail, Detail, GenreDetails, Genres, HistoryState, Home, Io, Library, LibraryState,
-    Maple, Network, Playback, Profile, Queue, Reconnected, SYSTEM_FONT, Scan, Search, Session,
-    SessionState, Shelf, SideTab, SongDetail,
+    Maple, Network, Playback, PlayerStyle, Profile, Queue, Reconnected, SYSTEM_FONT, Scan, Search,
+    Session, SessionState, Shelf, SideTab, SongDetail,
 };
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use ui::WindowFrame;
@@ -20,8 +20,8 @@ use ui::{
 };
 
 use crate::chrome::{
-    Busy, PlayerBar, SessionCode, SessionJoin, ThemeInvite, TitleBar, TitleBarEvent,
-    TitleBarOptions, ToastStack, Toolbar, Tooled,
+    Busy, Expanded, ExpandedTab, PlayerBar, SessionCode, SessionJoin, ThemeInvite, TitleBar,
+    TitleBarEvent, TitleBarOptions, ToastStack, Toolbar, Tooled,
 };
 use crate::screens::search::SearchView;
 use crate::screens::settings::SettingsHeader;
@@ -558,13 +558,35 @@ impl Root {
     }
 
     fn show_side(&self, tab: SideTab, cx: &mut Context<Self>) {
+        // The YouTube Music bar has no side panel buttons: the queue and lyrics shortcuts open the
+        // expanded player on the same tab.
+        if let Some(tab) = Self::player_tab(tab, cx) {
+            Expanded::show(tab, cx);
+            return;
+        }
         self.shells
             .workspace
             .update(cx, |workspace, cx| workspace.show_side(tab, cx));
     }
 
+    /// The tab of the expanded player a side panel shortcut stands for, while the YouTube Music
+    /// player is the style in use.
+    fn player_tab(tab: SideTab, cx: &App) -> Option<ExpandedTab> {
+        let youtube =
+            Maple::global(cx).settings.read(cx).player_style() == PlayerStyle::YouTubeMusic;
+        match (youtube, tab) {
+            (true, SideTab::Queue) => Some(ExpandedTab::UpNext),
+            (true, SideTab::Lyrics) => Some(ExpandedTab::Lyrics),
+            _ => None,
+        }
+    }
+
     /// Opens the right sidebar on `tab`, leaving it be when it already shows there.
     fn reveal_side(&self, tab: SideTab, cx: &mut Context<Self>) {
+        if let Some(tab) = Self::player_tab(tab, cx) {
+            Expanded::reveal(tab, cx);
+            return;
+        }
         self.shells
             .workspace
             .update(cx, |workspace, cx| workspace.reveal_side(tab, cx));
@@ -628,6 +650,10 @@ impl Root {
                     .fullscreen
                     .update(cx, |fullscreen, cx| fullscreen.focus(window, cx)),
             }
+            return;
+        }
+        if crate::chrome::expanded_shown(cx) {
+            Expanded::close(cx);
             return;
         }
         if let RootView::Fullscreen = self.view {

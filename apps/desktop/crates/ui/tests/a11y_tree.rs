@@ -39,9 +39,9 @@ use gpui::{
     div,
 };
 use ui::{
-    Button, Card, Checkbox, DraggedPin, Field, Form, Glowing as _, Input, OptionCard, OtpInput,
-    Pin, PinKind, Pinnable as _, Radio, RangeScrubber, RangeState, Scrubber, ScrubberState, Spot,
-    Theme, Toast,
+    ActiveTheme as _, Button, Card, Checkbox, DraggedPin, Field, Form, Glowing as _, Input,
+    OptionCard, OtpInput, Pin, PinKind, Pinnable as _, Radio, RangeScrubber, RangeState, Scrubber,
+    ScrubberState, Spot, Theme, Toast,
 };
 
 /// Formats what the frame builder would put in the tree for `element`.
@@ -433,6 +433,30 @@ async fn tab_button_reads_as_a_selected_tab(cx: &mut TestAppContext) {
             .iter()
             .any(|line| line.contains("selected=Some(true)")),
         "tab button does not say which tab is chosen: {lines:?}"
+    );
+}
+
+#[gpui::test]
+async fn chip_reads_as_a_selected_tab(cx: &mut TestAppContext) {
+    let lines = open_probe(cx, |window, cx| {
+        let element = Button::new("up-next")
+            .label("Up next")
+            .icon("icons/list-music.svg")
+            .chip(true, cx.theme())
+            .render(window, cx)
+            .into_element();
+        snapshot("chip", &element)
+    });
+    let lines = rendered(&lines, "chip");
+    assert!(
+        lines.iter().any(|line| line.contains("role=Tab")),
+        "chip reads as a plain button, the tab list loses its shape: {lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("selected=Some(true)") && line.contains("Up next")),
+        "chip does not say which tab is chosen: {lines:?}"
     );
 }
 

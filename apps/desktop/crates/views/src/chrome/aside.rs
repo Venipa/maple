@@ -23,8 +23,8 @@ use state::{
 use ui::{
     ActiveTheme as _, Avatar, Button, Card, DraggedPin, Edge, Glowing as _, Initials, Motion,
     Motioned as _, PREFETCH_REACH, Pin, Pinnable as _, Popup, Scrollbar, Scroller, Spot, Springs,
-    Tails as _, Text, Vacancy, drop_gap, drop_marker, ease_out_cubic, ease_out_expo, eyebrow,
-    faint, mix, prefetch, snapped, vacant,
+    Switch, Tails as _, Text, Vacancy, drop_gap, drop_marker, ease_out_cubic, ease_out_expo,
+    eyebrow, faint, mix, prefetch, snapped, vacant,
 };
 use unicode_bidi::{BidiClass, Direction};
 
@@ -36,6 +36,10 @@ use crate::shared::{effects, quiet};
 const QUEUE: &str = "queue";
 /// How many text heights across the picture of whoever queued a song is.
 const ADDER_FACE: f32 = 1.4;
+/// How large the Autoplay divider's mark draws, as a share of the body text.
+const MARK: f32 = 1.25;
+/// How much of its colour a suggestion keeps, since it is not part of the queue until it plays.
+const SUGGESTED: f32 = 0.62;
 const BULLET: SharedString = SharedString::new_static("·");
 const FADE: f32 = 96.;
 const REST: f32 = FADE * 0.75;
@@ -165,6 +169,8 @@ struct RowLook {
     drop_line: Option<Edge>,
     /// Whether the row is a song someone queued by hand, which names who did when it is known.
     queued: bool,
+    /// Whether the row is a suggestion Autoplay would add, drawn dimmed in the expanded player.
+    dimmed: bool,
 }
 
 /// What a drop onto the queue carried: drag within the app, or files from another program.
@@ -235,6 +241,9 @@ pub(crate) struct Aside {
     queue_track: Option<String>,
     anchor: bool,
     titled: bool,
+    /// Whether the panel is the expanded player's Up next: a "Playing from" header, the Autoplay
+    /// divider before the suggestions and the suggestions dimmed.
+    ytm: bool,
     aiming: bool,
     rested: Option<Pixels>,
     since: std::time::Instant,
@@ -344,6 +353,7 @@ impl Aside {
             queue_track: None,
             anchor: true,
             titled: true,
+            ytm: false,
             aiming: false,
             rested: None,
             since: std::time::Instant::now(),
@@ -381,6 +391,12 @@ impl Aside {
             settled: Vec::new(),
             was_settled: Vec::new(),
         }
+    }
+
+    /// Dresses the panel for the expanded player: untitled, with the Autoplay divider.
+    pub(crate) fn expanded(&mut self) {
+        self.titled = false;
+        self.ytm = true;
     }
 
     pub(crate) fn strip(&mut self) {
@@ -719,6 +735,7 @@ impl Aside {
             playing,
             drop_line,
             queued,
+            dimmed,
         } = look;
         let theme = *cx.theme();
         let queue_index = position.upcoming();
@@ -860,6 +877,7 @@ impl Aside {
             .aria_size_of_set(total)
             .relative()
             .min_w_0()
+            .when(dimmed, |this| this.opacity(SUGGESTED))
             .child(card)
             .when_some(drop_line, |this, edge| this.child(drop_marker(edge, cx)))
     }
@@ -902,8 +920,11 @@ impl Aside {
                     cx,
                 ))
             })
-            .when(!self.titled, |this| {
+            .when(!self.titled && !self.ytm, |this| {
                 this.justify_end().pr(theme.metrics.control + px(8.))
+            })
+            .when(self.ytm && self.tab == SideTab::Queue, |this| {
+                this.child(self.source_line(cx))
             })
             .when(self.tab == SideTab::Queue, |this| {
                 this.child(
@@ -911,9 +932,10 @@ impl Aside {
                         .flex()
                         .items_center()
                         .gap_1()
-                        // Only where a station exists to keep the queue going.
+                        // Only where a station exists to keep the queue going. The expanded
+                        // player has its Autoplay switch in the list instead.
                         .when(
-                            Maple::global(cx).session.read(cx).capabilities().radio,
+                            !self.ytm && Maple::global(cx).session.read(cx).capabilities().radio,
                             |this| {
                                 this.child(
                                     Button::new("toggle-radio")
@@ -958,6 +980,86 @@ impl Aside {
                         ),
                 )
             })
+    }
+
+    /// "Playing from NAME", linking to the collection the current track was queued from, or
+    /// "Playing from your queue" when it was queued on its own.
+    fn source_line(&self, cx: &mut Context<Self>) -> Div {
+        let from = self
+            .playback
+            .read(cx)
+            .shown_queue(cx)
+            .origin(cx)
+            .and_then(|origin| self.playing_from(&origin, cx));
+        let theme = *cx.theme();
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .min_w_0()
+            .overflow_hidden()
+            .text_size(theme.text(Text::Small))
+            .child(match from.is_some() {
+                true => {
+                    faint(cx).child(ui::spoken("player-playing-from", t!("player-playing-from")))
+                }
+                false => faint(cx).child(ui::spoken(
+                    "player-playing-queue",
+                    t!("player-playing-from-queue"),
+                )),
+            })
+            .when_some(from, |this, (name, place)| {
+                this.child(source_link(name, place, cx))
+            })
+    }
+
+    /// The divider between the queue and the songs Autoplay would add: an infinity mark, what
+    /// Autoplay does and its switch. It stands where the suggestions begin, or at the end of
+    /// the list while there are none.
+    fn autoplay_row(on: bool, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+        let theme = *cx.theme();
+        div()
+            .id("queue-autoplay")
+            .role(Role::Group)
+            .aria_label(t!("player-autoplay"))
+            .flex()
+            .items_center()
+            .gap_3()
+            .h(theme.metrics.list_row)
+            .mx_2()
+            .px_2()
+            .border_t_1()
+            .border_color(theme.border)
+            .child(
+                svg()
+                    .path(icons::path("icons/infinity.svg"))
+                    .size(theme.text(Text::Body) * MARK)
+                    .flex_none()
+                    .text_color(theme.muted_foreground),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(div().truncate().child(t!("player-autoplay")))
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(theme.text(Text::Small))
+                            .text_color(theme.muted_foreground)
+                            .child(t!("player-autoplay-detail")),
+                    ),
+            )
+            .child(
+                Switch::new("autoplay-switch", on)
+                    .name(t!("player-autoplay"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.playback
+                            .update(cx, |playback, cx| playback.toggle_radio(cx));
+                    })),
+            )
     }
 
     fn follow(&self, cx: &mut Context<Self>) -> Option<Div> {
@@ -1989,6 +2091,16 @@ impl Aside {
             .and_then(|origin| self.playing_from(&origin, cx));
         let drop_gap = self.drop_gap;
         let upcoming = sections.upcoming;
+        let ytm = self.ytm;
+        let autoplay = (ytm && Maple::global(cx).session.read(cx).capabilities().radio)
+            .then(|| self.playback.read(cx).radio());
+        // The divider takes the suggestions' heading's place, or follows the list while there are none.
+        let divider_at = autoplay.map(|_| {
+            (0..sections.len())
+                .find(|&at| sections.slot(at) == Some(Slot::Header("queue-similar")))
+                .unwrap_or(sections.len())
+        });
+        let extra = usize::from(divider_at == Some(sections.len()));
         let audible = listing.playing;
         // A uniform list only draws rows inside its padding, so the space under a see-through
         // player bar is made of blank rows, which keeps the songs scrolling under it drawn.
@@ -1996,13 +2108,16 @@ impl Aside {
 
         uniform_list(
             "queue-rows",
-            sections.len() + under + TAIL_ROWS,
+            sections.len() + extra + under + TAIL_ROWS,
             cx.processor(move |_, range: Range<usize>, window, cx| {
                 let reach = (range.len() as f32 * PREFETCH_REACH).ceil() as usize;
                 let near = (range.start.saturating_sub(reach)..range.start)
                     .chain(range.end..(range.end + reach).min(sections.len()));
                 let revision = listing.revision(cx);
                 let row = |index, cx: &mut Context<Self>| match sections.slot(index) {
+                    _ if divider_at == Some(index) => {
+                        Self::autoplay_row(autoplay.unwrap_or_default(), cx).into_any_element()
+                    }
                     None => div().into_any_element(),
                     Some(Slot::Header(key)) => {
                         let label = section_label(key, cx);
@@ -2042,6 +2157,8 @@ impl Aside {
                             playing: audible && position == QueuePosition::Current,
                             drop_line,
                             queued: sections.kind(position) == Some(state::QueueKind::Queued),
+                            dimmed: ytm
+                                && sections.kind(position) == Some(state::QueueKind::Suggested),
                         };
                         let place = track_place(&sections, position);
                         Self::row(track, index, position, revision, look, place, cx)

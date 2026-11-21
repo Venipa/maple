@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -567,6 +567,10 @@ pub struct Playback {
     station: Option<Station>,
     /// The fetch of the station's next stretch; done once it lands, so one runs at a time.
     topping: Option<Task<()>>,
+    /// The tracks the listener thumbed down this session, for the thumb to show lit.
+    disliked: HashSet<String>,
+    /// The rating request in flight.
+    rating: Option<Task<()>>,
     /// Continuations in a row that brought no track the queue had not already heard.
     dry: u8,
     /// The streaming engine's event pump; dropping it stops listening.
@@ -748,6 +752,8 @@ impl Playback {
             seeded: None,
             station: None,
             topping: None,
+            disliked: HashSet::new(),
+            rating: None,
             dry: 0,
             task: None,
             local_task: None,
@@ -1726,6 +1732,49 @@ impl Playback {
             true => self.suggest_similar(true, cx),
             false => self.forget_similar(cx),
         }
+    }
+
+    /// Whether the listener thumbed `id` down since the app started. YouTube keeps the rating,
+    /// but the app has no way to read it back, so it only knows its own.
+    pub fn disliked(&self, id: &str) -> bool {
+        self.disliked.contains(id)
+    }
+
+    /// Thumbs `id` down or takes the thumb back, lighting it at once and putting it back when
+    /// the provider refuses. Nothing happens for a track whose provider keeps no ratings.
+    pub fn toggle_dislike(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(client) = self.client_for(id, cx) else {
+            return;
+        };
+        if !self
+            .session
+            .read(cx)
+            .capabilities_of(crate::Shelf::of(id))
+            .dislike
+        {
+            return;
+        }
+        let id = id.to_owned();
+        let on = self.disliked.insert(id.clone());
+        if !on {
+            self.disliked.remove(&id);
+        }
+        cx.notify();
+        let sent = id.clone();
+        self.rating = Some(Io::global(cx).load(
+            async move { client.set_track_disliked(&sent, on).await },
+            move |this, result, cx| {
+                if let Err(error) = result {
+                    log::warn!("playback: cannot rate the track: {error:#}");
+                    match on {
+                        true => this.disliked.remove(&id),
+                        false => this.disliked.insert(id),
+                    };
+                    cx.notify();
+                }
+            },
+            cx,
+        ));
     }
 
     fn forget_similar(&mut self, cx: &mut Context<Self>) {

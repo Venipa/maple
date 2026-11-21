@@ -186,6 +186,11 @@ pub trait MusicApi: Send + Sync {
     }
 
     async fn set_track_saved(&self, track_id: &str, saved: bool) -> Result<()>;
+    /// Thumbs a track down, or takes the dislike back. Only a provider whose
+    /// `Capabilities::dislike` is on is asked.
+    async fn set_track_disliked(&self, _track_id: &str, _disliked: bool) -> Result<()> {
+        anyhow::bail!("disliking a track is not supported")
+    }
 
     /// Reads what the file itself says, for a provider whose tracks are files.
     async fn track_tags(&self, _track_id: &str) -> Result<TrackTags> {
@@ -848,6 +853,9 @@ pub struct Capabilities {
     pub follow_artists: bool,
     /// A track can seed a station, which is what fills the queue behind it.
     pub radio: bool,
+    /// The listener can thumb a track down through `set_track_disliked`. Off, the thumbs-down
+    /// stays hidden.
+    pub dislike: bool,
     /// Tracks carry a play count worth a column of its own.
     pub playcounts: bool,
     /// The provider keeps sidebar pins of its own, listed by `pin_targets` and changed
@@ -896,6 +904,7 @@ impl Capabilities {
     pub const ALL: Self = Self {
         follow_artists: true,
         radio: true,
+        dislike: true,
         playcounts: true,
         pins: false,
         playlist_covers: false,
@@ -914,6 +923,7 @@ impl Capabilities {
     pub const NONE: Self = Self {
         follow_artists: false,
         radio: false,
+        dislike: false,
         playcounts: false,
         pins: false,
         playlist_covers: false,

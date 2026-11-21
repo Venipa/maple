@@ -19,6 +19,22 @@ impl YtMusic {
         Ok(())
     }
 
+    /// Thumbs a track down, or takes the dislike back with `disliked` false. YouTube keeps one
+    /// rating per track, so a dislike replaces a like and removing it leaves the track unrated.
+    pub async fn dislike_track(&self, video_id: &str, disliked: bool) -> Result<()> {
+        let endpoint = match disliked {
+            true => "like/dislike",
+            false => "like/removelike",
+        };
+        self.execute(
+            endpoint,
+            Client::Music,
+            json!({ "target": { "videoId": video_id } }),
+        )
+        .await?;
+        Ok(())
+    }
+
     pub async fn rate_playlist(&self, playlist_id: &str, saved: bool) -> Result<()> {
         let endpoint = match saved {
             true => "like/like",
