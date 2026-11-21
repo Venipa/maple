@@ -7,14 +7,56 @@ pub use navigation::{Navigation, NavigationEvent};
 use gpui::{App, AppContext as _, Entity, Global, SharedString};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One pill tab of the library page, in the order the pills show them. Artists lists the merged
+/// library artists of every source, Subscriptions the channels the account follows, and Uploads
+/// what the account uploaded.
 pub enum LibraryTab {
+    Playlists,
     Songs,
     Albums,
-    Playlists,
     Artists,
+    Subscriptions,
+    Uploads,
 }
 
 impl LibraryTab {
+    /// The tabs, left to right.
+    pub const ALL: [Self; 6] = [
+        Self::Playlists,
+        Self::Songs,
+        Self::Albums,
+        Self::Artists,
+        Self::Subscriptions,
+        Self::Uploads,
+    ];
+
+    /// The tabs of a page that lists only the files on this computer.
+    pub const LOCAL: [Self; 4] = [Self::Playlists, Self::Songs, Self::Albums, Self::Artists];
+
+    /// The id the tab is announced and stored by.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Playlists => "playlists",
+            Self::Songs => "songs",
+            Self::Albums => "albums",
+            Self::Artists => "artists",
+            Self::Subscriptions => "subscriptions",
+            Self::Uploads => "uploads",
+        }
+    }
+
+    /// The Fluent key of the tab's name.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Playlists => "nav-playlists",
+            Self::Songs => "nav-songs",
+            Self::Albums => "nav-albums",
+            Self::Artists => "nav-artists",
+            Self::Subscriptions => "nav-subscriptions",
+            Self::Uploads => "nav-uploads",
+        }
+    }
+
     /// The glyph of what the tab lists, the same one a pin of that kind falls back to.
     pub const fn icon(self) -> &'static str {
         match self {
@@ -22,47 +64,43 @@ impl LibraryTab {
             Self::Albums => ui::PinKind::Album.icon(),
             Self::Playlists => ui::PinKind::Playlist.icon(),
             Self::Artists => ui::PinKind::Artist.icon(),
+            Self::Subscriptions => ui::PinKind::Artist.icon(),
+            Self::Uploads => "icons/upload.svg",
         }
     }
 }
 
-/// A row the sidebar can hide from Settings. The four library pages are rows of their own,
-/// each opening its page of the merged streaming and local library. History and Settings always
-/// sit in the account menu, so their rows are optional and stay out of the sidebar until asked for.
+/// A row the sidebar can hide from Settings. Library opens the pill tabs of the merged streaming
+/// and local library, and On this computer the same tabs over the local files only. History and
+/// Settings always sit in the account menu, so Settings stays out of the sidebar until asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NavEntry {
     Home,
-    Search,
-    Songs,
-    Albums,
-    Artists,
-    Playlists,
+    Explore,
+    Library,
+    Local,
     History,
     Settings,
     Pins,
 }
 
 impl NavEntry {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 7] = [
         Self::Home,
-        Self::Search,
+        Self::Explore,
+        Self::Library,
+        Self::Local,
         Self::History,
         Self::Settings,
-        Self::Songs,
-        Self::Albums,
-        Self::Artists,
-        Self::Playlists,
         Self::Pins,
     ];
 
     pub fn id(self) -> &'static str {
         match self {
             Self::Home => "home",
-            Self::Search => "search",
-            Self::Songs => "songs",
-            Self::Albums => "albums",
-            Self::Artists => "artists",
-            Self::Playlists => "playlists",
+            Self::Explore => "explore",
+            Self::Library => "library",
+            Self::Local => "local",
             Self::History => "history",
             Self::Settings => "settings",
             Self::Pins => "sidebar-pins",
@@ -72,11 +110,9 @@ impl NavEntry {
     pub fn key(self) -> &'static str {
         match self {
             Self::Home => "nav-home",
-            Self::Search => "nav-search",
-            Self::Songs => "nav-songs",
-            Self::Albums => "nav-albums",
-            Self::Artists => "nav-artists",
-            Self::Playlists => "nav-playlists",
+            Self::Explore => "nav-explore",
+            Self::Library => "nav-library",
+            Self::Local => "nav-local",
             Self::History => "nav-history",
             Self::Settings => "nav-settings",
             Self::Pins => "nav-pinned",
@@ -90,56 +126,50 @@ impl NavEntry {
     }
 }
 
+/// A page Maple can open on at launch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
     Home,
-    Search,
+    Explore,
+    Library,
+    Local,
     History,
-    Songs,
-    Albums,
-    Playlists,
-    Artists,
 }
 
 impl Screen {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 5] = [
         Self::Home,
-        Self::Search,
-        Self::Songs,
-        Self::Albums,
-        Self::Artists,
-        Self::Playlists,
+        Self::Explore,
+        Self::Library,
+        Self::Local,
         Self::History,
     ];
 
     pub fn id(self) -> &'static str {
         match self {
             Self::Home => "home",
-            Self::Search => "search",
+            Self::Explore => "explore",
+            Self::Library => "library",
+            Self::Local => "local",
             Self::History => "history",
-            Self::Songs => "songs",
-            Self::Albums => "albums",
-            Self::Playlists => "playlists",
-            Self::Artists => "artists",
         }
     }
 
     pub fn key(self) -> &'static str {
         match self {
             Self::Home => "nav-home",
-            Self::Search => "nav-search",
+            Self::Explore => "nav-explore",
+            Self::Library => "nav-library",
+            Self::Local => "nav-local",
             Self::History => "nav-history",
-            Self::Songs => "nav-songs",
-            Self::Albums => "nav-albums",
-            Self::Playlists => "nav-playlists",
-            Self::Artists => "nav-artists",
         }
     }
 
-    /// The screen a stored id names. The local music screen joined Songs, so its old id opens there.
+    /// The screen a stored id names. The four library pages and the local music screen became
+    /// tabs of Library, so their old ids open there.
     pub fn from_id(id: &str) -> Option<Self> {
         match id {
-            "imported" => Some(Self::Songs),
+            "imported" | "songs" | "albums" | "playlists" | "artists" => Some(Self::Library),
             id => Self::ALL.into_iter().find(|screen| screen.id() == id),
         }
     }
@@ -147,12 +177,10 @@ impl Screen {
     pub fn destination(self) -> Destination {
         match self {
             Self::Home => Destination::Home,
-            Self::Search => Destination::Search,
+            Self::Explore => Destination::Explore,
+            Self::Library => Destination::Library(LibraryTab::Playlists),
+            Self::Local => Destination::Local(LibraryTab::Songs),
             Self::History => Destination::History,
-            Self::Songs => Destination::Library(LibraryTab::Songs),
-            Self::Albums => Destination::Library(LibraryTab::Albums),
-            Self::Playlists => Destination::Library(LibraryTab::Playlists),
-            Self::Artists => Destination::Library(LibraryTab::Artists),
         }
     }
 }
@@ -359,8 +387,12 @@ impl SettingsTab {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Destination {
     Home,
+    /// New releases, charts and moods and genres.
+    Explore,
     History,
     Library(LibraryTab),
+    /// The library pages over the files on this computer only.
+    Local(LibraryTab),
     Album(SharedString),
     Song(SharedString),
     Playlist(SharedString),
@@ -391,7 +423,13 @@ impl Destination {
     /// Whether the sidebar row leading to `self` is lit while `other` is open. Every settings page
     /// lights the one Settings row, and every other row is lit only on its own page.
     pub fn same_section(&self, other: &Destination) -> bool {
-        (self.in_settings() && other.in_settings()) || self == other
+        (self.in_settings() && other.in_settings())
+            || matches!(
+                (self, other),
+                (Destination::Library(_), Destination::Library(_))
+                    | (Destination::Local(_), Destination::Local(_))
+            )
+            || self == other
     }
 
     /// Whether this destination is a settings page, the equalizer included.

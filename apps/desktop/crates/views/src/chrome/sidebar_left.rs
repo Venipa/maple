@@ -9,8 +9,8 @@ use ui::{
 use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Context, DragMoveEvent, Entity, FontWeight, MouseButton, MouseDownEvent,
-    Pixels, Point, Render, ScrollHandle, SharedString, svg,
+    AnyElement, App, Context, DragMoveEvent, Entity, MouseButton, MouseDownEvent, Pixels, Point,
+    Render, ScrollHandle, SharedString, svg,
 };
 use gpui::{Window, div, px};
 use music::Shape;
@@ -28,14 +28,23 @@ use crate::shared::playlist_editor::{Edit, PlaylistEditor};
 /// The one drag list the pinned section keeps, so a pin dropped anywhere in it lands in order.
 const PINS: &str = "sidebar-pins";
 
-/// The sidebar's navigation rows in order: the entry that can hide each, its icon and where it goes.
-/// Recents and then Settings sit right under Search, and the four library rows after them each
-/// open one page of the merged streaming and local library. Settings lives in the account menu of
-/// the title bar and shows here only when added. It opens on the settings page last visited
-/// rather than on the one named here.
-pub(crate) const NAV: [(NavEntry, &str, Destination); 8] = [
+/// The sidebar's navigation rows in order: the entry that can hide each, its icon and where it
+/// goes. Library opens on its Playlists tab and On this computer on its Songs tab. Settings lives
+/// in the account menu of the title bar and shows here only when added. It opens on the settings
+/// page last visited rather than on the one named here.
+pub(crate) const NAV: [(NavEntry, &str, Destination); 6] = [
     (NavEntry::Home, "icons/house.svg", Destination::Home),
-    (NavEntry::Search, "icons/search.svg", Destination::Search),
+    (NavEntry::Explore, "icons/compass.svg", Destination::Explore),
+    (
+        NavEntry::Library,
+        "icons/library-big.svg",
+        Destination::Library(LibraryTab::Playlists),
+    ),
+    (
+        NavEntry::Local,
+        "icons/monitor.svg",
+        Destination::Local(LibraryTab::Songs),
+    ),
     (
         NavEntry::History,
         "icons/rotate-ccw-clock.svg",
@@ -45,26 +54,6 @@ pub(crate) const NAV: [(NavEntry, &str, Destination); 8] = [
         NavEntry::Settings,
         "icons/settings.svg",
         Destination::Settings(SettingsPage::Providers),
-    ),
-    (
-        NavEntry::Songs,
-        LibraryTab::Songs.icon(),
-        Destination::Library(LibraryTab::Songs),
-    ),
-    (
-        NavEntry::Albums,
-        LibraryTab::Albums.icon(),
-        Destination::Library(LibraryTab::Albums),
-    ),
-    (
-        NavEntry::Artists,
-        LibraryTab::Artists.icon(),
-        Destination::Library(LibraryTab::Artists),
-    ),
-    (
-        NavEntry::Playlists,
-        LibraryTab::Playlists.icon(),
-        Destination::Library(LibraryTab::Playlists),
     ),
 ];
 
@@ -79,9 +68,6 @@ const ROW_GAP: Pixels = px(4.);
 /// The rail's side padding in rem, matching its `px_2`.
 const RAIL_INSET: f32 = 0.5;
 const BORDER: Pixels = px(1.);
-/// The side padding of a navigation row, which the library heading lines up with. It matches
-/// the regular `ui::Button`.
-const ROW_INSET: Pixels = px(12.);
 
 pub(crate) struct SidebarLeft {
     settings: Entity<AppSettings>,
@@ -320,75 +306,24 @@ impl SidebarLeft {
         cx.refresh_windows();
     }
 
-    /// The navigation entries the listener has not hidden, on the rail and in the full sidebar alike.
+    /// The navigation entries the listener has not hidden, on the rail and in the full sidebar
+    /// alike, with a gap before the pinned section.
     fn navigation(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let shown = |range: std::ops::Range<usize>, cx: &App| -> Vec<usize> {
-            range
-                .filter(|index| entry_shown(NAV[*index].0, self.settings.read(cx)))
-                .collect()
-        };
-        let top = shown(0..4, cx);
-        let library = shown(4..NAV.len(), cx);
         let mut rows = Vec::new();
-        if self.folded() {
-            for (group, indices) in [top, library]
-                .into_iter()
-                .filter(|indices| !indices.is_empty())
-                .enumerate()
-            {
-                if group > 0 {
-                    rows.push(self.divider(cx));
-                }
-                for index in indices {
-                    rows.push(self.nav(index, cx));
-                }
-            }
-            return rows;
-        }
-        for index in top {
-            rows.push(self.nav(index, cx));
-        }
-        if !library.is_empty() {
-            rows.push(self.section("sidebar-library", cx));
-            for index in library {
+        for (index, (entry, ..)) in NAV.iter().enumerate() {
+            if entry_shown(*entry, self.settings.read(cx)) {
                 rows.push(self.nav(index, cx));
             }
+        }
+        if !rows.is_empty() {
             rows.push(self.gap(cx));
         }
         rows
     }
 
-    /// A heading over a group of entries, set like a settings group's heading. It starts where
-    /// the glyphs of the rows below it start.
-    fn section(&self, key: &'static str, cx: &App) -> AnyElement {
-        let theme = cx.theme();
-
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .h(theme.metrics.control_small)
-            .pl(ROW_INSET)
-            .mt(theme.metrics.pad)
-            .child(ui::eyebrow(i18n::lookup(key, None), cx).font_weight(FontWeight::MEDIUM))
-            .into_any_element()
-    }
-
-    /// The space between the library rows and the pinned section under them.
+    /// The space between the navigation rows and the pinned section under them.
     fn gap(&self, cx: &App) -> AnyElement {
         div().h(cx.theme().metrics.pad).into_any_element()
-    }
-
-    /// A rule between two groups on the rail, where there is no room for a heading.
-    fn divider(&self, cx: &App) -> AnyElement {
-        let theme = cx.theme();
-
-        div()
-            .h(BORDER)
-            .mx_2()
-            .my_1()
-            .bg(theme.sidebar_border)
-            .into_any_element()
     }
 
     /// The pinned section: its header, and its entries once it is expanded.

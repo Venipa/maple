@@ -367,6 +367,13 @@ impl Button {
             .bg(fill)
     }
 
+    /// Draws the button as a chip of a tab bar, chosen while it was `selected`, which is how a
+    /// `TabBar` styles its items.
+    pub fn chipped(self, theme: &Theme) -> Self {
+        let selected = self.selected;
+        self.chip(selected, theme)
+    }
+
     /// Paints an active-state dot below the icon without changing the button's layout or hit area.
     pub fn indicator(mut self, indicator: bool) -> Self {
         self.indicator = indicator;

@@ -461,6 +461,26 @@ async fn chip_reads_as_a_selected_tab(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+async fn chipped_button_keeps_the_selection_it_was_given(cx: &mut TestAppContext) {
+    let lines = open_probe(cx, |window, cx| {
+        let element = Button::new("songs")
+            .label("Songs")
+            .selected(true)
+            .chipped(cx.theme())
+            .render(window, cx)
+            .into_element();
+        snapshot("chipped", &element)
+    });
+    let lines = rendered(&lines, "chipped");
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("role=Tab") && line.contains("selected=Some(true)")),
+        "a chipped tab does not say it is the chosen one: {lines:?}"
+    );
+}
+
+#[gpui::test]
 async fn button_advertises_expanded_and_toggled_state(cx: &mut TestAppContext) {
     let lines = open_probe(cx, |window, cx| {
         let element = Button::new("shuffle")

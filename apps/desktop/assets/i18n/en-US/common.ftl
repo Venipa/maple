@@ -53,10 +53,13 @@ runtime-minutes = { $minutes }m { $seconds }s
 runtime-hours = { $hours }h { $minutes }m
 
 # navigation
-nav-history = Recents
+nav-history = History
 nav-home = Home
 nav-search = Search
-nav-library = Your Library
+nav-library = Library
+nav-explore = Explore
+nav-subscriptions = Subscriptions
+nav-uploads = Uploads
 sidebar-library = Library
 nav-settings = Settings
 account-manage = Manage accounts
@@ -64,7 +67,7 @@ nav-songs = Songs
 nav-albums = Albums
 nav-playlists = Playlists
 nav-artists = Artists
-nav-local = Local Music
+nav-local = On this computer
 nav-back = Back
 nav-forward = Forward
 nav-trail = Navigation history
@@ -239,3 +242,10 @@ nav-return-top = Back to top
 
 # power
 wake-reason = Music is playing
+library-source = Source
+library-source-all = All
+library-source-streaming = YouTube Music
+library-source-local = On this computer
+library-no-uploads = No uploads yet. Songs you upload to YouTube Music show up here.
+explore-genres = Moods & genres
+explore-empty = Nothing to explore right now

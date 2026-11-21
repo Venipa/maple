@@ -7,7 +7,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Search sits in the middle of the title bar with YouTube suggestions and top results as you type. Ctrl+K or / focuses it from anywhere.
+- Explore page with new releases, charts and moods and genres.
+- Library has pill tabs for playlists, songs, albums, artists, subscriptions and uploads, a source filter, and a separate On this computer page.
+
 ### Changed
+
+- Tabs across the app are now pill chips.
+- The filter-the-page shortcut moved from / to Ctrl+Shift+F.
 
 - Renamed to Maple.
 - First launch now walks through signing in to YouTube Music, adding local folders and confirming your account.
