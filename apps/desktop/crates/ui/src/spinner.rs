@@ -1,39 +1,44 @@
-use std::time::{Duration, Instant};
+use std::f32::consts::TAU;
+use std::sync::OnceLock;
+use std::time::Instant;
 
 use gpui::prelude::*;
 use gpui::{
-    Animation, AnimationExt as _, App, ElementId, Pixels, SpringState, StyleRefinement, Svg,
-    Transformation, Window, percentage, px, svg,
+    App, Bounds, ElementId, Hsla, PathBuilder, Pixels, StyleRefinement, Window, canvas, div, point,
+    px,
 };
 
-use crate::motion::{self, Springs};
+use crate::motion;
 use crate::theme::ActiveTheme as _;
 
-/// How long one turn takes.
-const TURN: Duration = Duration::from_millis(900);
 /// The spinner's size, the same as a button's icon.
 const SIZE: Pixels = px(16.);
-/// How close to rest, in turns, a settling icon has to come before it counts as still.
-const REST: f32 = 0.002;
-/// How far short of the whole turn, in turns, a stopping icon hands over to its spring.
-const LEAD: f32 = 0.15;
-/// How long one turn of a `Spin` takes, quicker than the spinner so a stopping icon reaches
-/// its rest without a long run-on.
-const SPIN: Duration = Duration::from_millis(600);
+/// How many bars sit round the circle.
+const BARS: usize = 12;
+/// How long every bar takes to fade from lit to dim.
+const CYCLE: f32 = 1.2;
+/// How much later each bar starts than the one before it, in seconds.
+const STAGGER: f32 = 0.1;
+/// How dim a bar gets before it lights up again.
+const DIM: f32 = 0.25;
+/// Where a bar starts and ends along its radius, and its thickness, as fractions of the size.
+const INNER: f32 = 0.2304;
+const OUTER: f32 = 0.4704;
+const THICKNESS: f32 = 0.08;
 
-/// A turning arrow for work that has started and not answered yet. It holds still when the
-/// system asks for less motion.
+/// Twelve bars round a circle that light up in turn, for work that has started and not answered
+/// yet. It takes the text colour and holds on one frame when the system asks for less motion.
 #[derive(IntoElement)]
 pub struct Spinner {
     id: ElementId,
-    base: Svg,
+    base: gpui::Div,
 }
 
 impl Spinner {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            base: svg(),
+            base: div(),
         }
     }
 }
@@ -48,109 +53,93 @@ impl RenderOnce for Spinner {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self { id, mut base } = self;
         let overrides = std::mem::take(base.style());
+        let animated = motion::animates(cx);
 
-        let mut icon = base
-            .path(icons::path("icons/loader-circle.svg"))
+        let mut root = div()
+            .id(id)
+            .role(gpui::accesskit::Role::ProgressIndicator)
+            .aria_label(i18n::lookup("spinner-loading", None))
             .size(SIZE)
             .flex_none()
-            .text_color(cx.theme().muted_foreground);
-        icon.style().refine(&overrides);
-        match motion::animates(cx) {
-            true => icon
-                .with_animation(id, Animation::new(TURN).repeat(), |icon, turned| {
-                    icon.with_transformation(Transformation::rotate(percentage(turned)))
-                })
-                .into_any_element(),
-            false => icon.into_any_element(),
+            .text_color(cx.theme().foreground)
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        let color = window.text_style().color;
+                        paint(bounds, color, animated.then(elapsed).unwrap_or(0.), window);
+                        if animated {
+                            window.request_animation_frame();
+                        }
+                    },
+                )
+                .size_full(),
+            );
+        root.style().refine(&overrides);
+        root
+    }
+}
+
+/// Seconds since the first spinner was drawn, so every spinner on screen pulses in step.
+fn elapsed() -> f32 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_secs_f32()
+}
+
+/// How lit bar `index` is `seconds` in: it fades linearly from 1 to `DIM` over `CYCLE`, then
+/// jumps back, each bar `STAGGER` behind the one before it.
+fn opacity(index: usize, seconds: f32) -> f32 {
+    let delay = (index as f32 - BARS as f32) * STAGGER;
+    let along = (seconds - delay).rem_euclid(CYCLE) / CYCLE;
+    1. - (1. - DIM) * along
+}
+
+/// Draws the bars into `bounds` in `color`, lit as at `seconds`.
+fn paint(bounds: Bounds<Pixels>, color: Hsla, seconds: f32, window: &mut Window) {
+    let size = bounds.size.width.min(bounds.size.height);
+    let center = bounds.center();
+    for index in 0..BARS {
+        let angle = index as f32 / BARS as f32 * TAU;
+        let (sin, cos) = angle.sin_cos();
+        let corner = |radial: f32, across: f32| {
+            let (radial, across) = (radial * size, across * size);
+            point(
+                center.x + radial * cos - across * sin,
+                center.y + radial * sin + across * cos,
+            )
+        };
+        let half = THICKNESS / 2.;
+        let mut path = PathBuilder::fill();
+        path.add_polygon(
+            &[
+                corner(INNER, -half),
+                corner(OUTER, -half),
+                corner(OUTER, half),
+                corner(INNER, half),
+            ],
+            true,
+        );
+        if let Ok(path) = path.build() {
+            window.paint_path(path, color.opacity(opacity(index, seconds)));
         }
     }
 }
 
-/// The angle of an icon that turns while work runs and springs to rest when the work ends. The
-/// owner calls `start` and `stop` as the work comes and goes and reads `turn` on every render.
-#[derive(Default)]
-pub struct Spin {
-    phase: Phase,
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-#[derive(Default)]
-enum Phase {
-    #[default]
-    Still,
-    /// Turning since `origin`, the moment it would have stood at rest.
-    Turning { origin: Instant },
-    /// Still turning from `origin` until `LEAD` short of the whole turn `to`, then springing the
-    /// rest of the way, which takes `span`.
-    Settling {
-        origin: Instant,
-        to: f32,
-        span: Duration,
-    },
-}
-
-impl Spin {
-    /// Starts turning, or carries on from the angle a settling icon has reached.
-    pub fn start(&mut self) {
-        let turned = match self.phase {
-            Phase::Turning { .. } => return,
-            Phase::Still => 0.,
-            Phase::Settling { .. } => self.angle().rem_euclid(1.),
-        };
-        self.phase = Phase::Turning {
-            origin: Instant::now() - SPIN.mul_f32(turned),
-        };
-    }
-
-    /// Lets a turning icon run on to the next whole turn at least `LEAD` ahead and spring into
-    /// it, so it slows down, overshoots a little and swings back without a jolt.
-    pub fn stop(&mut self) {
-        let Phase::Turning { origin } = self.phase else {
-            return;
-        };
-        self.phase = Phase::Settling {
-            origin,
-            to: (self.angle() + LEAD).ceil(),
-            span: Springs::SETTLE.settle_time(landing(), 0., REST),
-        };
-    }
-
-    /// The angle now in turns. It asks for another frame while the icon moves and stays at rest
-    /// when the system asks for less motion.
-    pub fn turn(&mut self, window: &Window, cx: &App) -> f32 {
-        if !motion::animates(cx) {
-            self.phase = Phase::Still;
-        }
-        if let Phase::Settling { origin, to, span } = self.phase
-            && origin.elapsed() >= SPIN.mul_f32(to - LEAD) + span
-        {
-            self.phase = Phase::Still;
-        }
-        if !matches!(self.phase, Phase::Still) {
-            window.request_animation_frame();
-        }
-        self.angle()
-    }
-
-    fn angle(&self) -> f32 {
-        let turns = |origin: Instant| origin.elapsed().as_secs_f32() / SPIN.as_secs_f32();
-        match self.phase {
-            Phase::Still => 0.,
-            Phase::Turning { origin } => turns(origin),
-            Phase::Settling { origin, to, .. } => match turns(origin) - (to - LEAD) {
-                coasting if coasting < 0. => turns(origin),
-                landed => {
-                    let since = landed * SPIN.as_secs_f32();
-                    to + Springs::SETTLE.step(landing(), 0., since).position
-                }
-            },
+    #[test]
+    fn the_lead_bar_is_lit_and_the_next_one_has_just_dimmed() {
+        assert!((opacity(0, 0.) - 1.).abs() < 1e-4);
+        assert!(opacity(1, 0.) < opacity(11, 0.));
+        for index in 0..BARS {
+            assert!((DIM..=1.).contains(&opacity(index, 0.37)));
         }
     }
-}
 
-/// Where the settling spring takes over: `LEAD` short of the target, at the turning speed.
-fn landing() -> SpringState {
-    SpringState {
-        position: -LEAD,
-        velocity: 1. / SPIN.as_secs_f32(),
+    #[test]
+    fn a_bar_repeats_every_cycle() {
+        assert!((opacity(3, 0.2) - opacity(3, 0.2 + CYCLE)).abs() < 1e-4);
     }
 }

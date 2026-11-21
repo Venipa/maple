@@ -1,13 +1,11 @@
 use std::cell::RefCell;
-use std::f32::consts::TAU;
 use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, ClickEvent, Div, ElementId, FontWeight, HoverListenerMode, Hsla,
     Interactivity, MouseButton, Pixels, SharedString, Stateful, StyleRefinement, Svg,
-    TextStyleRefinement, Transformation, Window, canvas, div, point, px, radians, relative, size,
-    svg,
+    TextStyleRefinement, Transformation, Window, canvas, div, point, px, relative, size, svg,
 };
 
 use crate::glass::{GLASS_BLUR, blurring, frost};
@@ -125,7 +123,6 @@ pub struct Button {
     frosted: bool,
     /// Whether the button keeps its size when pressed.
     steady: bool,
-    turn: f32,
     /// Whether a swapped icon fades into the one it replaces in place, with no pop.
     blend: bool,
     /// The side the icon leaves towards on a click, for a button whose icon rides a belt.
@@ -170,7 +167,6 @@ impl Button {
             hoverless: false,
             frosted: false,
             steady: false,
-            turn: 0.,
             blend: false,
             belt: None,
             hovered: None,
@@ -428,12 +424,6 @@ impl Button {
         self
     }
 
-    /// Rotates the icon by `turn` of a full turn, for an owner that animates it with `Spin`.
-    pub fn turned(mut self, turn: f32) -> Self {
-        self.turn = turn;
-        self
-    }
-
     pub fn tooltip(mut self, key: impl Into<SharedString>) -> Self {
         self.tooltip = Some((key.into(), Perch::Below));
         self
@@ -521,7 +511,6 @@ impl RenderOnce for Button {
             hoverless,
             frosted,
             steady,
-            turn,
             blend,
             belt,
             hovered,
@@ -891,17 +880,10 @@ impl RenderOnce for Button {
                         let coming = glyph(
                             path.clone(),
                             tinted(moved * moved),
-                            turn,
                             popped(moved),
                             travel * (moved - 1.),
                         );
-                        let going = glyph(
-                            path,
-                            tinted(left * left),
-                            turn,
-                            popped(left),
-                            travel * moved,
-                        );
+                        let going = glyph(path, tinted(left * left), popped(left), travel * moved);
                         this.child(
                             div()
                                 .relative()
@@ -916,15 +898,13 @@ impl RenderOnce for Button {
                         // one of the two is always whole.
                         let (shown, gone) = match blend {
                             true => (
-                                glyph(path, tinted(pop * 2.), turn, 1., still),
-                                leaving.map(|(old, left)| {
-                                    glyph(old, tinted(left * 2.), turn, 1., still)
-                                }),
+                                glyph(path, tinted(pop * 2.), 1., still),
+                                leaving.map(|(old, left)| glyph(old, tinted(left * 2.), 1., still)),
                             ),
                             false => (
-                                glyph(path, tinted(pop), turn, popped(pop), still),
+                                glyph(path, tinted(pop), popped(pop), still),
                                 leaving.map(|(old, left)| {
-                                    glyph(old, tinted(left), turn, popped(left), still)
+                                    glyph(old, tinted(left), popped(left), still)
                                 }),
                             ),
                         };
@@ -1064,18 +1044,16 @@ impl RenderOnce for Button {
     }
 }
 
-/// The button's icon in `color`, turned by `turn` of a full turn, drawn at `scale` of its size
-/// and moved `shift` sideways from its place.
-fn glyph(path: SharedString, color: Hsla, turn: f32, scale: f32, shift: Pixels) -> Svg {
+/// The button's icon in `color`, drawn at `scale` of its size and moved `shift` sideways from
+/// its place.
+fn glyph(path: SharedString, color: Hsla, scale: f32, shift: Pixels) -> Svg {
     svg()
         .path(icons::path(path))
         .size(ICON)
         .flex_none()
         .text_color(color)
         .with_transformation(
-            Transformation::rotate(radians(turn * TAU))
-                .with_scaling(size(scale, scale))
-                .with_translation(point(shift, Pixels::ZERO)),
+            Transformation::scale(size(scale, scale)).with_translation(point(shift, Pixels::ZERO)),
         )
 }
 
