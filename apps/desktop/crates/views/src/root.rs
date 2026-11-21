@@ -20,8 +20,8 @@ use ui::{
 };
 
 use crate::chrome::{
-    Busy, Expanded, ExpandedTab, PlayerBar, SessionCode, SessionJoin, ThemeInvite, TitleBar,
-    TitleBarEvent, TitleBarOptions, ToastStack, Toolbar, Tooled,
+    Busy, Expanded, ExpandedTab, ExpandedWash, PlayerBar, SessionCode, SessionJoin, ThemeInvite,
+    TitleBar, TitleBarEvent, TitleBarOptions, ToastStack, Toolbar, Tooled,
 };
 use crate::screens::explore::ExploreView;
 use crate::screens::search::SearchView;
@@ -156,6 +156,8 @@ pub struct Root {
     io: Io,
     login: Entity<LoginView>,
     title_bar: Entity<TitleBar>,
+    /// The expanded player's cover tint, drawn behind the whole window while it is open.
+    wash: Entity<ExpandedWash>,
     ambient: Entity<Ambient>,
     /// The question before a linked theme is installed, drawn over whichever shell is up.
     theme_invite: Entity<ThemeInvite>,
@@ -320,6 +322,7 @@ impl Root {
         let ambient = cx.new(Ambient::new);
 
         let title_bar = cx.new(TitleBar::new);
+        let wash = cx.new(|cx| ExpandedWash::new(playback.clone(), cx));
         cx.subscribe(&title_bar, |this, _, event, cx| match event {
             TitleBarEvent::ToggleSidebar => this
                 .shells
@@ -394,6 +397,7 @@ impl Root {
             io,
             login,
             title_bar,
+            wash,
             shells: Shells {
                 workspace,
                 fullscreen,
@@ -1575,6 +1579,11 @@ impl Render for Root {
             }))
             .on_action(
                 cx.listener(|this, _: &ShowMembers, _, cx| this.reveal_side(SideTab::Members, cx)),
+            )
+            // The expanded player's tint reaches the title bar and the chrome too, which frost over it.
+            .when(
+                matches!(self.view, RootView::Workspace) && !show_sign_in,
+                |this| this.child(div().absolute().inset_0().child(self.wash.clone())),
             )
             // The ambient background sits behind everything, title bar included.
             .when(ambient && !opening, |this| this.child(self.ambient.clone()))
