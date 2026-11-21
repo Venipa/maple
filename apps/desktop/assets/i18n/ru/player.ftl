@@ -29,7 +29,6 @@ player-fullscreen-leave = Выйти из полноэкранного режи�
 devices-jam-host = Организатор
 devices-jam-you = Вы
 devices-jam-remove = Убрать
-}
 player-sessions = Сессии
 devices-session-start = Начать сессию
 devices-session-join = Присоединиться к сессии…

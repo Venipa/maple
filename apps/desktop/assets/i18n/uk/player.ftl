@@ -29,7 +29,6 @@ player-fullscreen-leave = Вийти з повноекранного режим�
 devices-jam-host = Організатор
 devices-jam-you = Ви
 devices-jam-remove = Вилучити
-}
 fullscreen-artwork = Обкладинка
 
 # play button
