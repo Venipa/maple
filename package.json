@@ -10,6 +10,8 @@
     "dev": "bun run --filter @ytm-maple/desktop dev",
     "build": "bun run --filter @ytm-maple/desktop build",
     "check": "bun run --filter @ytm-maple/desktop check",
-    "dev:hot": "bun run --filter @ytm-maple/desktop dev:hot"
+    "dev:hot": "bun run --filter @ytm-maple/desktop dev:hot",
+    "web:dev": "bun run --filter @ytm-maple/web dev",
+    "web:build": "bun run --filter @ytm-maple/web build"
   }
 }
