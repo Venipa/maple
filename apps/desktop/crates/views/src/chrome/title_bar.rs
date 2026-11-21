@@ -2,22 +2,22 @@
 use gpui::Decorations;
 use gpui::accesskit::Role;
 use gpui::prelude::*;
-use gpui::{AnyElement, App, Bounds, SharedString, Window, div, px};
+use gpui::{AnyElement, App, Bounds, Window, div, px};
 use gpui::{
     AnyView, Context, Entity, EventEmitter, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Render,
 };
 use ui::TrafficLightControls;
 use ui::WindowControls;
-use ui::{ActiveTheme as _, Button, MenuItem, Picker, Popovers, Spinner};
+use ui::{ActiveTheme as _, Button, Popovers, Spinner};
 
 use crate::chrome::SidebarRight;
+use crate::chrome::account_menu::AccountMenu;
 use crate::chrome::downloads::DownloadsButton;
 use crate::shared::powerbar::Powerbar;
-use i18n::t;
 use input::Refresh;
-use router::{Destination, Navigation, SettingsPage, navigate, open_settings};
-use state::{AppSettings, Maple, SessionState};
+use router::{Destination, Navigation};
+use state::{AppSettings, Maple};
 
 const SYSTEM_ZOOMS: bool = cfg!(target_os = "windows");
 /// The rule between the current screen's controls and the account and sidebar segment.
@@ -90,6 +90,8 @@ pub(crate) struct TitleBar {
     downloads: Entity<DownloadsButton>,
     /// The account menu's group, so it closes when another of the bar's menus opens.
     popovers: Popovers,
+    /// The account menu's submenus and scrollbars.
+    account_menu: AccountMenu,
     /// How far the middle of the bar is narrowed from its left (positive) or right (negative)
     /// edge so the search field lands on the window's centre, whatever the controls on either
     /// side take. Measured from the field's own place, so it settles in a frame or two.
@@ -121,6 +123,7 @@ impl TitleBar {
             busy: None,
             downloads: cx.new(DownloadsButton::new),
             popovers: Popovers::default(),
+            account_menu: AccountMenu::new(cx),
             centring: Pixels::ZERO,
         }
     }
@@ -265,44 +268,13 @@ impl TitleBar {
     /// The account button and the menu it opens: managing the YouTube Music accounts, then
     /// History and Settings. With one service there is nothing to switch between here.
     fn account(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let session = Maple::global(cx).session.clone();
-        let avatar = match session.read(cx).state() {
-            SessionState::SignedIn(profile) if session.read(cx).authenticated() => {
-                profile.avatar.clone().map(SharedString::from)
-            }
-            _ => None,
-        };
-
         div()
             .flex()
             .flex_none()
             .items_center()
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(
-                Picker::icon("account", &self.popovers, "icons/circle-user-round.svg")
-                    .avatar(avatar)
-                    .tooltip("tool-account")
-                    .width(Picker::REGULAR)
-                    .item(
-                        MenuItem::new("account-manage", t!("account-manage"))
-                            .icon("icons/user-round.svg")
-                            .on_click(|_, _, cx| {
-                                navigate(Destination::Settings(SettingsPage::Account), cx)
-                            }),
-                    )
-                    .item(MenuItem::separator("account-pages"))
-                    .item(
-                        MenuItem::new("account-history", t!("nav-history"))
-                            .icon("icons/rotate-ccw-clock.svg")
-                            .on_click(|_, _, cx| navigate(Destination::History, cx)),
-                    )
-                    .item(
-                        MenuItem::new("account-settings", t!("nav-settings"))
-                            .icon("icons/settings.svg")
-                            .on_click(|_, _, cx| open_settings(cx)),
-                    ),
-            )
+            .child(self.account_menu.picker(&self.popovers, cx))
     }
 
     /// The thin upright rule that sets the account and sidebar segment apart from the controls
