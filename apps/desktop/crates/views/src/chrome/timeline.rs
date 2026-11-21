@@ -56,6 +56,8 @@ struct Drawn {
     fill: i64,
     seekable: bool,
     time_left: bool,
+    look: ui::SeekStyle,
+    playing: bool,
 }
 
 impl Timeline {
@@ -120,6 +122,8 @@ impl Timeline {
             fill: (at * travel * self.scale).round() as i64,
             seekable: playback.shown_track(cx).is_some(),
             time_left: self.settings.read(cx).player_bar_time_left(),
+            look: self.settings.read(cx).seek_style(),
+            playing: playback.wants_playing(),
         }
     }
 
@@ -154,6 +158,8 @@ impl Render for Timeline {
         let (elapsed, total) = playback.shown_time(cx);
         let progress = self.pending.unwrap_or_else(|| fraction(elapsed, total));
         let time_left = self.settings.read(cx).player_bar_time_left();
+        let look = self.settings.read(cx).seek_style();
+        let playing = playback.wants_playing();
         let clock_width = clock_text * clock_ems(total, time_left);
 
         let bubble = self
@@ -189,6 +195,8 @@ impl Render for Timeline {
                                 theme.foreground.opacity(0.4),
                             )
                             .enabled(seekable)
+                            .look(look)
+                            .playing(playing)
                             .edge()
                             .knob(self.over.or(self.pending).is_some())
                             .when_some(bubble, |this, (at, text)| this.bubble(at, text))
@@ -236,6 +244,8 @@ impl Render for Timeline {
                             theme.foreground.opacity(0.4),
                         )
                         .enabled(seekable)
+                        .look(look)
+                        .playing(playing)
                         .when_some(bubble, |this, (at, text)| this.bubble(at, text))
                         .on_move(cx.listener(|this, fraction: &f32, _, cx| {
                             this.pending = Some(*fraction);
