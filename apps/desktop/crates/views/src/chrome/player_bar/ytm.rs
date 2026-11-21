@@ -229,5 +229,5 @@ fn guarded(part: impl IntoElement) -> Div {
 
 /// Whether the player bar draws the YouTube Music layout.
 pub(crate) fn is_youtube(cx: &App) -> bool {
-    Maple::global(cx).settings.read(cx).player_style() == PlayerStyle::YouTubeMusic
+    Maple::global(cx).settings.read(cx).player_style() != PlayerStyle::Quiet
 }

@@ -23,6 +23,13 @@ const QUEUE_MAX: f32 = 620.;
 const PAIR_GAP: f32 = 56.;
 /// The share of the height the cover may take when the player stacks.
 const STACKED_SHARE: f32 = 0.4;
+/// The width the Big cover style gives the queue column, the share of the content the Wide queue
+/// cover takes, how strongly the immersive style washes the view with the cover colour and how
+/// opaque its frosted queue panel is.
+const BIG_QUEUE: f32 = 520.;
+const WIDE_COVER_SHARE: f32 = 0.34;
+const IMMERSIVE_TINT: f32 = 0.7;
+const FROST: f32 = 0.55;
 /// How far below its place the player starts, as a share of its height, when it slides up.
 const RISE: f32 = 0.12;
 
@@ -280,14 +287,28 @@ impl Render for ExpandedPlayer {
             - theme.metrics.title_bar
             - PlayerBar::height(window, cx)
             - pad * 2.;
-        let cover = match side_by_side {
-            // leave room under the cover for the title and artists
-            true => px(COVER_MAX)
-                .min((content - pad * 2. - px(PAIR_GAP)) * 0.45)
-                .min(height - theme.metrics.list_row * 2.)
-                .max(theme.metrics.cover),
-            false => (content - pad * 2.)
+        let style = self.settings.read(cx).player_style();
+        let immersive = style == PlayerStyle::Immersive;
+        let big = style == PlayerStyle::BigCover;
+        let columns = matches!(style, PlayerStyle::WideQueue | PlayerStyle::Immersive);
+        self.up_next
+            .update(cx, |aside, cx| aside.set_columns(columns, cx));
+        // leave room under the cover for the title and artists
+        let fits = height - theme.metrics.list_row * 2.;
+        let cover = match (side_by_side, style) {
+            (false, _) => (content - pad * 2.)
                 .min(height * STACKED_SHARE)
+                .max(theme.metrics.cover),
+            (true, PlayerStyle::WideQueue | PlayerStyle::Immersive) => px(COVER_MAX)
+                .min(content * WIDE_COVER_SHARE)
+                .min(fits)
+                .max(theme.metrics.cover),
+            (true, PlayerStyle::BigCover) => (content - pad * 2. - px(BIG_QUEUE) - px(PAIR_GAP))
+                .min(fits)
+                .max(theme.metrics.cover),
+            (true, _) => px(COVER_MAX)
+                .min((content - pad * 2. - px(PAIR_GAP)) * 0.45)
+                .min(fits)
                 .max(theme.metrics.cover),
         };
         let tint = self
@@ -298,6 +319,12 @@ impl Render for ExpandedPlayer {
             .and_then(|cover| ui::cover_palette(&cover, cx))
             .and_then(|palette| palette.primary);
         let wash = |color: Hsla, share: f32| color.opacity(share);
+        // The immersive style has no image blur to draw from, so the cover's colour floods the
+        // whole view instead of a corner.
+        let (strength, reach) = match immersive {
+            true => (IMMERSIVE_TINT, 1.),
+            false => (TINT, 0.75),
+        };
 
         let bottom = Chrome::bottom(cx);
         let player = div()
@@ -313,7 +340,12 @@ impl Render for ExpandedPlayer {
             .flex()
             .when_else(
                 side_by_side,
-                |this| this.flex_row().justify_center().gap(px(PAIR_GAP)),
+                |this| {
+                    this.flex_row().gap(px(PAIR_GAP)).when(
+                        !matches!(style, PlayerStyle::WideQueue | PlayerStyle::Immersive),
+                        |this| this.justify_center(),
+                    )
+                },
                 |this| this.flex_col().gap(pad),
             )
             .p(pad)
@@ -322,21 +354,40 @@ impl Render for ExpandedPlayer {
                 this.child(div().absolute().top_0().left_0().right_0().bottom_0().bg(
                     linear_gradient(
                         135.,
-                        linear_color_stop(wash(tint, TINT), 0.),
-                        linear_color_stop(wash(tint, 0.), 0.75),
+                        linear_color_stop(wash(tint, strength), 0.),
+                        linear_color_stop(wash(tint, 0.), reach),
                     ),
                 ))
             })
-            .child(self.playing(cover, window, cx))
+            .child(match big && side_by_side {
+                true => div()
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .justify_center()
+                    .child(self.playing(cover, window, cx))
+                    .into_any_element(),
+                false => self.playing(cover, window, cx).into_any_element(),
+            })
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .flex_1()
                     .min_w_0()
                     .min_h_0()
                     .gap_3()
-                    .max_w(px(QUEUE_MAX))
+                    .map(|this| match (side_by_side, big) {
+                        (true, true) => this.flex_none().w(px(BIG_QUEUE)),
+                        (true, false) if !columns => this.flex_1().max_w(px(QUEUE_MAX)),
+                        _ => this.flex_1(),
+                    })
+                    .when(immersive, |this| {
+                        this.p(pad)
+                            .rounded(theme.radius)
+                            .border_1()
+                            .border_color(theme.border)
+                            .bg(theme.background.opacity(FROST))
+                    })
                     .child(self.tabs(tab, cx))
                     .child(div().flex_1().min_h_0().child(self.pane(tab, cx))),
             );
@@ -363,5 +414,5 @@ impl Render for ExpandedPlayer {
 /// Whether the workspace draws the expanded player: the YouTube Music style with it open.
 pub(crate) fn shown(cx: &App) -> bool {
     Expanded::is_open(cx)
-        && Maple::global(cx).settings.read(cx).player_style() == PlayerStyle::YouTubeMusic
+        && Maple::global(cx).settings.read(cx).player_style() != PlayerStyle::Quiet
 }
