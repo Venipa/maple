@@ -212,6 +212,10 @@ pub struct Search {
     io: Io,
     task: Option<Task<()>>,
     faces: Option<Task<()>>,
+    /// Whether a query also asks the provider what it suggests while typing.
+    suggesting: bool,
+    suggestions: Vec<String>,
+    hinting: Option<Task<()>>,
 }
 
 impl Search {
@@ -252,7 +256,21 @@ impl Search {
             io,
             task: None,
             faces: None,
+            suggesting: false,
+            suggestions: Vec::new(),
+            hinting: None,
         }
+    }
+
+    /// Makes every query ask the provider for its search suggestions too, kept in `suggestions`.
+    pub fn suggesting(mut self) -> Self {
+        self.suggesting = true;
+        self
+    }
+
+    /// What the provider suggests for the query, best first. Empty until it answers.
+    pub fn suggestions(&self) -> &[String] {
+        &self.suggestions
     }
 
     pub fn query(&self) -> &str {
@@ -286,6 +304,8 @@ impl Search {
 
     fn forget_results(&mut self) {
         self.task = None;
+        self.hinting = None;
+        self.suggestions.clear();
         self.faces = None;
         self.query.clear();
         self.served = None;
@@ -321,6 +341,8 @@ impl Search {
 
         if query.is_empty() {
             self.task = None;
+            self.hinting = None;
+            self.suggestions.clear();
             self.catalog.clear();
             self.served = Some(String::new());
             self.loading = false;
@@ -343,6 +365,7 @@ impl Search {
             cx.notify();
             return;
         }
+        self.hint(&query, linked.is_some(), cx);
         self.loading = true;
         cx.notify();
 
@@ -434,6 +457,33 @@ impl Search {
                 this.error =
                     (!trouble.is_empty() && this.catalog.is_empty()).then(|| trouble.join(" · "));
                 this.rank(cx);
+            })
+            .ok();
+        }));
+    }
+
+    /// Fetches the provider's suggestions for `query` when this search wants them, dropping the
+    /// old ones at once so a stale list never sits under a new query.
+    fn hint(&mut self, query: &str, linked: bool, cx: &mut Context<Self>) {
+        self.hinting = None;
+        self.suggestions.clear();
+        if !self.suggesting || linked {
+            return;
+        }
+        let Some(client) = self.session.read(cx).client() else {
+            return;
+        };
+        let (io, query) = (self.io.clone(), query.to_owned());
+        self.hinting = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(DEBOUNCE).await;
+            let asked = query.clone();
+            let found =
+                join(io.spawn(async move { client.search_suggestions(&asked).await })).await;
+            this.update(cx, |this, cx| {
+                if this.query == query {
+                    this.suggestions = found.unwrap_or_default();
+                    cx.notify();
+                }
             })
             .ok();
         }));

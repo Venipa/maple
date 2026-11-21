@@ -61,7 +61,13 @@ pub async fn search(api: &YtMusic, query: &str) -> Result<Vec<SavedArtist>> {
 
 /// An artist out of a library or search row. Only a channel id (`UC…`) counts, which leaves
 /// out the profiles and podcasts a row can also point at.
-fn saved_artist(renderer: &Value) -> Option<SavedArtist> {
+pub(crate) fn saved_artist(renderer: &Value) -> Option<SavedArtist> {
+    artist_row(renderer, &["UC"])
+}
+
+/// An artist out of a library or search row whose id starts with one of `prefixes`: `UC` for a
+/// channel, `MPLAUC` for the artist an upload belongs to.
+pub(crate) fn artist_row(renderer: &Value, prefixes: &[&str]) -> Option<SavedArtist> {
     let id = renderer
         .str_at(&["navigationEndpoint", "browseEndpoint", "browseId"])
         .or_else(|| {
@@ -78,21 +84,24 @@ fn saved_artist(renderer: &Value) -> Option<SavedArtist> {
             ])
         })?
         .to_string();
-    id.starts_with("UC").then_some(SavedArtist {
-        id,
-        name: renderer.run_text(&["title"]).or_else(|| {
-            renderer.run_text(&[
-                "flexColumns",
-                "0",
-                "musicResponsiveListItemFlexColumnRenderer",
-                "text",
-            ])
-        })?,
-        cover: ytmusic::parse::thumbnails(renderer)
-            .last()
-            .map(|thumbnail| thumbnail.url.clone()),
-        added_at: None,
-    })
+    prefixes
+        .iter()
+        .any(|prefix| id.starts_with(prefix))
+        .then_some(SavedArtist {
+            id,
+            name: renderer.run_text(&["title"]).or_else(|| {
+                renderer.run_text(&[
+                    "flexColumns",
+                    "0",
+                    "musicResponsiveListItemFlexColumnRenderer",
+                    "text",
+                ])
+            })?,
+            cover: ytmusic::parse::thumbnails(renderer)
+                .last()
+                .map(|thumbnail| thumbnail.url.clone()),
+            added_at: None,
+        })
 }
 
 pub async fn set_saved(api: &YtMusic, artist_id: &str, saved: bool) -> Result<()> {
@@ -120,7 +129,7 @@ pub async fn set_saved(api: &YtMusic, artist_id: &str, saved: bool) -> Result<()
 
 /// The token for the library list's next page. Only the shelf or grid's own continuation
 /// counts, since the sort chips carry reload tokens that would start the list over.
-fn next_page(response: &Value) -> Option<String> {
+pub(crate) fn next_page(response: &Value) -> Option<String> {
     [
         "musicShelfRenderer",
         "musicShelfContinuation",

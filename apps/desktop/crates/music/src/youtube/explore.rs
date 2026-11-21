@@ -1,0 +1,236 @@
+use anyhow::{Context as _, Result};
+use serde_json::{Value, json};
+use ytmusic::{Client, YtMusic, parse};
+
+use crate::youtube::{genres, subscriptions, wire};
+use crate::{Album, GenreSection, SavedArtist, Track};
+
+const EXPLORE: &str = "FEmusic_explore";
+const NEW_RELEASES: &str = "FEmusic_new_releases";
+const CHARTS: &str = "FEmusic_charts";
+const UPLOADED_TRACKS: &str = "FEmusic_library_privately_owned_tracks";
+const UPLOADED_RELEASES: &str = "FEmusic_library_privately_owned_releases";
+const UPLOADED_ARTISTS: &str = "FEmusic_library_privately_owned_artists";
+/// The id prefixes of an artist an upload belongs to, beside a channel's own.
+const ARTIST_PREFIXES: [&str; 2] = ["UC", "MPLAUC"];
+/// The most pages read of an upload list before it is taken as whole.
+const MAX_PAGES: usize = 50;
+/// The shelf of music videos, which Maple leaves out.
+const VIDEOS: &str = "Music videos";
+
+/// The shelves of the Explore landing page.
+pub(crate) async fn explore(api: &YtMusic) -> Result<Vec<GenreSection>> {
+    shelves(api, EXPLORE).await
+}
+
+/// The shelves of the New releases page, without the music videos: Maple plays audio only.
+pub(crate) async fn new_releases(api: &YtMusic) -> Result<Vec<GenreSection>> {
+    let mut found = shelves(api, NEW_RELEASES).await?;
+    found.retain(|section| section.title != VIDEOS);
+    Ok(found)
+}
+
+/// The shelves of the Charts page: top songs, top artists, trending.
+pub(crate) async fn charts(api: &YtMusic) -> Result<Vec<GenreSection>> {
+    shelves(api, CHARTS).await
+}
+
+/// Every song the account uploaded. A guest has none and the request is refused.
+pub(crate) async fn uploaded_tracks(api: &YtMusic) -> Result<Vec<Track>> {
+    Ok(pages(api, UPLOADED_TRACKS)
+        .await?
+        .iter()
+        .flat_map(|page| parse::find_renderers(page, "musicResponsiveListItemRenderer"))
+        .filter_map(parse::list_item_track)
+        .enumerate()
+        .map(|(index, track)| wire::track(track, index as u32))
+        .collect())
+}
+
+/// Every release the account uploaded, as albums.
+pub(crate) async fn uploaded_albums(api: &YtMusic) -> Result<Vec<Album>> {
+    Ok(pages(api, UPLOADED_RELEASES)
+        .await?
+        .iter()
+        .flat_map(|page| parse::find_renderers(page, "musicTwoRowItemRenderer"))
+        .filter_map(parse::two_row_album)
+        .map(wire::album)
+        .collect())
+}
+
+/// Every artist the account's uploads are by.
+pub(crate) async fn uploaded_artists(api: &YtMusic) -> Result<Vec<SavedArtist>> {
+    Ok(pages(api, UPLOADED_ARTISTS)
+        .await?
+        .iter()
+        .flat_map(|page| parse::find_renderers(page, "musicResponsiveListItemRenderer"))
+        .filter_map(|row| subscriptions::artist_row(row, &ARTIST_PREFIXES))
+        .collect())
+}
+
+async fn shelves(api: &YtMusic, browse_id: &str) -> Result<Vec<GenreSection>> {
+    let answer = api
+        .execute("browse", Client::Music, json!({ "browseId": browse_id }))
+        .await
+        .with_context(|| format!("cannot load {browse_id}"))?;
+    Ok(sections(&answer))
+}
+
+/// The carousel shelves of a page, in YouTube's order, leaving out the empty ones.
+fn sections(answer: &Value) -> Vec<GenreSection> {
+    parse::find_renderers(answer, "musicCarouselShelfRenderer")
+        .into_iter()
+        .filter_map(genres::section)
+        .collect()
+}
+
+/// A library list's first page and every page after it, up to `MAX_PAGES`.
+async fn pages(api: &YtMusic, browse_id: &str) -> Result<Vec<Value>> {
+    let mut response = api
+        .execute("browse", Client::Music, json!({ "browseId": browse_id }))
+        .await
+        .with_context(|| format!("cannot load {browse_id}"))?;
+    let mut all = Vec::new();
+    for page in 1..=MAX_PAGES {
+        let next = subscriptions::next_page(&response);
+        all.push(response);
+        let Some(token) = next else {
+            break;
+        };
+        response = api
+            .execute("browse", Client::Music, json!({ "continuation": token }))
+            .await
+            .with_context(|| format!("cannot load page {} of {browse_id}", page + 1))?;
+    }
+    Ok(all)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::GenreItem;
+
+    use super::*;
+
+    fn run(text: &str) -> Value {
+        json!({ "runs": [{ "text": text }] })
+    }
+
+    fn album_card(title: &str, id: &str) -> Value {
+        json!({ "musicTwoRowItemRenderer": {
+            "title": run(title),
+            "subtitle": { "runs": [{ "text": "Single" }, { "text": " • " }, { "text": "2024" }] },
+            "navigationEndpoint": { "browseEndpoint": { "browseId": id } },
+            "thumbnailRenderer": { "musicThumbnailRenderer": { "thumbnail": { "thumbnails": [
+                { "url": "https://img/a.jpg", "width": 226, "height": 226 }
+            ] } } }
+        } })
+    }
+
+    fn artist_row(name: &str, id: &str) -> Value {
+        json!({ "musicResponsiveListItemRenderer": {
+            "navigationEndpoint": { "browseEndpoint": { "browseId": id } },
+            "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": { "text": run(name) } }]
+        } })
+    }
+
+    fn song_row(title: &str, video: &str) -> Value {
+        json!({ "musicResponsiveListItemRenderer": {
+            "playlistItemData": { "videoId": video },
+            "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": { "text": run(title) } }]
+        } })
+    }
+
+    fn shelf(title: &str, contents: Vec<Value>) -> Value {
+        json!({ "musicCarouselShelfRenderer": {
+            "header": { "musicCarouselShelfBasicHeaderRenderer": { "title": run(title) } },
+            "contents": contents
+        } })
+    }
+
+    #[test]
+    fn sections_keep_the_page_order_and_skip_empty_shelves() {
+        let page = json!({ "contents": [
+            shelf("New albums & singles", vec![album_card("Eternal Blue", "MPREb_1")]),
+            shelf("Empty", vec![]),
+            shelf("Top artists", vec![artist_row("Spiritbox", "UCabc")]),
+        ] });
+        let found = sections(&page);
+        let titles: Vec<_> = found.iter().map(|section| section.title.as_str()).collect();
+        assert_eq!(titles, ["New albums & singles", "Top artists"]);
+        assert!(
+            matches!(&found[0].items[0], GenreItem::Album(album) if album.name == "Eternal Blue")
+        );
+        assert!(matches!(&found[1].items[0], GenreItem::Artist(artist) if artist.id == "UCabc"));
+    }
+
+    #[test]
+    fn a_chart_song_row_is_a_track() {
+        let page = json!({ "contents": [shelf("Top songs", vec![song_row("Holy Roller", "vid12345678")])] });
+        let found = sections(&page);
+        assert!(
+            matches!(&found[0].items[0], GenreItem::Track(track) if track.id.as_deref() == Some("vid12345678"))
+        );
+    }
+
+    #[test]
+    fn a_category_button_is_a_genre() {
+        let button = json!({ "musicNavigationButtonRenderer": {
+            "buttonText": run("Chill"),
+            "clickCommand": { "browseEndpoint": { "params": "ggMPOg" } }
+        } });
+        let found = sections(&json!({ "contents": [shelf("Moods & genres", vec![button])] }));
+        assert!(
+            matches!(&found[0].items[0], GenreItem::Genre(genre) if genre.name == "Chill" && genre.id == "ggMPOg")
+        );
+    }
+
+    #[test]
+    fn uploaded_artists_accept_upload_ids_only_with_a_known_prefix() {
+        let page = json!({ "contents": [
+            artist_row("Mine", "MPLAUCxyz"),
+            artist_row("Channel", "UCabc"),
+            artist_row("Other", "VLPL1"),
+        ] });
+        let found: Vec<_> = parse::find_renderers(&page, "musicResponsiveListItemRenderer")
+            .into_iter()
+            .filter_map(|row| subscriptions::artist_row(row, &ARTIST_PREFIXES))
+            .map(|artist| artist.name)
+            .collect();
+        assert_eq!(found, ["Mine", "Channel"]);
+    }
+
+    #[test]
+    fn an_uploaded_release_is_an_album() {
+        let card = album_card("Demo", "FEmusic_library_privately_owned_release_detailabc");
+        let album = parse::two_row_album(&card)
+            .map(wire::album)
+            .expect("an album");
+        assert_eq!(album.name, "Demo");
+        assert_eq!(
+            album.id,
+            "FEmusic_library_privately_owned_release_detailabc"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "reads Explore, New releases and Charts as a guest"]
+    async fn guest_reads_the_explore_pages() -> Result<()> {
+        rustls::crypto::ring::default_provider()
+            .install_default()
+            .ok();
+        let api = YtMusic::anonymous();
+        for (name, found) in [
+            ("explore", explore(&api).await?),
+            ("new releases", new_releases(&api).await?),
+            ("charts", charts(&api).await?),
+        ] {
+            let titles: Vec<_> = found
+                .iter()
+                .map(|section| format!("{} ({})", section.title, section.items.len()))
+                .collect();
+            println!("{name}: {titles:?}");
+            assert!(!found.is_empty(), "{name} has no shelves");
+        }
+        Ok(())
+    }
+}

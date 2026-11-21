@@ -8,9 +8,9 @@ use input::{
 };
 use router::{Destination, NavigationEvent, back, forward, navigate};
 use state::{
-    ArtistDetail, Detail, GenreDetails, Genres, HistoryState, Home, Io, Library, LibraryState,
-    Maple, Network, Playback, PlayerStyle, Profile, Queue, Reconnected, SYSTEM_FONT, Scan, Search,
-    Session, SessionState, Shelf, SideTab, SongDetail,
+    ArtistDetail, Detail, Explore, GenreDetails, Genres, HistoryState, Home, Io, Library,
+    LibraryState, Maple, Network, Playback, PlayerStyle, Profile, Queue, Reconnected, SYSTEM_FONT,
+    Scan, Search, Session, SessionState, Shelf, SideTab, SongDetail, Uploads,
 };
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use ui::WindowFrame;
@@ -23,6 +23,7 @@ use crate::chrome::{
     Busy, Expanded, ExpandedTab, PlayerBar, SessionCode, SessionJoin, ThemeInvite, TitleBar,
     TitleBarEvent, TitleBarOptions, ToastStack, Toolbar, Tooled,
 };
+use crate::screens::explore::ExploreView;
 use crate::screens::search::SearchView;
 use crate::screens::settings::SettingsHeader;
 use crate::shared::ambient::{self, Ambient};
@@ -53,6 +54,7 @@ struct Screens {
     home: Entity<HomeView>,
     history: Entity<HistoryView>,
     library: Entity<LibraryView>,
+    explore: Entity<ExploreView>,
     artist: Option<Entity<ArtistView>>,
     artist_detail: Option<Entity<ArtistDetail>>,
     album: Option<Entity<DetailView>>,
@@ -158,7 +160,6 @@ pub struct Root {
     /// The question before a linked theme is installed, drawn over whichever shell is up.
     theme_invite: Entity<ThemeInvite>,
     /// The quick search, drawn over whichever shell is up so it opens in fullscreen too.
-    powerbar: Entity<Powerbar>,
     dialogs: Dialogs,
     /// The toasts, hung above the player bar or the fullscreen dock, whichever shell is up.
     toasts: Entity<ToastStack>,
@@ -249,8 +250,16 @@ impl Root {
         })
         .detach();
 
-        let library_view =
-            cx.new(|cx| LibraryView::new(library.clone(), playback.clone(), window, cx));
+        let uploads = cx.new(|cx| Uploads::new(session.clone(), Io::global(cx), cx));
+        let library_view = cx.new(|cx| {
+            LibraryView::new(
+                library.clone(),
+                playback.clone(),
+                uploads.clone(),
+                window,
+                cx,
+            )
+        });
 
         let io = Io::global(cx);
         let home_state = cx.new(|cx| Home::new(library.clone(), session.clone(), io.clone(), cx));
@@ -262,13 +271,17 @@ impl Root {
         let suggestions =
             cx.new(|cx| Search::new(session.clone(), library.clone(), io.clone(), cx));
         // The quick search asks on its own, so typing in it leaves the search screen as it was.
-        let quick = cx.new(|cx| Search::new(session.clone(), library.clone(), io.clone(), cx));
+        let quick =
+            cx.new(|cx| Search::new(session.clone(), library.clone(), io.clone(), cx).suggesting());
         let powerbar = Powerbar::entity(quick, playback.clone(), cx);
         cx.subscribe(&powerbar, |this, _, event, cx| match event {
             PowerbarEvent::Search(query) => this.search_for(query, cx),
         })
         .detach();
         let genres = cx.new(|cx| Genres::new(session.clone(), io.clone(), cx));
+        let explore_state = cx.new(|cx| Explore::new(session.clone(), io.clone(), cx));
+        let explore =
+            cx.new(|cx| ExploreView::new(explore_state, genres.clone(), playback.clone(), cx));
         let search = cx.new(|cx| {
             SearchView::new(
                 queries,
@@ -399,6 +412,7 @@ impl Root {
                 home,
                 history,
                 library: library_view,
+                explore,
                 artist: None,
                 artist_detail: None,
                 album: None,
@@ -421,7 +435,6 @@ impl Root {
             adaptive,
             ambient,
             theme_invite: cx.new(ThemeInvite::new),
-            powerbar,
             dialogs: Dialogs::new(cx),
             toasts: cx.new(ToastStack::new),
             background: None,
@@ -732,7 +745,11 @@ impl Root {
                 let history = Maple::global(cx).history.clone();
                 Box::new(move |cx| matches!(history.read(cx).state(), HistoryState::Loading))
             }
-            Destination::Library(_) => {
+            Destination::Explore => {
+                let explore = self.screens.explore.clone();
+                Box::new(move |cx| explore.read(cx).is_loading(cx))
+            }
+            Destination::Library(_) | Destination::Local(_) => {
                 let session = Maple::global(cx).session.clone();
                 let streaming = shelf(Shelf::Streaming);
                 let local = shelf(Shelf::Local);
@@ -778,7 +795,11 @@ impl Root {
                 let history = Maple::global(cx).history.clone();
                 history.update(cx, |history, cx| history.reload(cx));
             }
-            Destination::Library(_) => library.update(cx, |library, cx| {
+            Destination::Explore => self
+                .screens
+                .explore
+                .update(cx, |explore, cx| explore.refresh(cx)),
+            Destination::Library(_) | Destination::Local(_) => library.update(cx, |library, cx| {
                 library.reload(Shelf::Streaming, cx);
                 library.reload(Shelf::Local, cx);
             }),
@@ -1036,10 +1057,17 @@ impl Root {
                 toolbar = Some(history.read(cx).toolbar());
                 history.into()
             }
-            Destination::Library(tab) => {
+            Destination::Explore => {
+                self.screens
+                    .explore
+                    .update(cx, |explore, cx| explore.load(cx));
+                self.screens.explore.clone().into()
+            }
+            Destination::Library(tab) | Destination::Local(tab) => {
+                let local = matches!(destination, Destination::Local(_));
                 self.screens
                     .library
-                    .update(cx, |library, cx| library.select(tab.into(), cx));
+                    .update(cx, |library, cx| library.open(tab, local, cx));
                 let library = self.screens.library.clone();
                 toolbar = Some(library.read(cx).toolbar());
                 library.into()
@@ -1472,8 +1500,7 @@ impl Render for Root {
                     .child(deferred(self.toasts.clone()).with_priority(TOAST_LAYER)),
             )
             .children(self.dialogs.views())
-            .child(self.theme_invite.clone())
-            .child(self.powerbar.clone());
+            .child(self.theme_invite.clone());
 
         let root = div()
             .relative()

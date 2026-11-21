@@ -3,8 +3,8 @@ use i18n::t;
 use state::{Library, Shelf};
 use ui::{Filter, FilterChange, FlagAxis};
 
-const LOCAL_ONLY: &str = "filter-local-only";
-const STREAMING_ONLY: &str = "filter-streaming-only";
+pub(crate) const LOCAL_ONLY: &str = "filter-local-only";
+pub(crate) const STREAMING_ONLY: &str = "filter-streaming-only";
 /// The glyph that marks a local file on a library page that mixes the two shelves.
 pub(crate) const LOCAL_MARK: &str = "icons/file-music.svg";
 

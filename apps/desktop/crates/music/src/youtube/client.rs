@@ -8,11 +8,11 @@ use tokio::task::JoinSet;
 use ytmusic::YtMusic;
 
 use crate::cover::{self, CoverLimits};
-use crate::youtube::{genres, radio, subscriptions, wire};
+use crate::youtube::{explore, genres, radio, subscriptions, wire};
 use crate::{
     Album, AlbumCatalogue, AlbumDetail, Artist, ArtistCatalogue, ArtistProfile, Feed, Genre,
-    GenreDetail, HomeFeed, MediaKind, MusicApi, Playlist, PlaylistDetail, SUGGESTIONS, SavedArtist,
-    Track, UserProfile, escape,
+    GenreDetail, GenreSection, HomeFeed, MediaKind, MusicApi, Playlist, PlaylistDetail,
+    SUGGESTIONS, SavedArtist, Track, UserProfile, escape,
 };
 
 const PORTRAIT_LIMIT: usize = 24;
@@ -514,6 +514,34 @@ impl MusicApi for YouTubeClient {
     /// The first cover on the category's own page, since the category buttons carry only a colour.
     async fn genre_cover(&self, genre_id: &str) -> Result<Option<String>> {
         Ok(genres::genre(&self.api, genre_id).await?.cover())
+    }
+
+    async fn search_suggestions(&self, query: &str) -> Result<Vec<String>> {
+        self.api.search_suggestions(query).await
+    }
+
+    async fn explore(&self) -> Result<Vec<GenreSection>> {
+        explore::explore(&self.api).await
+    }
+
+    async fn new_releases(&self) -> Result<Vec<GenreSection>> {
+        explore::new_releases(&self.api).await
+    }
+
+    async fn charts(&self) -> Result<Vec<GenreSection>> {
+        explore::charts(&self.api).await
+    }
+
+    async fn uploaded_tracks(&self) -> Result<Vec<Track>> {
+        explore::uploaded_tracks(&self.api).await
+    }
+
+    async fn uploaded_albums(&self) -> Result<Vec<Album>> {
+        explore::uploaded_albums(&self.api).await
+    }
+
+    async fn uploaded_artists(&self) -> Result<Vec<SavedArtist>> {
+        explore::uploaded_artists(&self.api).await
     }
 }
 

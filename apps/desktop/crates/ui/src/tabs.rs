@@ -35,7 +35,8 @@ pub struct Tabs {
     items: Vec<AnyElement>,
 }
 
-/// A row of segment buttons in one pill. The bar is as wide as its items until the caller
+/// A row of tab buttons drawn as pill chips, the selected one filled. A bar that floats over
+/// content (`.blurred()`) keeps one pill around its icon tabs instead. The bar is as wide as its items until the caller
 /// gives it a `max_w`, where it stops and scrolls the items sideways instead, so it takes
 /// any number of tabs. Items keep their own width and never shrink to fit.
 ///
@@ -230,6 +231,9 @@ impl RenderOnce for TabBar {
         // Concentric corners: the items sit one padding inside the bar.
         let radius = (rounding - rem * PAD).max(px(0.));
         let capped = overrides.max_size.width.is_some();
+        // Pill chips are the tab style everywhere except a bar that floats over content, which keeps
+        // its own pill around icon tabs.
+        let chips = !blurred;
         let moving = animates(cx);
         let rails = capped.then(|| {
             let rail = window.use_keyed_state((id.clone(), "rail"), cx, |_, _| Rail::new());
@@ -290,11 +294,13 @@ impl RenderOnce for TabBar {
             .children({
                 let count = items.len();
                 items.into_iter().enumerate().map(move |(index, item)| {
-                    item.tab()
-                        .aria_position_in_set(index + 1)
+                    let item = match chips {
+                        true => item.chipped(&theme),
+                        false => item.tab().rounded(radius),
+                    };
+                    item.aria_position_in_set(index + 1)
                         .aria_size_of_set(count)
                         .flex_shrink_0()
-                        .rounded(radius)
                 })
             });
         // A glass bar has no flat fill to paint a fade with: a wash of its own thin fill hides
@@ -318,15 +324,17 @@ impl RenderOnce for TabBar {
         let mut bar = base
             .relative()
             .flex()
-            .p_1()
-            .rounded(theme.radius)
-            .bg(theme.secondary)
-            .border_1()
-            .border_color(theme.border)
+            .when(!chips, |bar| {
+                bar.p_1()
+                    .rounded(theme.radius)
+                    .bg(theme.secondary)
+                    .border_1()
+                    .border_color(theme.border)
+            })
             .when(blurred, |bar| bar.shadow_sm())
             .when(glassy, |bar| glass(bar, cx))
             .child(row)
-            .when_some(rails.filter(|_| !glassy), |bar, rails| {
+            .when_some(rails.filter(|_| !glassy && !chips), |bar, rails| {
                 bar.children(
                     rails
                         .washes

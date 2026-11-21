@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "cargo run -p maple",
     "build": "cargo build -p maple --release",
-    "check": "cargo check --workspace"
+    "check": "cargo check --workspace",
+    "dev:hot": "RUSTC_WRAPPER= dx serve --hot-patch --package maple --features hot-reload"
   }
 }

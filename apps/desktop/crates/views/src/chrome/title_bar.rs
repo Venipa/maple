@@ -13,6 +13,7 @@ use ui::{ActiveTheme as _, Button, MenuItem, Picker, Popovers, Spin};
 
 use crate::chrome::SidebarRight;
 use crate::chrome::downloads::DownloadsButton;
+use crate::shared::powerbar::Powerbar;
 use i18n::t;
 use input::Refresh;
 use router::{Destination, Navigation, SettingsPage, navigate, open_settings};
@@ -339,6 +340,12 @@ impl Render for TitleBar {
             .sidebar_right
             .filter(|_| SidebarRight::available(window));
         let content = self.options.content.clone();
+        // The search field is part of the navigation chrome, so the sign-in screen has none.
+        let search = self
+            .options
+            .navigation
+            .then(|| Powerbar::installed(cx))
+            .flatten();
         let window_fullscreen = window.is_fullscreen();
         let settings = self.settings.read(cx);
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -431,21 +438,44 @@ impl Render for TitleBar {
                     .min_w_0()
                     .gap_1()
                     .items_center()
-                    .when(navigation, |this| this.child(self.history(window, cx)))
-                    .child(div().flex_1())
-                    .when(navigation, |this| {
-                        this.child(
-                            div()
-                                .flex_none()
-                                .occlude()
-                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                                .child(self.downloads.clone()),
-                        )
-                    })
-                    .map(|this| match (navigation, content) {
-                        (true, Some(content)) => this.child(content).child(Self::segment_rule(cx)),
-                        (_, content) => this.children(content),
-                    })
+                    // The history buttons and the page controls take equal shares around the
+                    // search field, so the field stays in the middle of the bar.
+                    .child(
+                        div()
+                            .flex()
+                            .flex_1()
+                            .min_w_0()
+                            .items_center()
+                            .gap_1()
+                            .when(navigation, |this| this.child(self.history(window, cx))),
+                    )
+                    .when_some(search, |this, search| this.child(search))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_1()
+                            .min_w_0()
+                            .items_center()
+                            .justify_end()
+                            .gap_1()
+                            .when(navigation, |this| {
+                                this.child(
+                                    div()
+                                        .flex_none()
+                                        .occlude()
+                                        .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                                            cx.stop_propagation()
+                                        })
+                                        .child(self.downloads.clone()),
+                                )
+                            })
+                            .map(|this| match (navigation, content) {
+                                (true, Some(content)) => {
+                                    this.child(content).child(Self::segment_rule(cx))
+                                }
+                                (_, content) => this.children(content),
+                            }),
+                    )
                     .map(|this| match navigation || sidebar_right.is_some() {
                         true => this.pr_1(),
                         false => this.pr_3(),

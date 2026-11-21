@@ -18,22 +18,23 @@ use gpui::{
     ScrollHandle, SharedString, WeakEntity, Window, div, point, px, relative,
 };
 use i18n::t;
-use music::{Arrival, Shape, Track};
+use music::{Arrival, GenreItem, GenreSection, Shape, Track};
 use router::{Destination, LibraryTab, navigate};
 use state::{
     Addition, AppSettings, DownloadsChanged, Library, LibraryPart, LibraryState, Maple, Network,
-    Origin, Playback, Scan, Shelf,
+    Origin, Playback, Scan, Shelf, Uploads,
 };
 use ui::{
     ActiveTheme as _, Button, Card, Deck, FilterChange, LEADING, Mode, Pin, Pinnable, Popovers,
-    Popup, Scrollbar, Scroller, Sort, SortAxis, TableDelegate, TableEvent, TableSource, TableState,
-    Text, Vacancy, Viewport, heading, quantize, runtime, scrolled, snapped, table,
+    Popup, Scrollbar, Scroller, Sort, SortAxis, TabBar, TableDelegate, TableEvent, TableSource,
+    TableState, Text, Vacancy, Viewport, heading, quantize, runtime, scrolled, snapped, table,
 };
 
 use crate::shared::album_grid::{AlbumTiles, CardGrid, TileLook};
 use crate::shared::blend::{self, Joined};
 use crate::shared::hero::{HeroMetaStrip, HeroPlayButton, PageHero};
 use crate::shared::pins::Pinned as _;
+use crate::shared::shelves::Shelves;
 use crate::shared::tracks::{
     self, PlaybackStatus, SONGS_COLUMNS, TrackField, TrackSource, Tracks, playback_status,
 };
@@ -42,14 +43,58 @@ use albums::{AlbumField, AlbumSource};
 use artists::{ArtistField, ArtistSource};
 use playlists::{PlaylistField, PlaylistSource};
 
-impl From<LibraryTab> for Section {
-    fn from(tab: LibraryTab) -> Self {
+impl Section {
+    /// The list a tab shows. Subscriptions is the artists list narrowed to the account, and
+    /// Uploads has no list of its own, so it stands on Songs while its shelves are drawn.
+    fn of(tab: LibraryTab) -> Self {
         match tab {
-            LibraryTab::Songs => Section::Songs,
+            LibraryTab::Songs | LibraryTab::Uploads => Section::Songs,
             LibraryTab::Albums => Section::Albums,
             LibraryTab::Playlists => Section::Playlists,
-            LibraryTab::Artists => Section::Artists,
+            LibraryTab::Artists | LibraryTab::Subscriptions => Section::Artists,
         }
+    }
+}
+
+/// Which of the two shelves the library pages list: both, the streaming account or the files on
+/// this computer. It is applied to every table as the same two flags the funnel offers.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source {
+    All,
+    Streaming,
+    Local,
+}
+
+impl Source {
+    const ALL: [Self; 3] = [Self::All, Self::Streaming, Self::Local];
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::All => "library-source-all",
+            Self::Streaming => "library-source-streaming",
+            Self::Local => "library-source-local",
+        }
+    }
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::All => "library-source-all",
+            Self::Streaming => "library-source-streaming",
+            Self::Local => "library-source-local",
+        }
+    }
+
+    /// The flag changes that put a table on this source.
+    fn changes(self) -> [FilterChange; 2] {
+        let (local, streaming) = match self {
+            Self::All => (false, false),
+            Self::Streaming => (false, true),
+            Self::Local => (true, false),
+        };
+        [
+            FilterChange::Flag(blend::LOCAL_ONLY, local),
+            FilterChange::Flag(blend::STREAMING_ONLY, streaming),
+        ]
     }
 }
 
@@ -208,6 +253,19 @@ pub struct LibraryView {
     /// The listed duration is reused until the song table rebuilds its rows.
     duration: Cell<Option<(u64, Duration)>>,
     section: Section,
+    tab: LibraryTab,
+    /// Whether the page lists only the files on this computer, which is the On this computer
+    /// page: the same tabs with the source fixed.
+    local: bool,
+    /// The source chip the listener picked on the Library page.
+    source: Source,
+    /// The source last pushed onto the tables, so a page that did not change it pushes nothing.
+    applied: Option<Source>,
+    uploads: Entity<Uploads>,
+    /// What the uploads hold as shelves, rebuilt when they change.
+    upload_sections: Rc<Vec<GenreSection>>,
+    upload_shelves: Entity<Shelves>,
+    upload_scrollbar: Entity<Scrollbar>,
     views: [Mode; 4],
     width: Pixels,
     card_columns: usize,
@@ -234,6 +292,7 @@ impl LibraryView {
     pub fn new(
         library: Entity<Library>,
         playback: Entity<Playback>,
+        uploads: Entity<Uploads>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -428,6 +487,15 @@ impl LibraryView {
         let toolbar = Toolbar::searchable(&me, cx);
 
         let card_scrollbar = cx.new(|_| Scrollbar::new(ScrollHandle::new()).watching(id));
+        let upload_scrollbar = cx.new(|_| Scrollbar::new(ScrollHandle::new()).watching(id));
+        let upload_shelves = cx.new(|_| Shelves::new("library-upload-shelf", id, playback.clone()));
+        cx.observe(&upload_shelves, |_, _, cx| cx.notify()).detach();
+        cx.observe(&uploads, |this, uploads, cx| {
+            this.upload_sections = Rc::new(upload_sections(uploads.read(cx)));
+            this.upload_shelves.update(cx, |shelves, _| shelves.reset());
+            cx.notify();
+        })
+        .detach();
 
         let mut view = Self {
             library,
@@ -436,6 +504,14 @@ impl LibraryView {
             playback_status: current_playback,
             duration: Cell::new(None),
             section: Section::Songs,
+            tab: LibraryTab::Songs,
+            local: false,
+            source: Source::All,
+            applied: None,
+            upload_sections: Rc::new(Vec::new()),
+            upload_shelves,
+            upload_scrollbar,
+            uploads,
             views,
             width,
             card_columns: 0,
@@ -457,6 +533,7 @@ impl LibraryView {
             me: me.downgrade(),
         };
         view.restore(cx);
+        view.apply_source(cx);
         view
     }
 
@@ -663,6 +740,152 @@ impl LibraryView {
             self.table(section).set_width(self.width, cx);
         }
         cx.notify();
+    }
+
+    /// Opens a tab of the library, or of the local files when `local`. The Subscriptions tab
+    /// always lists the account only, and the local page only the files on this computer.
+    pub fn open(&mut self, tab: LibraryTab, local: bool, cx: &mut Context<Self>) {
+        self.tab = tab;
+        self.local = local;
+        match tab {
+            LibraryTab::Uploads => self.uploads.update(cx, |uploads, cx| uploads.load(cx)),
+            tab => self.select(Section::of(tab), cx),
+        }
+        self.apply_source(cx);
+        cx.notify();
+    }
+
+    /// The source the tables list now: the page's own when it fixes one, else the chip's.
+    fn effective_source(&self) -> Source {
+        match (self.local, self.tab) {
+            (true, _) => Source::Local,
+            (false, LibraryTab::Subscriptions) => Source::Streaming,
+            (false, _) => self.source,
+        }
+    }
+
+    /// Puts every table on the source the page lists, once per change.
+    fn apply_source(&mut self, cx: &mut Context<Self>) {
+        let source = self.effective_source();
+        if self.applied == Some(source) {
+            return;
+        }
+        self.applied = Some(source);
+        for table in self.tables() {
+            for change in source.changes() {
+                table.filter(change, cx);
+            }
+        }
+        self.cards_dirty = true;
+    }
+
+    fn set_source(&mut self, source: Source, cx: &mut Context<Self>) {
+        self.source = source;
+        self.apply_source(cx);
+        cx.notify();
+    }
+
+    /// The pill tabs of the page, and under them the source chips while the page lets the
+    /// listener choose a source.
+    fn tabs(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let theme = *cx.theme();
+        let local = self.local;
+        let current = self.tab;
+        let tabs: &[LibraryTab] = match local {
+            true => &LibraryTab::LOCAL,
+            false => &LibraryTab::ALL,
+        };
+        let choosing =
+            !local && !matches!(current, LibraryTab::Subscriptions | LibraryTab::Uploads);
+        let source = self.source;
+
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap_2()
+            .pt(theme.metrics.inset)
+            .pb(theme.metrics.pad)
+            .px(theme.metrics.inset + Chrome::margin(window, cx))
+            .child(
+                TabBar::new("library-tabs")
+                    .name(t!("nav-library"))
+                    .items(tabs.iter().map(|tab| {
+                        let tab = *tab;
+                        Button::new(SharedString::from(format!("library-tab-{}", tab.id())))
+                            .label(i18n::lookup(tab.key(), None))
+                            .small()
+                            .selected(tab == current)
+                            .on_click(move |_, _, cx| {
+                                navigate(
+                                    match local {
+                                        true => Destination::Local(tab),
+                                        false => Destination::Library(tab),
+                                    },
+                                    cx,
+                                )
+                            })
+                    })),
+            )
+            .when(choosing, |this| {
+                let me = cx.entity().downgrade();
+                this.child(
+                    TabBar::new("library-sources")
+                        .name(t!("library-source"))
+                        .items(Source::ALL.map(|choice| {
+                            let me = me.clone();
+                            Button::new(choice.id())
+                                .label(i18n::lookup(choice.key(), None))
+                                .small()
+                                .selected(choice == source)
+                                .on_click(move |_, _, cx| {
+                                    me.update(cx, |this, cx| this.set_source(choice, cx)).ok();
+                                })
+                        })),
+                )
+            })
+            .into_any_element()
+    }
+
+    /// The Uploads tab: the account songs, releases and artists as shelves, or what stands in
+    /// for them while there is nothing to show.
+    fn uploaded(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let theme = *cx.theme();
+        let pad = theme.metrics.inset;
+        let width = cells::content_width(window, pad * 2., cx);
+        let loading = self.uploads.read(cx).is_loading();
+        let sections = self.upload_sections.clone();
+        let empty = !loading && sections.is_empty();
+        let shelves =
+            self.upload_shelves
+                .update(cx, |shelves, cx| match loading && sections.is_empty() {
+                    true => shelves.pending(width, cx),
+                    false => vec![shelves.render(sections, Mode::Grid, width, window, cx)],
+                });
+
+        Scroller::new("library-uploads", &self.upload_scrollbar)
+            .hold()
+            .bottom_inset(Chrome::bottom(cx))
+            .py(pad)
+            .px(pad + Chrome::margin(window, cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_8()
+                    .when(empty, |this| {
+                        let label = t!("library-no-uploads");
+                        this.child(
+                            div()
+                                .id("library-no-uploads")
+                                .role(gpui::accesskit::Role::Status)
+                                .aria_label(label.clone())
+                                .child(ui::vacant(label, cx)),
+                        )
+                    })
+                    .children(shelves),
+            )
+            .into_any_element()
     }
 
     /// The viewport of a table that opens the page with no header above it. `lead` is the space
@@ -1270,8 +1493,10 @@ impl Render for LibraryView {
         });
         let view = cx.entity().downgrade();
         let section = self.section;
+        let tab = self.tab;
         let note = self.note(cx);
         let content = match (self.section, mode) {
+            _ if self.tab == LibraryTab::Uploads => self.uploaded(window, cx),
             _ if self.unconfigured(cx) => local::unconfigured("configure-local-folder")
                 .size_full()
                 .into_any_element(),
@@ -1301,11 +1526,14 @@ impl Render for LibraryView {
             },
         };
 
+        let tabs = self.tabs(window, cx);
         div()
             .relative()
+            .flex()
+            .flex_col()
             .size_full()
             .on_mouse_down(MouseButton::Right, move |event, window, cx| {
-                if section != Section::Playlists {
+                if section != Section::Playlists || tab == LibraryTab::Uploads {
                     return;
                 }
                 window.prevent_default();
@@ -1317,7 +1545,8 @@ impl Render for LibraryView {
                     cx.notify();
                 });
             })
-            .child(content)
+            .child(tabs)
+            .child(div().relative().flex_1().min_h_0().child(content))
             .when_some(context_menu, |this, menu| this.child(menu))
     }
 }
@@ -1374,6 +1603,9 @@ impl Tooled for LibraryView {
     }
 
     fn tools(&self, cx: &App) -> Vec<AnyElement> {
+        if self.tab == LibraryTab::Uploads {
+            return Vec::new();
+        }
         let filtered = self.me.clone();
         let sorted = self.me.clone();
         let viewed = self.me.clone();
@@ -1436,6 +1668,47 @@ impl LibraryView {
         self.persist(section, cx);
         cx.notify();
     }
+}
+
+/// The shelves of what the account uploaded: songs, releases and artists, each only while it has
+/// something. Titles are resolved when the uploads change.
+fn upload_sections(uploads: &Uploads) -> Vec<GenreSection> {
+    let shelf = |key: &str, items: Vec<GenreItem>| GenreSection {
+        title: i18n::lookup(key, None).to_string(),
+        items,
+    };
+    [
+        shelf(
+            "nav-songs",
+            uploads
+                .tracks()
+                .iter()
+                .cloned()
+                .map(GenreItem::Track)
+                .collect(),
+        ),
+        shelf(
+            "nav-albums",
+            uploads
+                .albums()
+                .iter()
+                .cloned()
+                .map(GenreItem::Album)
+                .collect(),
+        ),
+        shelf(
+            "nav-artists",
+            uploads
+                .artists()
+                .iter()
+                .cloned()
+                .map(GenreItem::Artist)
+                .collect(),
+        ),
+    ]
+    .into_iter()
+    .filter(|section| !section.items.is_empty())
+    .collect()
 }
 
 fn deck<S: TableSource>(state: &Entity<TableState<S>>, columns: usize, cx: &App) -> Vec<DeckRow> {

@@ -1,68 +1,58 @@
 use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Global, MouseButton,
-    Pixels, Render, ScrollHandle, SharedString, SpringConfig, Window, anchored, deferred, div,
-    point, px,
+    Anchor, AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle,
+    Focusable as _, Global, MouseButton, Pixels, Render, ScrollHandle, SharedString, Window,
+    anchored, deferred, div, point, px,
 };
 use i18n::t;
 use input::{POWERBAR_CONTEXT, PowerbarDetails};
 use router::{Destination, navigate};
 use state::{Hit, Origin, Playback, Search};
 use ui::{
-    ActiveTheme as _, Button, Card, Cascade, Dismiss, Input, Kbd, SelectNext, SelectPrevious,
-    Spinner, Sprung, Submit, Text, Unfold, blurring, corners, effects, eyebrow, popover_fill,
+    ActiveTheme as _, Button, Card, Cascade, Dismiss, Input, Kbd, Room, SelectNext, SelectPrevious,
+    Spinner, Submit, Text, Unfold, blurring, corners, effects, eyebrow, keep_focus, popover_fill,
     snapped, spoken_vacant,
 };
 
+use crate::chrome::Chrome;
 use crate::screens::search::hit_card;
 use crate::shared::tracks::{PlaybackStatus, playback_status};
 use crate::shared::trouble;
 
-/// How many results the powerbar lists, taken from the top of the ranked search.
-const MAX_HITS: usize = 8;
-/// How far down the room under the title bar the panel hangs, as a share of that room.
-const PERCH: f32 = 0.14;
-/// How wide the panel is, in covers.
-const WIDTH: f32 = 4.6;
+/// How many results the dropdown lists, taken from the top of the ranked search.
+const MAX_HITS: usize = 6;
+/// How many of YouTube's suggestions the dropdown lists above the results.
+const MAX_SUGGESTIONS: usize = 4;
+/// How wide the field is when the title bar has room for all of it.
+const WIDTH: Pixels = px(480.);
 /// How tall the results may grow, as a share of the room under the title bar, before they scroll.
-const REACH: f32 = 0.56;
-/// The panel dropping into place. The little bounce makes it land rather than stop.
-const ARRIVE: SpringConfig = ui::spring(0.3, 0.12);
-/// The panel lifting away, quicker than it came and with no bounce.
-const LEAVE: SpringConfig = ui::spring(0.16, 0.);
-/// How far above its place the panel starts its drop.
-const DROP: Pixels = px(28.);
-/// How small the panel starts, as a share of its size.
-const ZOOM: f32 = 0.92;
-/// How hard the panel blurs as it starts to arrive.
-const BLUR: Pixels = px(18.);
-/// How hard the window behind the scrim blurs once the panel is open.
-const SCRIM_BLUR: Pixels = px(12.);
-/// How much of the page colour the scrim lays over the window.
-const SCRIM: f32 = 0.42;
-/// How hard the frost under the panel blurs what it covers.
+const REACH: f32 = 0.6;
+/// How hard the frost under the dropdown blurs what it covers.
 const FROST: Pixels = px(24.);
-/// Below this a blur is not worth a layer of its own.
-const BLUR_LEAST: Pixels = px(0.05);
-/// How close the panel's spring has to come to count as landed.
-const REST: f32 = 0.001;
+/// The gap between the field and the dropdown hanging under it.
+const GAP: Pixels = px(4.);
 
-/// A floating quick search over the whole window. It drops in from above with the window
-/// blurring away behind it, and its results surface one after another as they arrive.
+/// The search field in the middle of the title bar and the dropdown that hangs under it while it
+/// has the focus: YouTube's suggestions first, then the best results across the library and the
+/// catalogue. Below the `Room::Wide` window it folds to an icon that opens the search page.
 pub(crate) struct Powerbar {
+    /// Whether the field has the focus and has not been dismissed, as of the last frame.
     open: bool,
+    /// Set by Escape, Enter or a pick, and dropped once the field lets go of the focus or the
+    /// query changes, so the dropdown stays shut meanwhile.
+    dismissed: bool,
+    /// Whether the window is too narrow for the field, so only the icon is drawn.
+    narrow: bool,
     input: Entity<Input>,
     search: Entity<Search>,
     playback: Entity<Playback>,
     playback_status: PlaybackStatus,
     hits: Vec<Hit>,
+    suggestions: Vec<String>,
     cursor: Cursor,
     restore: Option<FocusHandle>,
     scroll: ScrollHandle,
-    /// How far the panel has arrived, 0 gone and 1 in place. The panel stays drawn while this
-    /// springs back to 0 after a close.
-    shown: Sprung,
     /// The results' box, stretching to fit as they come and go.
     unfold: Unfold,
     /// The results surfacing one after another as they arrive.
@@ -72,15 +62,31 @@ pub(crate) struct Powerbar {
 /// Where the keyboard cursor rests, which is what Enter acts on.
 #[derive(Clone, Copy)]
 enum Cursor {
-    /// On whichever result is first, as the list fills and reorders. Every new query starts here.
+    /// On whichever row is first, as the list fills and reorders. Every new query starts here.
     First,
-    /// On a result the arrow keys moved to, following it as the list reorders.
+    /// On a row the arrow keys moved to, following it as the list reorders.
     On(usize),
     /// Off the list and in the field, where Enter opens the search page for what is typed.
     Field,
 }
 
-/// What the quick search asks of the window around it.
+/// What a row of the dropdown stands for.
+enum Target {
+    Suggestion(String),
+    Hit(Hit),
+}
+
+impl Target {
+    /// The key a row keeps across answers, the same one the list is cascaded by.
+    fn key(&self) -> String {
+        match self {
+            Self::Suggestion(text) => suggestion_key(text),
+            Self::Hit(hit) => hit.key(),
+        }
+    }
+}
+
+/// What the field asks of the window around it.
 pub(crate) enum PowerbarEvent {
     /// Open the search page with the full results for this query, or as it was left when the
     /// query is empty.
@@ -103,10 +109,13 @@ impl Powerbar {
                 let current_status = playback_status(&playback, cx);
 
                 let input = cx.new(|cx| {
-                    Input::new("search-placeholder", cx)
+                    Input::new("search-field-hint", cx)
                         .name("powerbar-title")
                         .icon("icons/search.svg")
-                        .bare()
+                        .shortcut(match cfg!(target_os = "macos") {
+                            true => "cmd-k",
+                            false => "ctrl-k",
+                        })
                         .clearable()
                 });
                 cx.observe(&input, |this: &mut Powerbar, input, cx| {
@@ -116,6 +125,7 @@ impl Powerbar {
                     if this.search.read(cx).query() == query.trim() {
                         return;
                     }
+                    this.dismissed = false;
                     this.cursor = Cursor::First;
                     this.scroll.set_offset(point(Pixels::ZERO, Pixels::ZERO));
                     this.search.update(cx, |search, cx| search.ask(&query, cx));
@@ -141,28 +151,27 @@ impl Powerbar {
                 })
                 .detach();
 
-                // An artist or album link in a result navigates on its own, so the panel goes
-                // away with any move to another page. Focus stays with the new page.
+                // An artist or album link in a result navigates on its own, so the dropdown
+                // goes away with any move to another page.
                 cx.observe(&router::trail(cx), |this: &mut Powerbar, _, cx| {
-                    if this.open {
-                        this.open = false;
-                        this.restore = None;
-                        cx.notify();
-                    }
+                    this.dismissed = true;
+                    cx.notify();
                 })
                 .detach();
 
                 Self {
                     open: false,
+                    dismissed: false,
+                    narrow: false,
                     input,
                     search,
                     playback,
                     playback_status: current_status,
                     hits: Vec::new(),
+                    suggestions: Vec::new(),
                     cursor: Cursor::First,
                     restore: None,
                     scroll: ScrollHandle::new(),
-                    shown: Sprung::at(0.),
                     unfold: Unfold::default(),
                     cascade: Cascade::default(),
                 }
@@ -172,87 +181,144 @@ impl Powerbar {
         cx.global::<Installed>().0.clone()
     }
 
+    /// The installed field, for the title bar to draw. `None` until the window builds it.
+    pub fn installed(cx: &App) -> Option<Entity<Self>> {
+        cx.try_global::<Installed>()
+            .map(|installed| installed.0.clone())
+    }
+
+    /// The Search shortcut: puts the cursor in the field, or lets go of it when it is already
+    /// there. A window too narrow for the field opens the search page instead.
     pub fn toggle(window: &mut Window, cx: &mut App) {
-        let Some(bar) = cx.try_global::<Installed>().map(|i| i.0.clone()) else {
+        let Some(bar) = Self::installed(cx) else {
             return;
         };
-        bar.update(cx, |this, cx| {
-            if this.open {
-                this.close(window, cx);
-            } else {
-                this.show(window, cx);
-            }
+        bar.update(cx, |this, cx| match (this.narrow, this.open) {
+            (true, _) => cx.emit(PowerbarEvent::Search(String::new())),
+            (false, true) => this.close(window, cx),
+            (false, false) => this.show(window, cx),
         });
     }
 
-    /// Opens the panel on an empty query, listing the search history. The previous query is
-    /// cleared here rather than on close, so the results stay put while the panel lifts away.
+    /// Focuses the field, remembering where the focus was so closing hands it back.
     fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.restore = window.focused(cx);
-        self.open = true;
-        self.cursor = Cursor::First;
-        // Results from the last time stay only for the lift away. Search may have been reset
-        // since, sign-outs included, and an empty query does not notify.
-        self.hits = recent(cx);
-        self.cascade.clear();
-        self.unfold.reset();
-        self.scroll.set_offset(point(Pixels::ZERO, Pixels::ZERO));
-        self.input.update(cx, |input, cx| {
-            input.set_text("", cx);
-            input.focus(window, cx);
-        });
-        self.search.update(cx, |search, cx| search.ask("", cx));
+        let own = self.input.read(cx).focus_handle(cx);
+        if !own.is_focused(window) {
+            self.restore = window.focused(cx);
+        }
+        self.dismissed = false;
+        self.input.update(cx, |input, cx| input.focus(window, cx));
         cx.notify();
     }
 
+    /// Shuts the dropdown and hands the focus back to where it was.
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.open {
+        self.dismissed = true;
+        match self.restore.take() {
+            Some(focus) => window.focus(&focus, cx),
+            None => {
+                if self.input.read(cx).focus_handle(cx).is_focused(window) {
+                    window.blur(cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// Follows the field's focus: the dropdown opens on the search history or the answers to
+    /// what is typed once the field has the focus, and is dropped when it lets go.
+    fn follow_focus(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let focused = self.input.read(cx).focus_handle(cx).is_focused(window);
+        if !focused {
+            self.dismissed = false;
+        }
+        let open = focused && !self.dismissed;
+        if open == self.open {
             return;
         }
-        self.open = false;
-        if let Some(focus) = self.restore.take() {
-            window.focus(&focus, cx);
+        self.open = open;
+        if open {
+            self.cursor = Cursor::First;
+            self.cascade.clear();
+            self.unfold.reset();
+            self.scroll.set_offset(point(Pixels::ZERO, Pixels::ZERO));
+            self.rebuild_items(cx);
         }
-        cx.notify();
     }
 
     fn rebuild_items(&mut self, cx: &mut Context<Self>) {
-        // A closing panel keeps showing what it had, so an answer that lands as it lifts away
-        // does not reshuffle it.
+        // A closed dropdown keeps what it had, so an answer that lands later does not reshuffle it.
         if !self.open {
             return;
         }
         let search = self.search.read(cx);
-        let hits: Vec<Hit> = match search.query().trim().is_empty() {
-            true => recent(cx),
-            false => search.hits().iter().take(MAX_HITS).cloned().collect(),
+        let (hits, suggestions): (Vec<Hit>, Vec<String>) = match search.query().trim().is_empty() {
+            true => (recent(cx), Vec::new()),
+            false => (
+                search.hits().iter().take(MAX_HITS).cloned().collect(),
+                search
+                    .suggestions()
+                    .iter()
+                    .take(MAX_SUGGESTIONS)
+                    .cloned()
+                    .collect(),
+            ),
         };
 
-        // A result the arrow keys moved to keeps the cursor as a new answer reorders the list,
-        // and its place does when that result is gone.
-        if let Cursor::On(idx) = self.cursor {
-            let picked = self.hits.get(idx).map(Hit::key);
-            let found = picked.and_then(|key| hits.iter().position(|hit| hit.key() == key));
-            let kept = found.or_else(|| hits.len().checked_sub(1).map(|last| idx.min(last)));
+        // A row the arrow keys moved to keeps the cursor as a new answer reorders the list,
+        // and its place does when that row is gone.
+        let kept = match self.cursor {
+            Cursor::On(idx) => {
+                let picked = self.target_at(idx).map(|target| target.key());
+                let rows = suggestions.len() + hits.len();
+                let found = picked.and_then(|key| {
+                    suggestions
+                        .iter()
+                        .map(|text| suggestion_key(text))
+                        .chain(hits.iter().map(Hit::key))
+                        .position(|candidate| candidate == key)
+                });
+                Some(found.or_else(|| rows.checked_sub(1).map(|last| idx.min(last))))
+            }
+            _ => None,
+        };
+        self.hits = hits;
+        self.suggestions = suggestions;
+        if let Some(kept) = kept {
             self.cursor = kept.map_or(Cursor::First, Cursor::On);
             if let Some(idx) = kept {
                 self.scroll.scroll_to_item(idx);
             }
         }
-        self.hits = hits;
         cx.notify();
+    }
+
+    /// How many rows the dropdown lists: the suggestions, then the results.
+    fn rows(&self) -> usize {
+        self.suggestions.len() + self.hits.len()
+    }
+
+    fn target_at(&self, idx: usize) -> Option<Target> {
+        match self.suggestions.get(idx) {
+            Some(text) => Some(Target::Suggestion(text.clone())),
+            None => self
+                .hits
+                .get(idx - self.suggestions.len())
+                .cloned()
+                .map(Target::Hit),
+        }
     }
 
     /// The row under the keyboard cursor, if there is one.
     fn selected(&self) -> Option<usize> {
         match self.cursor {
-            Cursor::First => (!self.hits.is_empty()).then_some(0),
+            Cursor::First => (self.rows() > 0).then_some(0),
             Cursor::On(idx) => Some(idx),
             Cursor::Field => None,
         }
     }
 
-    /// Moves the keyboard cursor to the result at `idx` and scrolls it into view. The keyboard
+    /// Moves the keyboard cursor to the row at `idx` and scrolls it into view. The keyboard
     /// itself stays in the field, so typing goes on refining the query.
     fn choose(&mut self, idx: usize, cx: &mut Context<Self>) {
         self.cursor = Cursor::On(idx);
@@ -261,7 +327,7 @@ impl Powerbar {
     }
 
     fn select_next(&mut self, _: &SelectNext, _window: &mut Window, cx: &mut Context<Self>) {
-        let total = self.hits.len();
+        let total = self.rows();
         if total == 0 {
             return;
         }
@@ -281,7 +347,7 @@ impl Powerbar {
         let Some(current) = self.selected() else {
             return;
         };
-        // Up from the first result lets go of the list, the keyboard staying in the field.
+        // Up from the first row lets go of the list, the keyboard staying in the field.
         match current.checked_sub(1) {
             Some(idx) => self.choose(idx, cx),
             None => {
@@ -291,11 +357,12 @@ impl Powerbar {
         }
     }
 
-    /// Enter: plays the chosen song at once and opens anything else. With no result chosen it
-    /// opens the search page for what is typed.
+    /// Enter: a suggestion searches for it, a song plays at once and anything else opens. With
+    /// nothing chosen it opens the search page for what is typed.
     fn activate(&mut self, _: &Submit, window: &mut Window, cx: &mut Context<Self>) {
         match self.target() {
-            Some(hit) => enter_hit(&hit, &self.playback, cx),
+            Some(Target::Hit(hit)) => enter_hit(&hit, &self.playback, cx),
+            Some(Target::Suggestion(text)) => cx.emit(PowerbarEvent::Search(text)),
             None => {
                 let query = self.input.read(cx).text().trim().to_owned();
                 cx.emit(PowerbarEvent::Search(query));
@@ -306,14 +373,14 @@ impl Powerbar {
 
     /// Ctrl+Enter: opens the page of the chosen result, a song's included.
     fn details(&mut self, _: &PowerbarDetails, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(hit) = self.target() {
+        if let Some(Target::Hit(hit)) = self.target() {
             hit.remember(cx);
             navigate_hit(&hit, cx);
         }
         self.close(window, cx);
     }
 
-    /// Whether the panel lists the search history rather than answers to a query.
+    /// Whether the dropdown lists the search history rather than answers to a query.
     fn recalling(&self, cx: &App) -> bool {
         self.input.read(cx).text().trim().is_empty()
     }
@@ -324,9 +391,9 @@ impl Powerbar {
         self.rebuild_items(cx);
     }
 
-    /// The result the keys act on, the one under the keyboard cursor.
-    fn target(&self) -> Option<Hit> {
-        self.selected().and_then(|idx| self.hits.get(idx)).cloned()
+    /// The row the keys act on, the one under the keyboard cursor.
+    fn target(&self) -> Option<Target> {
+        self.selected().and_then(|idx| self.target_at(idx))
     }
 
     /// Whether `hit` is what plays right now, which turns its play button into pause.
@@ -352,7 +419,8 @@ impl Powerbar {
         on_play: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
         cx: &App,
     ) -> Card {
-        let chosen = self.selected() == Some(item_idx);
+        let place = self.suggestions.len() + item_idx;
+        let chosen = self.selected() == Some(place);
         let current = match hit {
             Hit::Song(track) => track.id.is_some() && track.id == self.playback_status.0,
             _ => false,
@@ -360,7 +428,7 @@ impl Powerbar {
 
         hit_card(hit, item_idx, true, current, cx.theme())
             .chosen(chosen)
-            .aria_position_in_set(item_idx + 1)
+            .aria_position_in_set(place + 1)
             .aria_size_of_set(total)
             .when(chosen, |card| {
                 card.aria_selected(true).aria_active_descendant()
@@ -369,10 +437,41 @@ impl Powerbar {
             .play(self.playing(hit, cx), on_play)
     }
 
+    /// One row per suggestion, each a search for that text.
+    fn suggested(&self, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let total = self.rows();
+        self.suggestions
+            .iter()
+            .enumerate()
+            .map(|(idx, text)| {
+                let shown = self.cascade.level(&suggestion_key(text), window, cx);
+                let chosen = self.selected() == Some(idx);
+                let asked = text.clone();
+                let this = cx.entity();
+                let card = Card::new(("powerbar-suggestion", idx), text.clone())
+                    .fallback("icons/search.svg")
+                    .tucked()
+                    .chosen(chosen)
+                    .aria_position_in_set(idx + 1)
+                    .aria_size_of_set(total)
+                    .when(chosen, |card| {
+                        card.aria_selected(true).aria_active_descendant()
+                    })
+                    .press(move |_, window, cx| {
+                        this.update(cx, |this, cx| {
+                            cx.emit(PowerbarEvent::Search(asked.clone()));
+                            this.close(window, cx);
+                        });
+                    });
+                Cascade::surface(card, shown).into_any_element()
+            })
+            .collect()
+    }
+
     /// One row per result in the order the search ranked them, each wrapped in its entrance.
     /// A row of the search history has a button that drops it.
     fn results(&self, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let total = self.hits.len();
+        let total = self.rows();
         let recalling = self.recalling(cx);
         let muted = cx.theme().muted_foreground;
         self.hits
@@ -427,7 +526,7 @@ impl Powerbar {
     /// matches" once it came back empty.
     fn quiet(&self, cx: &App) -> Option<AnyElement> {
         let search = self.search.read(cx);
-        if search.query().is_empty() || !self.hits.is_empty() {
+        if search.query().is_empty() || self.rows() > 0 {
             return None;
         }
         if search.is_loading() {
@@ -457,18 +556,18 @@ impl Powerbar {
         Some(spoken_vacant("powerbar-empty", t!("search-no-matches"), cx).into_any_element())
     }
 
-    /// The row of key hints along the foot of the panel.
-    /// The Enter hint names what Enter does to the result it would act on, or says it searches
+    /// The row of key hints along the foot of the dropdown.
+    /// The Enter hint names what Enter does to the row it would act on, or says it searches
     /// when the cursor is in the field. The Ctrl+Enter hint shows only for a song, since for
     /// anything else Enter already opens it.
     fn hints(&self, cx: &App) -> impl IntoElement {
         let theme = cx.theme();
         let target = self.target();
-        let song = matches!(target, Some(Hit::Song(_)));
+        let song = matches!(target, Some(Target::Hit(Hit::Song(_))));
         let enter = match target {
-            Some(Hit::Song(_)) => t!("common-play"),
-            Some(_) => t!("powerbar-open"),
-            None => t!("search-submit"),
+            Some(Target::Hit(Hit::Song(_))) => t!("common-play"),
+            Some(Target::Hit(_)) => t!("powerbar-open"),
+            Some(Target::Suggestion(_)) | None => t!("search-submit"),
         };
         let hint = |id: &'static str, keystroke: &'static str, label: SharedString| {
             div()
@@ -502,61 +601,45 @@ impl Powerbar {
             })
             .child(hint("powerbar-hint-close", "escape", t!("common-dismiss")))
     }
-}
 
-impl Render for Powerbar {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (target, config) = match self.open {
-            true => (1., ARRIVE),
-            false => (0., LEAVE),
-        };
-        let shown = self.shown.follow(target, config, REST, window, cx);
-        if !self.open && self.shown.resting() {
-            return div().into_any_element();
-        }
-
+    /// The dropdown under the field: suggestions, a heading, the results and the key hints.
+    fn dropdown(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.theme();
         let frosted = blurring(cx) && effects();
-        let fade = shown.clamp(0., 1.);
-        let gone = 1. - fade;
-
         let chrome = snapped(theme.metrics.title_bar, window);
-        let viewport = window.viewport_size();
-        let room = viewport.height - chrome;
-        let width = (theme.metrics.cover * WIDTH).min(viewport.width - theme.metrics.inset * 2.);
+        let reach = (window.viewport_size().height - chrome) * REACH;
         let radius = corners(theme.radius);
-        let reach = room * REACH;
+        let recalling = self.recalling(cx);
 
-        self.cascade
-            .show(self.hits.iter().map(|hit| SharedString::from(hit.key())));
-        let results = self.results(window, cx);
+        self.cascade.show(
+            self.suggestions
+                .iter()
+                .map(|text| SharedString::from(suggestion_key(text)))
+                .chain(self.hits.iter().map(|hit| SharedString::from(hit.key()))),
+        );
+        let mut rows = self.suggested(window, cx);
+        let suggested = rows.len();
+        let heading = match (recalling, suggested, self.hits.is_empty()) {
+            (true, _, false) => Some(t!("search-recent")),
+            (false, 1.., false) => Some(t!("search-top-results")),
+            _ => None,
+        };
+        rows.extend(self.results(window, cx));
         let quiet = self.quiet(cx);
-        let empty = results.is_empty() && quiet.is_none();
+        let empty = rows.is_empty() && quiet.is_none();
         let scroll = self.scroll.clone();
 
         let body = div()
             .flex()
             .flex_col()
             .w_full()
-            .when(self.recalling(cx) && !self.hits.is_empty(), |this| {
-                let label = t!("search-recent");
-                this.child(
-                    eyebrow(label.clone(), cx)
-                        .id("powerbar-recent-heading")
-                        .role(Role::Heading)
-                        .aria_level(2)
-                        .aria_label(label)
-                        .px(theme.metrics.pad * 2.)
-                        .pt(theme.metrics.pad * 1.5),
-                )
-            })
             .map(|this| match quiet {
                 Some(quiet) => this.child(quiet),
                 None => this.child(
                     div()
                         .id("powerbar-results")
                         .role(Role::ListBox)
-                        .aria_label(match self.recalling(cx) {
+                        .aria_label(match recalling {
                             true => t!("search-recent"),
                             false => t!("search-results"),
                         })
@@ -567,18 +650,32 @@ impl Render for Powerbar {
                         .p(theme.metrics.pad)
                         .overflow_y_scroll()
                         .track_scroll(&scroll)
-                        .children(results),
+                        .children(rows.into_iter().enumerate().flat_map(|(at, row)| {
+                            // The heading sits between the suggestions and the results, or
+                            // over the history, and scrolls with them.
+                            let before = heading.clone().filter(|_| at == suggested).map(|label| {
+                                eyebrow(label.clone(), cx)
+                                    .id("powerbar-heading")
+                                    .role(Role::Heading)
+                                    .aria_level(2)
+                                    .aria_label(label)
+                                    .px(theme.metrics.pad)
+                                    .pt(theme.metrics.pad)
+                                    .pb(theme.metrics.pad / 2.)
+                                    .into_any_element()
+                            });
+                            before.into_iter().chain(std::iter::once(row))
+                        })),
                 ),
             })
             // The key hints only make sense with something to act on, so they arrive with the
-            // first results and ride the same growing height.
-            .when(!self.hits.is_empty(), |this| this.child(self.hints(cx)));
+            // first rows and ride the same growing height.
+            .when(self.rows() > 0, |this| this.child(self.hints(cx)));
         let body = self.unfold.wrap(body, empty, window, cx);
-        let height = self.unfold.height();
 
         let panel = div()
             .id("powerbar-panel")
-            .role(Role::Dialog)
+            .role(Role::Group)
             .aria_label(t!("powerbar-title"))
             .relative()
             .occlude()
@@ -592,70 +689,59 @@ impl Render for Powerbar {
             .text_color(theme.popover_foreground)
             .shadow_lg()
             .overflow_hidden()
-            .child(
-                div()
-                    .px(theme.metrics.pad)
-                    .text_size(theme.text(Text::Large))
-                    .child(self.input.clone()),
-            )
-            .child(body.when(height > Pixels::ZERO, |this| {
-                this.border_t_1().border_color(theme.border)
-            }))
-            // The arrival is a paint filter, so the frost cannot ride it and fades in on its own
-            // underneath instead.
-            .when(shown != 1., |this| {
-                this.opacity(fade)
-                    .layer_translate(point(px(0.), -DROP * (1. - shown)))
-                    .layer_scale(1. - (1. - ZOOM) * (1. - shown))
-                    .layer_scale_origin(point(0.5, 0.))
-            })
-            .map(|this| match BLUR * gone {
-                blur if blur > BLUR_LEAST && effects() => this.blur(blur),
-                _ => this,
-            });
+            // A press in the dropdown must not take the focus off the field, or the dropdown
+            // would close before the press became a click.
+            .capture_any_mouse_down(|_, window, cx| keep_focus(window, cx))
+            .child(body);
 
-        let scrim = div()
-            .id("powerbar-scrim")
-            .absolute()
-            .inset_0()
-            .bg(theme.background.opacity(SCRIM * fade))
-            .when(frosted && SCRIM_BLUR * fade > BLUR_LEAST, |this| {
-                this.backdrop_blur(SCRIM_BLUR * fade)
-            })
-            .when(self.open, |this| {
-                this.occlude()
-                    .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, window, cx| {
-                            cx.stop_propagation();
-                            this.close(window, cx);
-                        }),
-                    )
-            });
-
-        let column = div()
-            .absolute()
-            .top(chrome + room * PERCH)
-            .left((viewport.width - width) / 2.)
-            .w(width)
+        div()
+            .relative()
+            .w_full()
             .when(frosted, |this| {
                 this.child(
                     div()
                         .absolute()
                         .inset_0()
                         .rounded(radius)
-                        .backdrop_blur(FROST)
-                        .opacity(fade * fade),
+                        .backdrop_blur(FROST),
                 )
             })
-            .child(panel);
+            .child(panel)
+            .into_any_element()
+    }
+}
 
-        let frame = div()
+impl Render for Powerbar {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *cx.theme();
+        self.narrow = !Chrome::window_room(window).fits(Room::Wide);
+        if self.narrow {
+            return Button::new("title-search-icon")
+                .ghost()
+                .icon("icons/search.svg")
+                .tooltip("common-search")
+                .size_8()
+                .px_0()
+                .hover(move |style| style.bg(theme.sidebar_accent))
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(PowerbarEvent::Search(String::new()))))
+                .into_any_element();
+        }
+
+        self.follow_focus(window, cx);
+        let width = WIDTH.min(window.viewport_size().width / 2.);
+        let open = self.open;
+        let dropdown = open.then(|| self.dropdown(window, cx));
+
+        div()
+            .id("title-search")
+            .role(Role::Search)
+            .aria_label(t!("powerbar-title"))
             .relative()
-            .w(viewport.width)
-            .h(viewport.height)
-            .when(self.open, |this| {
+            .flex_none()
+            .w(width)
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .when(open, |this| {
                 this.key_context(POWERBAR_CONTEXT)
                     .on_action(cx.listener(Self::select_next))
                     .on_action(cx.listener(Self::select_previous))
@@ -666,16 +752,29 @@ impl Render for Powerbar {
                         this.close(window, cx);
                     }))
             })
-            .child(scrim)
-            .child(column);
-
-        deferred(
-            anchored()
-                .position(point(Pixels::ZERO, Pixels::ZERO))
-                .child(frame),
-        )
-        .into_any_element()
+            .child(self.input.clone())
+            .when_some(dropdown, |this, dropdown| {
+                this.child(
+                    div()
+                        .absolute()
+                        .top_full()
+                        .left_0()
+                        .w_full()
+                        .mt(GAP)
+                        .child(deferred(
+                            anchored()
+                                .anchor(Anchor::TopLeft)
+                                .child(div().w(width).child(dropdown)),
+                        )),
+                )
+            })
+            .into_any_element()
     }
+}
+
+/// The key a suggestion row keeps across answers.
+fn suggestion_key(text: &str) -> String {
+    format!("suggestion/{text}")
 }
 
 /// The latest of the search history, as many as the panel lists.

@@ -96,7 +96,7 @@ pub fn refresh_primary_paste(_cx: &mut App) {}
 
 /// Keeps the focused field focused through the press being dispatched now. A panel that hangs
 /// off a field, such as a `Dropdown` under it, calls this from a capture listener.
-pub(crate) fn keep_focus(window: &mut Window, cx: &mut App) {
+pub fn keep_focus(window: &mut Window, cx: &mut App) {
     cx.set_global(Kept(true));
     // The field decides in a call deferred before this one, and the hold outlives it by one more
     // deferral whichever of the two listeners ran first.

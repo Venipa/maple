@@ -6,6 +6,7 @@ mod detail;
 mod discord;
 mod downloads;
 mod equalizer;
+mod explore;
 mod genre;
 mod history;
 mod home;
@@ -51,6 +52,7 @@ pub use downloads::{
     Active, Downloads, DownloadsChanged, Pending, Progress, Remaining, Subject, downloaded,
 };
 pub use equalizer::{DeviceRule, Equalizer, RuleDevice, Sound};
+pub use explore::{Explore, Uploads};
 pub use genre::{GenreDetails, Genres};
 pub use history::{History, HistoryState};
 pub use home::Home;

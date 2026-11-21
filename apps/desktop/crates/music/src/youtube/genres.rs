@@ -6,6 +6,7 @@ use ytmusic::nav::Nav as _;
 use ytmusic::{Client, YtMusic, parse};
 
 use crate::youtube::client::library_playlist;
+use crate::youtube::subscriptions;
 use crate::youtube::wire;
 use crate::{Feed, Genre, GenreDetail, GenreItem, GenreSection, HomeFeed, SavedArtist, Track};
 
@@ -198,7 +199,7 @@ pub(crate) async fn genre(api: &YtMusic, params: &str) -> Result<GenreDetail> {
     })
 }
 
-fn section(shelf: &Value) -> Option<GenreSection> {
+pub(crate) fn section(shelf: &Value) -> Option<GenreSection> {
     let title = shelf_title(shelf).unwrap_or_default();
     let items = items(shelf);
 
@@ -313,6 +314,17 @@ fn item(node: &Value, index: usize) -> Option<GenreItem> {
     }
     if let Some(artist) = artist(node) {
         return Some(GenreItem::Artist(artist));
+    }
+    // A chart lists its artists as ranked rows, not cards.
+    if let Some(artist) = node
+        .at(&["musicResponsiveListItemRenderer"])
+        .and_then(subscriptions::saved_artist)
+    {
+        return Some(GenreItem::Artist(artist));
+    }
+    // Explore offers its categories as buttons among the shelves.
+    if let Some(genre) = card(node) {
+        return Some(GenreItem::Genre(genre));
     }
 
     let source = parse::list_item_track(node).or_else(|| track(node))?;
