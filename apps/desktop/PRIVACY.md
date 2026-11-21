@@ -1,0 +1,68 @@
+# Privacy Policy
+
+Maple does not require an account and does not operate a service that stores users' music libraries, listening history, streaming credentials, or personal profiles.
+
+## Installation count
+
+Maple sends an optional one-time installation report to our installation counter in order to estimate how many installations of the application have occurred.
+
+The report only contains:
+
+- application version
+- operating system
+
+Maple does not assign an installation identifier, device identifier, streaming account identifier, listening history, music library information, or other application data in this request.
+
+The installation report is enabled by default. Users may opt out at their discretion. Opting out does not affect Maple's functionality.
+
+As the case with any network request, hosting and network infrastructure (Cloudflare) may process standard connection metadata such as an IP address as necessary to deliver the request. Maple does not include the IP address in the telemetry payload or use it as an application identifier.
+
+## Streaming and third-party services
+
+When you use YouTube Music, lyrics providers, or other online integrations, Maple communicates with those third-party services as necessary to provide the requested functionality.
+
+Data handled by those services is subject to their respective privacy policies and terms.
+
+## Discord rich presence
+
+Discord rich presence is off by default. When it is turned on and Discord is running on the same computer, Maple sends Discord the title, artist and album of the playing track, a link to its cover, and when it started. Discord shows this on the user's profile. By default the status also carries a button linking to the track on its provider. The settings can hide the track details, so the status only says that music is playing.
+
+When the track's provider has no public cover, or the track is a local file, Maple searches Deezer's public catalog for one by the track's artist and album, or its title when it has no album, and sends that cover to Discord instead. For local files this search can be turned off in the settings.
+
+## Scrobbling
+
+Scrobbling is off until an account is linked in the settings. Maple can scrobble to Last.fm, Libre.fm, ListenBrainz and a self-hosted Maloja server. A linked service receives the artist, title, album and length of each track played long enough to count, and when it was played. Last.fm, Libre.fm and ListenBrainz are also told which track is playing right now.
+
+The keys and session tokens that link these accounts are stored in Maple's `settings.json`, which on Linux and macOS only the user can read.
+
+## Authentication credentials
+
+Authentication credentials used by Maple are stored locally on the user's device.
+
+Maple does not transmit YouTube Music or other provider credentials to Maple-operated servers.
+
+Credentials are sent only to the relevant third-party service when required for authentication or API requests.
+
+## Local data
+
+Maple stores application data locally on the user's device, including settings, playback state, provider credentials, local-library information, and other application state required for the application to function correctly.
+
+By default, Maple keeps the tracks you play on disk, so playing them again downloads nothing. This cache takes up to 2 GB, which can be changed in the settings. Tracks you download are kept until you remove them. Played and downloaded tracks are encrypted with a key held in the operating system's keychain, or in a key file only the user can read when no keychain is available. Turning off "Keep played tracks" deletes the played tracks and leaves downloads alone.
+
+## Logs
+
+Maple may write diagnostic logs locally on the user's device.
+
+These logs are not uploaded to Maple-operated servers.
+
+Users may choose to share logs manually when reporting bugs or requesting support.
+
+## Changes to this policy
+
+Material changes to this privacy policy will be published in the Maple source repository.
+
+## Contact
+
+Privacy-related questions may be submitted through the Maple GitHub repository:
+
+https://github.com/Venipa/maple

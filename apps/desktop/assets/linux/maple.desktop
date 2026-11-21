@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Maple
+GenericName=Music Player
+Comment=A native, familiar music streaming client
+Icon=maple
+Exec=maple %U
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;youtube;audio;player;
+MimeType=x-scheme-handler/maple;audio/mpeg;audio/flac;audio/mp4;audio/aac;audio/ogg;audio/opus;audio/x-wav;audio/x-aiff;audio/webm;audio/x-matroska;audio/x-wavpack;audio/x-ape;
+StartupWMClass=maple
+StartupNotify=true

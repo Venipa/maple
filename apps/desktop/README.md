@@ -1,0 +1,256 @@
+<div align="center">
+
+<img src="./.github/readme-icon.svg" alt="" width="60" height="60">
+
+<h1>Maple</h1>
+
+<p align="center">
+  <a href="https://maple.invalid/changelog">Changelog</a>
+  ·
+  <a href="https://maple.invalid/docs">Docs</a>
+  ·
+  <a href="https://maple.invalid/docs/roadmap">Roadmap</a>
+  ·
+  <a href="https://maple.invalid/faq">FAQ</a>
+</p>
+
+[![Build](https://img.shields.io/github/actions/workflow/status/Venipa/maple/release.yml?style=flat-square&label=build)](https://github.com/Venipa/maple/actions/workflows/release.yml)
+[![License](https://img.shields.io/github/license/Venipa/maple?style=flat-square&label=license&cacheSeconds=3600)](./COPYING)
+\
+[![Discord](https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/a8N8Tx23rV)
+[![Matrix](https://img.shields.io/badge/Matrix-000000?style=for-the-badge&logo=matrix&logoColor=white)](https://matrix.to/#/#maple:maple.invalid)
+[![Support us](https://img.shields.io/badge/Support_us-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/R5A72AGYNZ)
+
+### A native, familiar music streaming client
+
+Stream from your favorite services and play local files — all in one **native** app.
+</div>
+
+<div align="center">
+    <table>
+      <tr>
+        <td colspan="2">
+          <img width="1556" height="967" alt="image" src="https://github.com/user-attachments/assets/c797cb19-9631-45b0-91b6-695f28f4143d" />
+        </td>
+      </tr>
+      <tr>
+        <td width="50%">
+          <img width="1555" height="966" alt="image" src="https://github.com/user-attachments/assets/b556bcd0-2823-485f-83f3-41e1099fdc45" />
+        </td>
+        <td width="50%">
+          <img width="1555" height="966" alt="image" src="https://github.com/user-attachments/assets/f27400ab-9264-4d82-9a70-e0a60e0c3a5f" />
+        </td>
+      </tr>
+    </table>
+</div>
+<div align="center">
+    <sub>
+      Adaptive themes are optional. Everything is (or will be) customizable.
+    </sub>
+</div>
+
+> [!IMPORTANT]
+> **Maple is not a piracy tool.**
+>
+> Maple is not a platform for obtaining or sharing copyrighted material. We will not implement any functions that can be used to export decrypted streams, DRM licenses, content keys, or to convert protected streams into media files.
+>
+> Maple is not designed to circumvent subscriptions or other restrictions put in place by music streaming platforms. If the service demands that you have a valid subscription in order to play back their tracks, so will Maple.
+>
+> Features aimed at ripping, downloading, distributing, or gaining access to protected streaming content are out of scope for the project.
+
+## Installation
+
+### macOS
+
+Install with [Brew](https://brew.sh/):
+
+```sh
+brew install --cask Venipa/tap/maple
+```
+
+After installing (thanks Apple):
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Maple.app
+```
+
+Or install the [disk image](https://github.com/Venipa/maple/releases/latest), which updates itself.
+
+### Linux
+
+#### Arch
+
+Install from the AUR with your AUR helper of choice:
+
+```sh
+yay -S maple-bin
+```
+
+Or:
+
+```sh
+yay -S maple
+```
+
+#### Flatpak
+
+```sh
+flatpak install --user https://venipa.github.io/maple/maple.flatpakref
+```
+
+#### Snap
+
+Install from the [Snap Store](https://snapcraft.io/maple): 
+
+```sh
+sudo snap install maple
+```
+
+#### AppImage
+
+Download from the [latest release](https://github.com/Venipa/maple/releases/latest), make it executable and run
+it:
+
+```sh
+chmod +x maple-*.AppImage
+./maple-*.AppImage
+```
+
+### Nix
+
+Pick a channel with the input's ref and install `inputs.maple.packages.${system}.default`:
+
+```nix
+inputs.maple.url = "github:Venipa/maple/stable";   # the latest release
+inputs.maple.url = "github:Venipa/maple/nightly";  # the nightly
+inputs.maple.url = "github:Venipa/maple";          # main
+```
+
+Every channel is built for x86_64-linux and aarch64-linux and pushed to a binary cache, and `stable` only moves to a
+release once its build is there. Trust the cache and Nix downloads Maple instead of compiling it:
+
+```nix
+nix.settings = {
+  extra-substituters = [ "https://maple.cachix.org" ];
+  extra-trusted-public-keys = [ "maple.cachix.org-1:qbPeDsvZPbwUWHpQS5Oe0bjz5oHAVscHem+MCzwrc9Q=" ];
+};
+```
+
+Building from source on macOS needs Xcode added to the Nix store, because the shaders compile with Apple's Metal compiler.
+
+Configuration with NixOS or Home Manager is provided by the module under `programs.maple`.
+
+```nix
+{ inputs, ... }: {
+  imports = [ inputs.maple.nixosModules.default ]; # NixOS
+  # imports = [ inputs.maple.homeModules.default ]; # Home Manager
+  programs.maple = {
+    enable = true;
+    settings = {
+      provider = "youtube";
+      gapless = true;
+      appearance.theme = "dark";
+    };
+  };
+}
+```
+
+### Windows
+
+#### Installer
+
+Download and run the [installer](https://github.com/Venipa/maple/releases/latest/download/Maple-Setup.exe),
+or the [ARM installer](https://github.com/Venipa/maple/releases/latest/download/Maple-Setup-arm64.exe)
+on Windows on ARM.
+
+#### Portable
+
+Download the latest `windows-msvc.exe` for your architecture from [Releases](https://github.com/Venipa/maple/releases/latest).
+
+### Nightly
+
+[Nightly builds](https://github.com/Venipa/maple/releases/tag/nightly-build) are available.
+
+```sh
+brew install --cask Venipa/tap/maple-nightly
+yay -S maple-nightly-bin
+nix run github:Venipa/maple/nightly
+```
+
+## Community
+
+Feel free to join our [Discord](https://discord.gg/a8N8Tx23rV) server and [Matrix](https://matrix.to/#/#maple:maple.invalid) space.
+Discord is the primary one, but we do have a Matrix bridge.
+
+## Translations
+
+<!-- i18n:start -->
+
+| Language | Translated | Coverage |
+| --- | --- | --- |
+| English (`en-US`) | 1342/1342 | 100% |
+| Deutsch (`de`) | 1030/1342 | 77% |
+| Español (`es`) | 1028/1342 | 77% |
+| Français (`fr`) | 1029/1342 | 77% |
+| Italiano (`it`) | 1028/1342 | 77% |
+| Bahasa Indonesia (`id`) | 1332/1342 | 99% |
+| 日本語 (`ja`) | 1028/1342 | 77% |
+| 한국어 (`ko`) | 1333/1342 | 99% |
+| Русский (`ru`) | 1129/1342 | 84% |
+| Українська (`uk`) | 1030/1342 | 77% |
+| Polski (`pl`) | 1030/1342 | 77% |
+| Čeština (`cs`) | 1028/1342 | 77% |
+| Português (Brasil) (`pt-BR`) | 1028/1342 | 77% |
+| Português (Portugal) (`pt-PT`) | 1028/1342 | 77% |
+| 简体中文 (`zh-CN`) | 1028/1342 | 77% |
+| Türkçe (`tr`) | 1338/1342 | 100% |
+| Shqip (`sq`) | 1028/1342 | 77% |
+| Tiếng Việt (`vi`) | 1250/1342 | 93% |
+
+<!-- i18n:end -->
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=Venipa%2Fmaple&type=date&logscale=&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=Venipa/maple&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=Venipa/maple&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=Venipa/maple&type=date&legend=top-left" />
+ </picture>
+</a>
+
+## Credits
+
+Maple is built with the help of some incredible open-source projects, including:
+
+- [Zed](https://github.com/zed-industries/zed) — a wonderful editor (~~ab~~)used by all core team members. Conveniently provides `gpui` — their native Rust rendering stack.
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp) — certain YouTube ideas implemented in [ytmusic-rs](https://github.com/Venipa/ytmusic-rs) :)
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by
+[SignPath Foundation](https://signpath.org).
+
+The Windows executable and installer are built by GitHub Actions from this repository and signed
+through SignPath.
+
+- Reviewers: members of Venipa
+- Approvers: [@Venipa](https://github.com/Venipa)
+
+## License
+
+Copyright (C) 2026 Maple Contributors.
+
+Maple is free software, released under the [GNU General Public License version
+3 or later](COPYING).
+
+Maple is an unofficial client and is not affiliated with, endorsed by, or
+sponsored by Google or YouTube.
+
+The binary also embeds the [Inter](https://github.com/rsms/inter) typeface (SIL
+Open Font License 1.1) and four interchangeable icon sets:
+[Lucide](https://lucide.dev) (ISC), [Iconoir](https://iconoir.com) (MIT),
+[Remix Icon](https://remixicon.com) 4.8.0 (Apache 2.0) and the
+[Solar](https://www.figma.com/community/file/1166831539721848736) Linear set
+(CC BY 4.0, by 480 Design). Each pack keeps its licence beside its files in
+`assets/icons`. `THIRD-PARTY.md` lists every bundled dependency.
