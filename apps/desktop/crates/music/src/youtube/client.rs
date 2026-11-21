@@ -491,7 +491,7 @@ impl MusicApi for YouTubeClient {
     }
 
     async fn home(&self) -> Result<HomeFeed> {
-        let mut feed = genres::home(self.api.clone(), self.account.clone());
+        let mut feed = genres::home(self.api.clone(), self.account.clone(), None);
         let mut whole = HomeFeed::default();
         while let Some(lot) = feed.recv().await {
             whole = lot?;
@@ -499,8 +499,12 @@ impl MusicApi for YouTubeClient {
         Ok(whole)
     }
 
-    async fn home_paged(&self) -> Result<Feed> {
-        Ok(genres::home(self.api.clone(), self.account.clone()))
+    async fn home_paged(&self, chip: Option<&str>) -> Result<Feed> {
+        Ok(genres::home(
+            self.api.clone(),
+            self.account.clone(),
+            chip.map(str::to_owned),
+        ))
     }
 
     async fn genres(&self) -> Result<Vec<Genre>> {

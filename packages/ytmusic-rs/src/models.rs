@@ -7,6 +7,14 @@ pub struct Thumbnail {
     pub height: u32,
 }
 
+/// One chip of a page's chip cloud, such as a mood on the home feed: its label and the browse
+/// `params` that ask the same page again narrowed to it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Chip {
+    pub title: String,
+    pub params: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ArtistRef {
     pub name: String,

@@ -207,3 +207,6 @@ Owner: allow video playback; audio stays first; video only with an account. Rese
 
 ## Settings side nav (owner picks 2026-11-21, mockup F:\tmp\ytm-maple-rs\.superpowers\brainstorm\32789-1795250559\content\settings-sidenav.html)
 - 1C groups open to their pages on a guide line; 2B active = fill + 3px marker bar + semibold; 3B sidebar toggle folds settings nav to icon rail; 4A search stays in title bar. Status: done (sidebar_left.rs settings_rail/section_rows, settings/mod.rs SectionSpy scroll-spy, workspace toggled_open). Deviations: active row keeps its padding (marker sits in it, icons stay aligned); sub-row marker straddles the guide line. Needs a dx restart.
+
+## Home layout (owner picks 2026-11-21, mockup F:\tmp\ytm-maple-rs\.superpowers\brainstorm\32789-1795250559\content\home-layout.html)
+- 1D greeting + chips + tonal tiles; 2B Quick picks frameless 4-row columns scrolling sideways, next column peeks, play on hover; 3A shelves stay carousels with arrows; 4B chip row pinned under title bar (All, Local files, moods; parse mood chips from home feed). Status: building.

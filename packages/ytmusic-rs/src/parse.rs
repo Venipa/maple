@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 use crate::models::{
-    Album, AlbumKind, AlbumRef, ArtistRef, Counterpart, Playlist, Thumbnail, Track, TrackKind,
+    Album, AlbumKind, AlbumRef, ArtistRef, Chip, Counterpart, Playlist, Thumbnail, Track, TrackKind,
 };
 use crate::nav::{Nav as _, find_all};
 use crate::util::{parse_clock, parse_year};
@@ -497,6 +497,24 @@ pub fn shelf_continuation(node: &Value) -> Option<String> {
         .map(str::to_string)
 }
 
+/// The chips of the first chip cloud in `response` that narrow the page, in their order. A chip
+/// with no browse `params` (the one that clears a choice) is left out.
+pub fn chips(response: &Value) -> Vec<Chip> {
+    find_renderer(response, "chipCloudRenderer")
+        .map_or(&[] as &[Value], |cloud| cloud.items(&["chips"]))
+        .iter()
+        .filter_map(|chip| {
+            let chip = chip.at(&["chipCloudChipRenderer"])?;
+            Some(Chip {
+                title: chip.run_text(&["text"])?,
+                params: chip
+                    .str_at(&["navigationEndpoint", "browseEndpoint", "params"])?
+                    .to_owned(),
+            })
+        })
+        .collect()
+}
+
 pub fn find_renderer<'a>(response: &'a Value, key: &str) -> Option<&'a Value> {
     let mut found = Vec::new();
     find_all(response, key, &mut found);
@@ -593,6 +611,45 @@ fn plain_author(runs: &[Value]) -> Option<&str> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn parses_chip_cloud() {
+        let chip = |text: &str, params: Option<&str>| {
+            let endpoint = params.map(|params| {
+                json!({ "browseEndpoint": { "browseId": "FEmusic_home", "params": params } })
+            });
+            json!({ "chipCloudChipRenderer": {
+                "text": { "runs": [ { "text": text } ] },
+                "navigationEndpoint": endpoint,
+                "isSelected": false
+            } })
+        };
+        let response = json!({ "contents": { "singleColumnBrowseResultsRenderer": { "tabs": [
+            { "tabRenderer": { "content": { "sectionListRenderer": {
+                "header": { "chipCloudRenderer": { "chips": [
+                    chip("Energize", Some("ggMPOg1uX1")),
+                    chip("Selected", None),
+                    chip("Relax", Some("ggMPOg2uX2")),
+                ] } }
+            } } } }
+        ] } } });
+
+        let chips = chips(&response);
+        assert_eq!(
+            chips,
+            vec![
+                Chip {
+                    title: "Energize".into(),
+                    params: "ggMPOg1uX1".into()
+                },
+                Chip {
+                    title: "Relax".into(),
+                    params: "ggMPOg2uX2".into()
+                },
+            ]
+        );
+        assert!(super::chips(&json!({})).is_empty());
+    }
 
     #[test]
     fn parses_list_item() {
