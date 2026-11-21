@@ -1,30 +1,35 @@
-use std::path::PathBuf;
+use std::path::Path;
 
 use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, FontWeight, SharedString, div, px};
 use i18n::t;
-use music::{AccountChoices, SignIn};
-use state::{Maple, Scan, SessionState};
-use ui::{ActiveTheme as _, Avatar, Button, Initials, Modal, Skeleton, Text};
+use music::folders::FolderSelection;
+use music::{AccountChoices, SignIn, StoredAccount};
+use state::{LocalFolder, Maple, Scan, SessionState};
+use ui::{
+    ActiveTheme as _, Avatar, Button, Initials, Menu, MenuItem, Modal, Popover, Skeleton, Text,
+};
 
 use super::{Group, SettingsView, Slot};
 use crate::shared::device_code::device_code;
-use crate::shared::local;
 use crate::shared::popups::{AccountPicker, CookiePrompt};
 use crate::shared::text;
 
 /// How many buttons tall the sign-in choice stands, however few it lists.
 const CHOICES: f32 = 3.;
+/// The key of the Add account button's popover among the page's popovers.
+const ADD_ACCOUNT: &str = "add-account";
 /// How wide the account card's picture draws.
 const PICTURE: gpui::Pixels = px(64.);
+const ROW_PICTURE: gpui::Pixels = px(32.);
 
 /// Which sign-in methods the account card offers. Anonymous never appears there, and a stored
 /// account is asked for nothing.
 fn offered(method: &SignIn, stored: bool) -> bool {
     match method {
         SignIn::Default | SignIn::Secret => !stored,
-        SignIn::Anonymous | SignIn::Path(_) => false,
+        SignIn::Anonymous | SignIn::Channel | SignIn::Path(_) => false,
     }
 }
 
@@ -76,6 +81,7 @@ impl SettingsView {
             _ => None,
         };
 
+        let slug = provider.as_ref().map(|info| info.slug);
         let buttons = provider.map(|info| {
             let (slug, label, options, web_sign_in) =
                 (info.slug, info.name, info.options, info.web_sign_in);
@@ -83,16 +89,16 @@ impl SettingsView {
             match (waiting, signed_in) {
                 (true, _) => buttons.push(self.cancel_button("account", cx)),
                 (false, true) => {
-                    let switch = options;
                     buttons.push(
                         Button::new("account-switch")
                             .label(t!("settings-switch-account"))
-                            .icon("icons/users-round.svg")
+                            .icon("icons/arrow-right-left.svg")
                             .small()
                             .outline()
                             .disabled(pending)
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.start_sign_in(slug, label, &switch, web_sign_in, cx)
+                                this.session
+                                    .update(cx, |session, cx| session.switch_channel(slug, cx))
                             }))
                             .into_any_element(),
                     );
@@ -111,42 +117,70 @@ impl SettingsView {
                             .into_any_element(),
                     );
                 }
-                (false, false) => buttons.push(
-                    Button::new("account-sign-in")
-                        .label(t!("settings-sign-in"))
-                        .small()
-                        .primary()
-                        .disabled(pending)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.start_sign_in(slug, label, &options, web_sign_in, cx)
-                        }))
-                        .into_any_element(),
-                ),
+                (false, false) => {
+                    let signin = options.clone();
+                    buttons.push(
+                        Button::new("account-sign-in")
+                            .label(t!("settings-sign-in"))
+                            .small()
+                            .primary()
+                            .disabled(pending)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.start_sign_in(slug, label, &signin, web_sign_in, cx)
+                            }))
+                            .into_any_element(),
+                    )
+                }
             }
-            if !waiting {
-                buttons.push(
-                    Button::new("account-paste-cookies")
-                        .label(t!("login-connect-cookies"))
-                        .icon("icons/clipboard.svg")
-                        .small()
-                        .ghost()
-                        .tint(theme.muted_foreground)
-                        .disabled(pending)
-                        .on_click(
-                            cx.listener(move |this, _, _, cx| this.start_manual(slug, label, cx)),
-                        )
-                        .into_any_element(),
-                );
-            }
-            div()
+            let add = (!waiting).then(|| {
+                Popover::new(ADD_ACCOUNT, self.popovers.clone())
+                    .button(
+                        Button::new("account-add")
+                            .label(t!("settings-add-account"))
+                            .icon("icons/plus.svg")
+                            .small()
+                            .outline()
+                            .disabled(pending),
+                    )
+                    .menu(
+                        Menu::new("account-add-menu")
+                            .item(
+                                MenuItem::new(
+                                    "add-account-sign-in",
+                                    t!("login-sign-in", provider = label),
+                                )
+                                .icon("icons/youtubemusic-light.svg")
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        this.popovers.close();
+                                        this.start_sign_in(slug, label, &options, web_sign_in, cx)
+                                    },
+                                )),
+                            )
+                            .item(
+                                MenuItem::new("add-account-cookies", t!("login-connect-cookies"))
+                                    .icon("icons/clipboard-paste.svg")
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.popovers.close();
+                                        this.start_manual(slug, label, cx)
+                                    })),
+                            ),
+                    )
+                    .into_any_element()
+            });
+            let row = div()
                 .flex()
                 .flex_wrap()
                 .items_center()
                 .gap_2()
-                .children(buttons)
+                .children(buttons);
+            (row, add)
         });
-
-        div()
+        let (buttons, add) = match buttons {
+            Some((row, add)) => (Some(row), add),
+            None => (None, None),
+        };
+        let card = div()
             .id("settings-account-card")
             .role(Role::Group)
             .aria_label(t!("settings-group-account"))
@@ -174,20 +208,18 @@ impl SettingsView {
                                     .truncate()
                                     .into_any_element(),
                             })
-                            .children(badge.map(|(label, premium)| {
-                                ui::spoken("settings-profile-badge", label)
+                            .children(
+                                badge.map(|(label, premium)| badge_pill(label, premium, &theme)),
+                            )
+                            .children(signed_in.then(|| {
+                                ui::spoken("settings-account-active", t!("settings-account-active"))
                                     .flex_none()
                                     .px_2()
                                     .rounded_full()
+                                    .border_1()
+                                    .border_color(theme.border)
                                     .text_size(theme.text(Text::Small))
-                                    .map(|pill| match premium {
-                                        true => pill
-                                            .bg(theme.primary)
-                                            .text_color(theme.primary_foreground),
-                                        false => {
-                                            pill.bg(theme.muted).text_color(theme.muted_foreground)
-                                        }
-                                    })
+                                    .text_color(theme.muted_foreground)
                             })),
                     )
                     .child(
@@ -204,20 +236,159 @@ impl SettingsView {
                         .text_color(theme.danger)
                     }))
                     .children(buttons.map(|buttons| div().mt_1().child(buttons))),
-            )
+            );
+        let others = slug.and_then(|slug| self.other_accounts(slug, cx));
+        div()
+            .flex()
+            .flex_col()
+            .gap_6()
+            .child(card)
+            .children(others)
+            .children(add)
     }
 
-    /// The music folders page's list: one row per watched folder with its remove button, then
-    /// the row that adds a folder or scans them all again, with how the last scan went.
+    /// The "Other accounts" list under the active card: each stored account that is not active
+    /// with its picture, name, Premium or Free badge, a Switch to button and a menu to remove it.
+    fn other_accounts(&self, slug: &'static str, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let theme = *cx.theme();
+        let others: Vec<StoredAccount> = self
+            .session
+            .read(cx)
+            .accounts(slug)
+            .into_iter()
+            .filter(|account| !account.active)
+            .collect();
+        if others.is_empty() {
+            return None;
+        }
+        let pending = self.session.read(cx).is_pending();
+        let count = others.len();
+        let rows = others.into_iter().enumerate().map(|(index, account)| {
+            let id = account.id.clone();
+            let key = self.account_key(&id);
+            let switch_id = id.clone();
+            let remove_id = id.clone();
+            let name = SharedString::from(account.name.clone());
+            let picture = match &account.avatar {
+                Some(avatar) => Avatar::new(Some(avatar.clone()))
+                    .size(ROW_PICTURE)
+                    .into_any_element(),
+                None => Initials::new(account.name.clone(), ROW_PICTURE).into_any_element(),
+            };
+            let badge = account.premium.map(|premium| match premium {
+                true => (t!("settings-profile-premium"), true),
+                false => (t!("settings-profile-free"), false),
+            });
+            div()
+                .id(SharedString::from(format!("account-row-{id}")))
+                .role(Role::ListItem)
+                .aria_label(name.clone())
+                .aria_position_in_set(index + 1)
+                .aria_size_of_set(count)
+                .flex()
+                .items_center()
+                .gap_3()
+                .h(theme.metrics.list_row)
+                .child(div().flex_none().child(picture))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().truncate().child(name))
+                        .children(account.detail.map(|detail| {
+                            div()
+                                .truncate()
+                                .text_color(theme.muted_foreground)
+                                .text_size(theme.text(Text::Small))
+                                .child(SharedString::from(detail))
+                        })),
+                )
+                .children(badge.map(|(label, premium)| badge_pill(label, premium, &theme)))
+                .child(
+                    Button::new(SharedString::from(format!("account-switch-to-{id}")))
+                        .label(t!("settings-switch-to"))
+                        .icon("icons/arrow-right-left.svg")
+                        .small()
+                        .outline()
+                        .disabled(pending)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.session.update(cx, |session, cx| {
+                                session.switch_account(slug, &switch_id, cx)
+                            })
+                        })),
+                )
+                .child(
+                    Popover::new(key, self.popovers.clone())
+                        .button(
+                            Button::new(SharedString::from(format!("account-more-{id}")))
+                                .ghost()
+                                .icon("icons/ellipsis-vertical.svg")
+                                .size_8()
+                                .px_0()
+                                .tooltip("settings-account-more")
+                                .tint(theme.muted_foreground),
+                        )
+                        .menu(
+                            Menu::new(SharedString::from(format!("account-menu-{id}"))).item(
+                                MenuItem::new("account-remove", t!("settings-account-remove"))
+                                    .icon("icons/trash-2.svg")
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.popovers.close();
+                                        this.session.update(cx, |session, cx| {
+                                            session.remove_account(slug, &remove_id, cx)
+                                        })
+                                    })),
+                            ),
+                        ),
+                )
+                .into_any_element()
+        });
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .child(
+                    ui::spoken("settings-other-accounts", t!("settings-other-accounts"))
+                        .text_color(theme.muted_foreground)
+                        .text_size(theme.text(Text::Small))
+                        .mb_1(),
+                )
+                .child(
+                    div()
+                        .id("settings-other-accounts-list")
+                        .role(Role::List)
+                        .aria_label(t!("settings-other-accounts"))
+                        .flex()
+                        .flex_col()
+                        .children(rows),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// A popover key for one account menu. Keys are static, so each account id is leaked once
+    /// and remembered; the set is as small as the user's account list.
+    fn account_key(&self, id: &str) -> &'static str {
+        self.account_keys
+            .borrow_mut()
+            .entry(id.to_string())
+            .or_insert_with(|| Box::leak(format!("account-menu-{id}").into_boxed_str()))
+    }
+
+    /// The music folders page's list: one row per watched folder with its path, song count,
+    /// Rescan and Remove, then the Add folder button and how the last scan went.
     pub(super) fn folders(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.theme();
-        let paths = self.session.read(cx).local_paths();
+        let folders = self.session.read(cx).local_folders();
 
-        let add = local::choose_button("add-local-folder")
+        let add = Button::new("add-local-folder")
             .label(t!("settings-add-folder"))
             .icon("icons/folder-plus.svg")
             .small()
-            .primary();
+            .primary()
+            .on_click(cx.listener(|this, _, _, cx| this.add_folder(cx)));
 
         let scan = Scan::global(cx).read(cx);
         let scanning = scan.progress();
@@ -232,21 +403,12 @@ impl SettingsView {
             (None, None) => None,
         };
 
-        let rescan = (!paths.is_empty()).then(|| {
-            Button::new("rescan-local-folder")
-                .label(t!("settings-rescan"))
-                .icon("icons/refresh-cw.svg")
-                .small()
-                .outline()
-                .disabled(scanning.is_some())
-                .on_click(cx.listener(|this, _, _, cx| this.rescan_local_folder(cx)))
-        });
-
-        let count = paths.len();
-        let items = paths
+        let count = folders.len();
+        let busy = scanning.is_some();
+        let items = folders
             .into_iter()
             .enumerate()
-            .map(|(index, path)| Self::local_folder_item((index, count), path, cx))
+            .map(|(index, folder)| Self::local_folder_item((index, count), folder, busy, cx))
             .collect::<Vec<_>>();
         let list = (!items.is_empty()).then(|| {
             div()
@@ -277,7 +439,6 @@ impl SettingsView {
                     .gap_2()
                     .h(theme.metrics.list_row)
                     .child(add)
-                    .children(rescan)
                     .child(div().flex_1())
                     .children(note.map(|note| {
                         ui::spoken("local-folders-scan", note)
@@ -289,14 +450,31 @@ impl SettingsView {
             .into_any_element()
     }
 
-    /// One watched folder, placed by its index and the list's length: its path with a button that
-    /// opens it in the file manager, and the button that stops watching it.
+    /// One watched folder, placed by its index and the list's length: its path with a button
+    /// that opens it in the file manager, how many songs it holds and which subfolders count,
+    /// and the buttons that scan it again and stop watching it.
     fn local_folder_item(
         (index, count): (usize, usize),
-        path: String,
+        folder: LocalFolder,
+        busy: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = *cx.theme();
+        let path = folder.path.display().to_string();
+        let detail = match (&folder.selection, folder.songs) {
+            (FolderSelection::Only(only), Some(songs)) => Some(t!(
+                "settings-folder-songs-only",
+                songs = songs,
+                folders = only.len()
+            )),
+            (FolderSelection::Only(only), None) => {
+                Some(t!("settings-folder-only", folders = only.len()))
+            }
+            (FolderSelection::Whole, Some(songs)) => {
+                Some(t!("settings-folder-songs", songs = songs))
+            }
+            (FolderSelection::Whole, None) => None,
+        };
 
         div()
             .id(SharedString::from(format!("local-folder-item-{path}")))
@@ -341,6 +519,27 @@ impl SettingsView {
                             }),
                     ),
             )
+            .children(detail.map(|detail| {
+                ui::spoken(
+                    SharedString::from(format!("local-folder-songs-{path}")),
+                    detail,
+                )
+                .flex_none()
+                .text_color(theme.muted_foreground)
+                .text_size(theme.text(Text::Small))
+            }))
+            .child(
+                Button::new(SharedString::from(format!("rescan-local-folder-{path}")))
+                    .label(t!("settings-rescan"))
+                    .icon("icons/rotate-cw.svg")
+                    .small()
+                    .outline()
+                    .disabled(busy)
+                    .on_click({
+                        let root = folder.path.clone();
+                        cx.listener(move |this, _, _, cx| this.rescan_local_folder(&root, cx))
+                    }),
+            )
             .child(
                 Button::new(SharedString::from(format!("remove-local-folder-{path}")))
                     .ghost()
@@ -349,25 +548,26 @@ impl SettingsView {
                     .px_0()
                     .tooltip("settings-remove-folder")
                     .tint(theme.muted_foreground)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.remove_local_folder(path.clone(), cx)
-                    })),
+                    .on_click({
+                        let root = folder.path;
+                        cx.listener(move |this, _, _, cx| this.remove_local_folder(&root, cx))
+                    }),
             )
             .into_any_element()
     }
 
-    pub(super) fn rescan_local_folder(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn rescan_local_folder(&mut self, root: &Path, cx: &mut Context<Self>) {
         Scan::global(cx).update(cx, |scan, _| scan.asked());
+        self.session
+            .update(cx, |session, cx| session.rescan_local_folder(root, cx));
+    }
+
+    pub(super) fn remove_local_folder(&mut self, root: &Path, cx: &mut Context<Self>) {
+        let root = root.to_path_buf();
         Maple::global(cx)
             .library
             .clone()
-            .update(cx, |library, cx| library.rescan_local(true, cx));
-    }
-
-    pub(super) fn remove_local_folder(&mut self, path: String, cx: &mut Context<Self>) {
-        Maple::global(cx).library.clone().update(cx, |library, cx| {
-            library.remove_local_folder(PathBuf::from(path), cx)
-        });
+            .update(cx, |library, cx| library.remove_local_folder(root, cx));
     }
 
     /// The button that stops a sign-in in flight.
@@ -418,6 +618,9 @@ impl SettingsView {
     /// prompt a sign-in raised takes the sign-in down with it. Returns false when no dialog
     /// was up.
     pub(super) fn close_dialog(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.close_wizard(cx) {
+            return true;
+        }
         if self.deleting_theme.is_some() {
             self.close_theme_delete(cx);
             return true;
@@ -615,7 +818,7 @@ impl SettingsView {
                 format!("connect-{slug}-cookies"),
                 t!("login-sign-in", provider = provider),
             ),
-            SignIn::Path(_) => (
+            SignIn::Channel | SignIn::Path(_) => (
                 format!("connect-{slug}-path"),
                 t!("login-sign-in", provider = provider),
             ),
@@ -656,4 +859,17 @@ impl SettingsView {
 pub(super) fn method_count(method: &SignIn, web_sign_in: bool) -> usize {
     let manual = matches!(method, SignIn::Secret);
     usize::from(!manual || web_sign_in) + usize::from(manual)
+}
+
+/// The small pill that says Premium (filled with the accent) or Free (muted).
+fn badge_pill(label: SharedString, premium: bool, theme: &ui::Theme) -> impl IntoElement {
+    ui::spoken("settings-profile-badge", label)
+        .flex_none()
+        .px_2()
+        .rounded_full()
+        .text_size(theme.text(Text::Small))
+        .map(|pill| match premium {
+            true => pill.bg(theme.primary).text_color(theme.primary_foreground),
+            false => pill.bg(theme.muted).text_color(theme.muted_foreground),
+        })
 }

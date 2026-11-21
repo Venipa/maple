@@ -4,9 +4,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context as _, Result};
 
-/// The file every provider keeps its sign-in under, inside its own accounts folder.
-pub(crate) const FILE: &str = "credentials.json";
-
 /// Tells apart the temporary files of two writes running at once in one process.
 static WRITES: AtomicU64 = AtomicU64::new(0);
 

@@ -1,14 +1,16 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Error;
-use gpui::{Context, Entity, EventEmitter, Task};
+use gpui::{AppContext as _, Context, Entity, EventEmitter, Task};
 use i18n::t;
+use music::folders::{FolderSelection, FolderTree, scan_paths};
 use music::link::Linked;
 use music::{
     Capabilities, Catalog, MusicApi, MusicProvider, PlaybackFactory, PromptSink, ProviderSession,
-    Shape, SignIn, SignInFailure, SignInProblem, SignInPrompt, UserProfile,
+    Shape, SignIn, SignInFailure, SignInProblem, SignInPrompt, StoredAccount, UserProfile,
 };
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -102,6 +104,15 @@ pub struct ProviderInfo {
     pub error: Option<Failure>,
 }
 
+/// One folder of the local library, as the folder list shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalFolder {
+    pub path: PathBuf,
+    pub selection: FolderSelection,
+    /// The songs the last scan found under it, `None` until a scan has finished.
+    pub songs: Option<usize>,
+}
+
 pub struct Session {
     state: SessionState,
     providers: Vec<Arc<dyn MusicProvider>>,
@@ -128,6 +139,10 @@ pub struct Session {
     window_task: Option<Task<()>>,
     local_provider: Arc<dyn MusicProvider>,
     local_folders: Vec<PathBuf>,
+    /// The roots that scan only some of their subfolders. A root missing here scans whole.
+    local_selections: HashMap<PathBuf, Vec<PathBuf>>,
+    /// The songs the last scan found under each root.
+    local_counts: HashMap<PathBuf, usize>,
     local_client: Option<Arc<dyn MusicApi>>,
     local_catalog: Option<Arc<CatalogSource>>,
     local_playback: Option<Arc<dyn PlaybackFactory>>,
@@ -160,6 +175,7 @@ impl Session {
     ) -> Self {
         let remembered = settings.read(cx).provider().to_string();
         let local_folders = settings.read(cx).local_folders().to_vec();
+        let local_selections = settings.read(cx).local_selections().clone();
         let active = providers
             .iter()
             .position(|provider| provider.slug() == remembered);
@@ -187,6 +203,8 @@ impl Session {
             window_task: None,
             local_provider,
             local_folders,
+            local_selections,
+            local_counts: HashMap::new(),
             local_client: None,
             local_catalog: None,
             local_playback,
@@ -252,6 +270,25 @@ impl Session {
     /// a scan: an explorer open may point outside every configured folder.
     pub fn local_provider(&self) -> Arc<dyn MusicProvider> {
         self.local_provider.clone()
+    }
+
+    /// The local library's folders with what each scans and how many songs it held.
+    pub fn local_folders(&self) -> Vec<LocalFolder> {
+        self.local_folders
+            .iter()
+            .map(|path| LocalFolder {
+                path: path.clone(),
+                selection: self.selection_of(path),
+                songs: self.local_counts.get(path).copied(),
+            })
+            .collect()
+    }
+
+    fn selection_of(&self, root: &Path) -> FolderSelection {
+        match self.local_selections.get(root) {
+            Some(only) => FolderSelection::Only(only.clone()),
+            None => FolderSelection::Whole,
+        }
     }
 
     pub fn local_paths(&self) -> Vec<String> {
@@ -425,6 +462,62 @@ impl Session {
         }
     }
 
+    /// Every account provider `slug` keeps signed in, the active one first. A guest session is
+    /// not an account and is never listed.
+    pub fn accounts(&self, slug: &str) -> Vec<StoredAccount> {
+        self.index_of(slug)
+            .map(|index| self.providers[index].accounts())
+            .unwrap_or_default()
+    }
+
+    /// Makes the stored account `id` of provider `slug` the active one and opens it. Everything
+    /// loaded for the previous account clears on the `SignedOut` that comes first.
+    pub fn switch_account(&mut self, slug: &str, id: &str, cx: &mut Context<Self>) {
+        if self.is_pending() {
+            return;
+        }
+        let Some(index) = self.index_of(slug) else {
+            return;
+        };
+        let changed = self.providers[index].use_account(id);
+        let live = self.active == Some(index) && matches!(self.state, SessionState::SignedIn(_));
+        if !changed && live {
+            return;
+        }
+        self.release(cx);
+        self.active = Some(index);
+        self.restore(cx);
+    }
+
+    /// Forgets the stored account `id` of provider `slug`. The active one signs out, which
+    /// hands over to the next account or to a guest session.
+    pub fn remove_account(&mut self, slug: &str, id: &str, cx: &mut Context<Self>) {
+        let Some(index) = self.index_of(slug) else {
+            return;
+        };
+        let active = self.providers[index]
+            .accounts()
+            .iter()
+            .any(|account| account.id == id && account.active);
+        if active && self.active == Some(index) {
+            return self.sign_out(cx);
+        }
+        self.providers[index].remove_account(id);
+        cx.notify();
+    }
+
+    /// Asks which other channel, such as a brand account, the active account's sign-in should
+    /// open, through the usual `SignInPrompt::Accounts` answered by `submit_input`.
+    pub fn switch_channel(&mut self, slug: &str, cx: &mut Context<Self>) {
+        self.start_sign_in(slug, SignIn::Channel, SecretInput::Browser, cx);
+    }
+
+    fn index_of(&self, slug: &str) -> Option<usize> {
+        self.providers
+            .iter()
+            .position(|provider| provider.slug() == slug)
+    }
+
     /// Whether the signed-in account has the provider's paid tier, or `None` while unknown: not
     /// asked yet, a guest session, no such tier, or the probe failed.
     pub fn premium(&self) -> Option<bool> {
@@ -440,12 +533,27 @@ impl Session {
         let Some(client) = self.client.clone() else {
             return;
         };
+        let Some(provider) = self.active.map(|index| self.providers[index].clone()) else {
+            return;
+        };
+        // The account is named now: the answer may land after a switch.
+        let account = provider
+            .accounts()
+            .into_iter()
+            .find(|account| account.active)
+            .map(|account| account.id);
         let io = self.io.clone();
         self.premium_task = Some(cx.spawn(async move |this, cx| {
-            let premium = join(io.spawn(async move { Ok(client.premium().await) }))
-                .await
-                .ok()
-                .flatten();
+            let premium = join(io.spawn(async move {
+                let premium = client.premium().await;
+                if let (Some(id), Some(premium)) = (account, premium) {
+                    provider.remember_premium(&id, premium);
+                }
+                Ok(premium)
+            }))
+            .await
+            .ok()
+            .flatten();
             this.update(cx, |this, cx| {
                 this.premium = premium;
                 this.premium_task = None;
@@ -789,14 +897,21 @@ impl Session {
         }
     }
 
+    /// Forgets the active account. The provider's next stored account takes over, then another
+    /// provider's, then a guest session of this provider when it offers one.
     pub fn sign_out(&mut self, cx: &mut Context<Self>) {
-        if let Some(active) = self.active {
-            self.providers[active].sign_out();
-        }
+        let Some(active) = self.active else {
+            return self.release(cx);
+        };
+        let provider = self.providers[active].clone();
+        provider.sign_out();
         self.release(cx);
         if let Some(index) = self.remaining() {
             self.active = Some(index);
-            self.restore(cx);
+            return self.restore(cx);
+        }
+        if provider.sign_in_options().contains(&SignIn::Anonymous) {
+            self.start_sign_in(provider.slug(), SignIn::Anonymous, SecretInput::Browser, cx);
         }
     }
 
@@ -1046,6 +1161,48 @@ impl Session {
         self.add_local_folders(vec![path], cx);
     }
 
+    /// Adds `root` with only what `selection` keeps of it, as the add-folder wizard chose. The
+    /// selection is remembered, so every later scan honours it.
+    pub fn add_local_folder_selected(
+        &mut self,
+        root: PathBuf,
+        selection: FolderSelection,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .local_folders
+            .iter()
+            .any(|existing| overlaps(existing, &root))
+        {
+            log::warn!(
+                "session: {} overlaps an already-added local folder",
+                root.display()
+            );
+            return;
+        }
+        self.set_selection(&root, selection, cx);
+        let mut folders = self.local_folders.clone();
+        folders.push(root);
+        self.set_local_folders(folders, true, cx);
+    }
+
+    /// Rescans after the user asked for one folder to be read again. shortcut: it rescans every
+    /// folder thoroughly, which the index keeps quick; scope it to `root` if libraries grow huge.
+    pub fn rescan_local_folder(&mut self, _root: &Path, cx: &mut Context<Self>) {
+        self.rescan_local(true, cx);
+    }
+
+    fn set_selection(&mut self, root: &Path, selection: FolderSelection, cx: &mut Context<Self>) {
+        match selection {
+            FolderSelection::Whole => self.local_selections.remove(root),
+            FolderSelection::Only(only) => self.local_selections.insert(root.to_path_buf(), only),
+        };
+        let selections = self.local_selections.clone();
+        self.settings.update(cx, |settings, cx| {
+            settings.set_local_selections(selections, cx)
+        });
+    }
+
     /// Same as [`Session::add_local_folder`], for a batch picked in one native dialog.
     pub fn add_local_folders(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         let mut folders = self.local_folders.clone();
@@ -1057,6 +1214,8 @@ impl Session {
                 );
                 continue;
             }
+            // a root removed earlier may still hold a subfolder pick; adding it plainly means whole
+            self.set_selection(&path, FolderSelection::Whole, cx);
             folders.push(path);
         }
         if folders.len() == self.local_folders.len() {
@@ -1153,24 +1312,21 @@ impl Session {
 
         let provider = self.local_provider.clone();
         let chosen = folders.clone();
+        let paths: Vec<PathBuf> = folders
+            .iter()
+            .flat_map(|root| scan_paths(root, &self.selection_of(root)))
+            .collect();
         let io = self.io.clone();
-        let counting = self.scan_asked;
         self.scanning = true;
         cx.notify();
         self.local_task = Some(cx.spawn(async move |this, cx| {
             let prompt: PromptSink = Arc::new(|_| {});
             let (_tx, rx) = tokio::sync::mpsc::unbounded_channel::<String>();
             let signed_in = join(io.spawn(async move {
-                let session = provider.sign_in(SignIn::Path(folders), prompt, rx).await?;
-                let songs = match counting {
-                    true => session
-                        .api
-                        .all_tracks()
-                        .await
-                        .map_or(0, |tracks| tracks.len()),
-                    false => 0,
-                };
-                anyhow::Ok((session, songs))
+                let session = provider.sign_in(SignIn::Path(paths), prompt, rx).await?;
+                let tracks = session.api.all_tracks().await.unwrap_or_default();
+                let counts = count_by_root(&folders, &tracks);
+                anyhow::Ok((session, tracks.len(), counts))
             }))
             .await;
 
@@ -1178,7 +1334,8 @@ impl Session {
                 this.scanning = false;
                 let asked = std::mem::take(&mut this.scan_asked);
                 match signed_in {
-                    Ok((session, songs)) => {
+                    Ok((session, songs, counts)) => {
+                        this.local_counts = counts;
                         this.local_folders = chosen.clone();
                         this.settings
                             .update(cx, |settings, cx| settings.set_local_folders(chosen, cx));
@@ -1232,6 +1389,31 @@ fn offline_mode() -> Failure {
     }
 }
 
+/// Counts the scanned songs under the root each one is in. A local track's id is its path.
+fn count_by_root(roots: &[PathBuf], tracks: &[music::Track]) -> HashMap<PathBuf, usize> {
+    let mut counts: HashMap<PathBuf, usize> = roots.iter().map(|root| (root.clone(), 0)).collect();
+    for track in tracks {
+        let Some(path) = track
+            .id
+            .as_deref()
+            .and_then(|id| id.strip_prefix(music::LOCAL_TRACK_PREFIX))
+        else {
+            continue;
+        };
+        if let Some(root) = roots.iter().find(|root| Path::new(path).starts_with(root)) {
+            *counts.entry(root.clone()).or_default() += 1;
+        }
+    }
+    counts
+}
+
+/// Counts the songs under `root` and its subfolders for the add-folder wizard, on a blocking
+/// thread of the app's runtime. The caller keeps the task; dropping it stops waiting.
+pub fn folder_tree(root: PathBuf, cx: &gpui::App) -> Task<anyhow::Result<FolderTree>> {
+    let counting = crate::Io::global(cx).spawn_blocking(move || FolderTree::count(&root));
+    cx.background_spawn(async move { Ok(counting.await?) })
+}
+
 /// The folder's own name for a toast, or the whole path when it has none, such as `/`.
 fn folder_name(path: &Path) -> String {
     path.file_name()
@@ -1245,4 +1427,30 @@ fn overlaps(a: &Path, b: &Path) -> bool {
     let a = std::fs::canonicalize(a).unwrap_or_else(|_| a.to_path_buf());
     let b = std::fs::canonicalize(b).unwrap_or_else(|_| b.to_path_buf());
     a == b || a.starts_with(&b) || b.starts_with(&a)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn track(path: &str) -> music::Track {
+        music::Track {
+            id: Some(format!("{}{path}", music::LOCAL_TRACK_PREFIX)),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn counts_songs_per_root() {
+        let roots = [PathBuf::from("/music"), PathBuf::from("/other")];
+        let tracks = [
+            track("/music/a/1.mp3"),
+            track("/music/2.mp3"),
+            track("/musicals/3.mp3"),
+            music::Track::default(),
+        ];
+        let counts = count_by_root(&roots, &tracks);
+        assert_eq!(counts[&roots[0]], 2);
+        assert_eq!(counts[&roots[1]], 0);
+    }
 }

@@ -141,6 +141,10 @@ Owner: too much empty space on the right; the left cover is blurry (a bug: the s
 
 Owner: buttons are missing icons (Switch account, Paste cookies manually, others); several YouTube Music accounts with the active one on top; Add folder opens a dialog wizard (pick a directory, then pick subfolders or the whole root). Mockup `account-folders-v3.html`: 1 layout A active card + others list / B one list / C avatar switcher; 2 adding A menu / B inline; 3 icons (just check); 4 wizard A whole-or-tree / B flat first-level list / C column browser. **Picked 1A 2A 3A 4A**. Brief: `F:\tmp\ytm-maple-rs\handoff\account-brief.md`; starts after the bar-fix agent commits (they share settings and session files).
 
+## Expanded player: background reach + opening it from the Quiet bars
+
+Owner: the expanded player should be available from the other bar styles too, and its background should be able to fill other parts of the UI (sidebar, control bar on top, player bar). Mockup `expanded-reach.html`: 1 reach A content only / B whole window (frosted chrome) / C all but the sidebar; 2 Quiet bars A click the bar + keep ⛶ / B ▲ replaces ⛶ / C ▲ next to ⛶. **Picked 1B 2A**: the expanded background fills the whole window (title bar, sidebar and player bar go frosted/translucent over the cover tint, for every expanded style); in the Quiet layouts, clicking an empty part of the bar opens the expanded player and ⛶ still opens the full-window view. Build after the account team (same player and chrome files).
+
 ## Later: open questions
 
 - YouTube Music parity: Premium features (256k streams, downloads/offline, no ads), auth method, PO token flow.

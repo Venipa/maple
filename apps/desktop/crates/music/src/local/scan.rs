@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use crate::folders::is_audio_file;
 use crate::progress;
 use crate::{Album, ReleaseType, SavedArtist, Track};
 
@@ -12,11 +13,6 @@ const SEPARATORS: [char; 8] = ['-', '–', '—', '.', '_', '·', ':', ' '];
 
 /// How many threads read tags at once. Past this a spinning disk seeks more than it reads.
 const MAX_READERS: usize = 8;
-
-const AUDIO_EXTENSIONS: &[&str] = &[
-    "mp3", "flac", "m4a", "mp4", "aac", "ogg", "oga", "opus", "wav", "aiff", "aif", "aifc", "wv",
-    "ape", "webm", "mka",
-];
 
 #[derive(Default)]
 pub struct Scanned {
@@ -667,21 +663,6 @@ fn folder_name(dir: &Path) -> String {
     dir.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| dir.display().to_string())
-}
-
-fn is_audio_file(path: &Path) -> bool {
-    if path
-        .file_name()
-        .is_some_and(|name| name.as_encoded_bytes().starts_with(b"._"))
-    {
-        return false;
-    }
-
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| {
-            AUDIO_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
-        })
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use gpui::accesskit::Role;
@@ -28,6 +28,7 @@ mod about;
 mod accounts;
 mod appearance;
 mod discord;
+mod folder_wizard;
 mod general;
 mod header;
 mod keybinds;
@@ -275,6 +276,10 @@ pub struct SettingsView {
     scrobble_prompt: Option<&'static str>,
     /// The provider whose sign-in choice is up, by slug and name.
     sign_in_for: Option<(&'static str, &'static str)>,
+    /// The popover key of each other account menu, by account id.
+    account_keys: RefCell<HashMap<String, &'static str>>,
+    /// The add-folder dialog, from the folder the system picker returned until Add or Back.
+    wizard: Option<folder_wizard::FolderWizard>,
     /// Holds the key focus while a dialog is up, so escape reaches the page and closes it,
     /// and is where the language and typeface pickers put it back when they close.
     focus: FocusHandle,
@@ -430,6 +435,8 @@ impl SettingsView {
             secret: cx.new(|cx| Input::new("login-cookie-hint", cx)),
             manual_secret: None,
             sign_in_for: None,
+            account_keys: RefCell::default(),
+            wizard: None,
             focus,
             grabbed: false,
             sign_in_running: false,
@@ -1398,9 +1405,11 @@ impl Render for SettingsView {
 
         // a dialog takes the key focus, since escape only reaches the page from inside it
         let theme_delete = self.theme_delete_modal(cx);
+        let wizard = self.wizard_modal(cx);
         let dialog = taken
             || sign_in_for.is_some()
             || self.scrobble_prompt.is_some()
+            || wizard.is_some()
             || theme_delete.is_some();
         match (dialog, self.grabbed) {
             (true, false) => {
@@ -1454,6 +1463,7 @@ impl Render for SettingsView {
             this.child(self.sign_in_prompt(slug, provider, cx).into_any_element())
         })
         .when_some(theme_delete, |this, modal| this.child(modal))
+        .when_some(wizard, |this, modal| this.child(modal))
     }
 }
 
