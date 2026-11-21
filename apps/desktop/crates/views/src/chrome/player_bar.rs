@@ -540,7 +540,7 @@ impl PlayerBar {
                                         .truncate()
                                         .text_size(artists)
                                         .text_color(muted)
-                                        .child(SharedString::from(format!("· {}", track.album))),
+                                        .child(SharedString::from(format!("• {}", track.album))),
                                 )
                             }),
                     ),
