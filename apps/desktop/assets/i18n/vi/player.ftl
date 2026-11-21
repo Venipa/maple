@@ -1,0 +1,75 @@
+# queue panel
+queue-title = Hàng đợi
+queue-history = Lịch sử
+queue-now-playing = Đang phát
+queue-from = Từ
+queue-from-radio = Radio { $name }
+queue-next-in-queue = Tiếp theo trong hàng đợi
+queue-up-next = Tiếp theo
+queue-reset = Đặt lại
+queue-clear = Xóa
+queue-added-by = Do { $name } thêm
+queue-empty = Hàng đợi của bạn đang trống
+queue-similar = Bài hát tương tự
+queue-radio = Tự động phát bài hát tương tự
+queue-return-playing = Quay lại bài đang phát
+
+# player bar
+player-nothing-playing = Không có gì đang phát
+player-shuffle = Phát ngẫu nhiên
+player-repeat = Lặp lại
+player-repeat-all = Lặp lại tất cả
+player-repeat-one = Lặp lại một bài
+player-mute = Tắt tiếng
+player-unmute = Bật tiếng
+player-previous = Bài hát trước
+player-next = Bài hát tiếp theo
+player-fullscreen = Đang phát
+player-fullscreen-leave = Rời Đang phát
+player-time-left = -{ $time }
+player-time-left-spoken = Còn { $time }
+devices-jam-host = Chủ phòng
+devices-jam-you = Bạn
+devices-jam-remove = Xóa
+devices-jam-remove-member = Xóa { $name }
+}
+player-sessions = Phiên nghe
+devices-session-start = Bắt đầu phiên nghe
+devices-session-join = Tham gia phiên nghe…
+devices-session-join-title = Tham gia phiên nghe
+devices-session-join-detail = Nhập mã mà bạn bè đã chia sẻ với bạn
+devices-session-join-confirm = Tham gia
+devices-session-code = Mã phiên nghe
+devices-session-code-menu = Hiện mã phiên nghe
+devices-session-code-title = Mã phiên nghe của bạn
+devices-session-code-detail = Bất kỳ ai đã đăng nhập { $provider } đều có thể tham gia bằng mã này
+devices-session-code-close = Xong
+devices-session-copy = Sao chép mã
+devices-session-leave = Rời phiên nghe
+devices-session-end = Kết thúc phiên nghe
+devices-session-reconnecting = Đang kết nối lại…
+devices-session-people = { $count ->
+   *[other] { $count } người trong phiên nghe này
+    }
+fullscreen-artwork = Ảnh bìa
+fullscreen-panels = Chế độ xem Đang phát
+
+# play button
+play-pause = Tạm dừng
+play-resume = Tiếp tục
+signal-path-codec-alac = ALAC
+signal-path-codec-pcm = PCM
+signal-path-codec-other = Codec khác
+
+# lyrics
+lyrics-title = Lời bài hát
+lyrics-idle = Phát một bài hát để xem lời
+lyrics-loading = Đang tìm lời bài hát…
+lyrics-missing = Rất tiếc, không tìm thấy lời bài hát!
+lyrics-instrumental = Bài hát này là nhạc không lời
+lyrics-failed = Không thể kết nối với dịch vụ lời bài hát
+lyrics-follow = Theo dõi lại bài hát
+lyrics-source = Lời bài hát từ { $source }
+lyrics-source-local = Lời bài hát từ tệp cục bộ
+lyrics-writers = Sáng tác: { $writers }
+lyrics-instrumental-break = Đoạn nhạc không lời

@@ -1,0 +1,10 @@
+{
+  "name": "@ytm-maple/sessions",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "dev": "cargo run",
+    "build": "cargo build --release",
+    "check": "cargo check"
+  }
+}
