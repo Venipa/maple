@@ -293,16 +293,10 @@ settings-remove-folder = 移除文件夹
 settings-rescan = 重新扫描
 settings-scan-walking = 正在扫描…
 settings-scan-done = 已完成，用时 { $seconds } 秒
-settings-version = 版本
-settings-version-detail = 你正在运行的 Maple 版本
 settings-license = 许可证
 settings-license-detail = GNU 通用公共许可证第 3 版或更高版本
 settings-source = 源代码
 settings-source-detail = 此构建对应的源代码
-settings-team = 团队
-settings-role-lead-maintainer = 首席维护者
-settings-role-maintainer = 维护者
-settings-role-contributor = 贡献者
 settings-notice = 版权所有 © 2026 Maple 贡献者。Maple 不提供任何担保。它是自由软件，你可以根据 GNU 通用公共许可证第 3 版或更高版本的条款重新分发。Maple 是非官方项目，与 Spotify AB 无关联。
 
 # themes

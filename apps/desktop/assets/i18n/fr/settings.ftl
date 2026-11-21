@@ -293,16 +293,10 @@ settings-remove-folder = Retirer le dossier
 settings-rescan = Réanalyser
 settings-scan-walking = Analyse…
 settings-scan-done = Terminé en { $seconds } s
-settings-version = Version
-settings-version-detail = La version de Maple que vous utilisez
 settings-license = Licence
 settings-license-detail = GNU General Public License version 3 ou ultérieure
 settings-source = Code source
 settings-source-detail = Le code source correspondant à cette version
-settings-team = Équipe
-settings-role-lead-maintainer = Mainteneur principal
-settings-role-maintainer = Mainteneur
-settings-role-contributor = Contributeur
 settings-notice = Copyright © 2026 Maple Contributors. Maple est fourni sans aucune garantie. C'est un logiciel libre, et vous êtes invité à le redistribuer selon les termes de la GNU General Public License version 3 ou ultérieure. Maple n'est pas officiel et n'est pas affilié à Spotify AB.
 
 # themes

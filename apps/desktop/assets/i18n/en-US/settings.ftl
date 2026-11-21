@@ -397,19 +397,12 @@ settings-open-folder = Open folder
 settings-rescan = Rescan
 settings-scan-walking = Scanning…
 settings-scan-done = Done in { $seconds }s
-settings-version = Version
-settings-version-detail = The build of maple you are running
 
 # A nightly's version followed by the shortened hash of the commit it was built from.
-settings-version-commit = { $version } ({ $commit })
 settings-license = License
 settings-license-detail = GNU General Public License version 3 or later
 settings-source = Source code
 settings-source-detail = The corresponding source for this build
-settings-team = Team
-settings-role-lead-maintainer = Lead Maintainer
-settings-role-maintainer = Maintainer
-settings-role-contributor = Contributor
 settings-notice = Copyright © 2026 Maple Contributors. Maple comes with absolutely no warranty. It is free software, and you are welcome to redistribute it under the terms of the GNU General Public License version 3 or later. Maple is unofficial and is not affiliated with Spotify AB.
 
 # themes
@@ -510,3 +503,16 @@ settings-switch-to = Switch to
 settings-account-more = More
 settings-account-remove = Remove account
 settings-account-active = Active
+settings-about-version = Version { $version }
+settings-about-version-commit = Version { $version } · commit { $commit }
+settings-about-updates = Updates
+settings-about-links = Links
+settings-about-contributors = Contributors
+settings-website = Website
+settings-website-detail = The Maple website
+settings-issues = Report an issue
+settings-issues-detail = Open the issue tracker on GitHub
+settings-contributor-commits = { $count ->
+    [one] { $count } commit
+   *[other] { $count } commits
+}

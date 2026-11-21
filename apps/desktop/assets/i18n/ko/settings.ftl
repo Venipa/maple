@@ -378,19 +378,12 @@ settings-open-folder = 폴더 열기
 settings-rescan = 다시 스캔
 settings-scan-walking = 스캔 중…
 settings-scan-done = { $seconds }초 만에 완료됨
-settings-version = 버전
-settings-version-detail = 현재 실행 중인 Maple 빌드 버전
 
 # A nightly's version followed by the shortened hash of the commit it was built from.
-settings-version-commit = { $version } ({ $commit })
 settings-license = 라이선스
 settings-license-detail = GNU 일반 공중 사용 허가서(GPL) 버전 3 이상
 settings-source = 소스 코드
 settings-source-detail = 이 빌드에 해당하는 소스 코드
-settings-team = 팀
-settings-role-lead-maintainer = 수석 관리자
-settings-role-maintainer = 관리자
-settings-role-contributor = 기여자
 settings-notice = Copyright © 2026 Maple Contributors. Maple는 어떠한 보증도 제공하지 않습니다. 본 프로그램은 자유 소프트웨어이며 GNU 일반 공중 사용 허가서(GPL) 버전 3 이상의 조건에 따라 재배포할 수 있습니다. Maple는 비공식 앱이며 Spotify AB와 제휴 관계가 없습니다.
 
 # themes
