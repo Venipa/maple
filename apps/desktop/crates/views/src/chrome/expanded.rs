@@ -6,7 +6,7 @@ use gpui::{
 };
 use i18n::t;
 use router::{Destination, navigate};
-use state::{AppSettings, Maple, Playback, PlayerStyle, Queue, SideTab};
+use state::{AppSettings, Maple, Playback, Queue, SideTab};
 use ui::{
     ActiveTheme as _, Artwork, Button, InlineLink, InlineLinks, Motion, Room, Text, ease_out_cubic,
     snapped,
@@ -24,13 +24,6 @@ const QUEUE_MAX: f32 = 620.;
 const PAIR_GAP: f32 = 56.;
 /// The share of the height the cover may take when the player stacks.
 const STACKED_SHARE: f32 = 0.4;
-/// The width the Big cover style gives the queue column, the share of the content the Wide queue
-/// cover takes, how strongly the immersive style washes the view with the cover colour and how
-/// opaque its frosted queue panel is.
-const BIG_QUEUE: f32 = 520.;
-const WIDE_COVER_SHARE: f32 = 0.34;
-const IMMERSIVE_TINT: f32 = 0.7;
-const FROST: f32 = 0.55;
 /// How far below its place the player starts, as a share of its height, when it slides up.
 const RISE: f32 = 0.12;
 
@@ -309,31 +302,18 @@ impl Render for ExpandedPlayer {
             - PlayerBar::height(window, cx)
             - pad * 2.;
         let folded = Expanded::folded(cx);
-        let style = self.settings.read(cx).player_style();
-        let immersive = style == PlayerStyle::Immersive;
-        let big = style == PlayerStyle::BigCover;
-        let columns = matches!(style, PlayerStyle::WideQueue | PlayerStyle::Immersive);
-        self.up_next
-            .update(cx, |aside, cx| aside.set_columns(columns, cx));
         // leave room under the cover for the title and artists
         let fits = height - theme.metrics.list_row * 2.;
-        let cover = match (side_by_side, style) {
+        let cover = match (side_by_side, folded) {
             (false, _) => (content - pad * 2.)
                 .min(height * STACKED_SHARE)
                 .max(theme.metrics.cover),
             // Folded, the cover has the whole area to itself.
-            (true, _) if folded => (content - pad * 2.)
+            (true, true) => (content - pad * 2.)
                 .min(px(COVER_MAX))
                 .min(fits)
                 .max(theme.metrics.cover),
-            (true, PlayerStyle::WideQueue | PlayerStyle::Immersive) => px(COVER_MAX)
-                .min(content * WIDE_COVER_SHARE)
-                .min(fits)
-                .max(theme.metrics.cover),
-            (true, PlayerStyle::BigCover) => (content - pad * 2. - px(BIG_QUEUE) - px(PAIR_GAP))
-                .min(fits)
-                .max(theme.metrics.cover),
-            (true, _) => px(COVER_MAX)
+            (true, false) => px(COVER_MAX)
                 .min((content - pad * 2. - px(PAIR_GAP)) * 0.45)
                 .min(fits)
                 .max(theme.metrics.cover),
@@ -352,12 +332,7 @@ impl Render for ExpandedPlayer {
             .flex()
             .when_else(
                 side_by_side,
-                |this| {
-                    this.flex_row().gap(px(PAIR_GAP)).when(
-                        folded || !matches!(style, PlayerStyle::WideQueue | PlayerStyle::Immersive),
-                        |this| this.justify_center(),
-                    )
-                },
+                |this| this.flex_row().gap(px(PAIR_GAP)).justify_center(),
                 |this| {
                     this.flex_col()
                         .gap(pad)
@@ -365,16 +340,7 @@ impl Render for ExpandedPlayer {
                 },
             )
             .p(pad)
-            .child(match big && side_by_side {
-                true => div()
-                    .flex()
-                    .flex_1()
-                    .min_w_0()
-                    .justify_center()
-                    .child(self.playing(cover, window, cx))
-                    .into_any_element(),
-                false => self.playing(cover, window, cx).into_any_element(),
-            })
+            .child(self.playing(cover, window, cx))
             .when(!folded, |this| {
                 this.child(
                     div()
@@ -383,17 +349,9 @@ impl Render for ExpandedPlayer {
                         .min_w_0()
                         .min_h_0()
                         .gap_3()
-                        .map(|this| match (side_by_side, big) {
-                            (true, true) => this.flex_none().w(px(BIG_QUEUE)),
-                            (true, false) if !columns => this.flex_1().max_w(px(QUEUE_MAX)),
-                            _ => this.flex_1(),
-                        })
-                        .when(immersive, |this| {
-                            this.p(pad)
-                                .rounded(theme.radius)
-                                .border_1()
-                                .border_color(theme.border)
-                                .bg(theme.background.opacity(FROST))
+                        .map(|this| match side_by_side {
+                            true => this.flex_1().max_w(px(QUEUE_MAX)),
+                            false => this.flex_1(),
                         })
                         .child(self.tabs(tab, cx))
                         .child(div().flex_1().min_h_0().child(self.pane(tab))),
@@ -454,16 +412,10 @@ impl Render for ExpandedWash {
         let (Some(tint), true) = (tint, shown(cx)) else {
             return div().into_any_element();
         };
-        // The immersive style has no image blur to draw from, so the cover's colour floods the
-        // whole view instead of a corner.
-        let (strength, reach) = match Maple::global(cx).settings.read(cx).player_style() {
-            PlayerStyle::Immersive => (IMMERSIVE_TINT, 1.),
-            _ => (TINT, 0.75),
-        };
         let wash = div().absolute().inset_0().bg(linear_gradient(
             135.,
-            linear_color_stop(tint.opacity(strength), 0.),
-            linear_color_stop(tint.opacity(0.), reach),
+            linear_color_stop(tint.opacity(TINT), 0.),
+            linear_color_stop(tint.opacity(0.), 0.75),
         ));
         match cx.reduce_motion() {
             true => wash.into_any_element(),

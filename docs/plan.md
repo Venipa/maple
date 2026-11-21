@@ -155,3 +155,7 @@ Status: **done** (1B whole-window tint via `ExpandedWash` in `root.rs`, chrome f
 ## Expanded view vs right sidebar
 
 Owner: the expanded view and the right sidebar give two right-hand panels. Mockup `expanded-sidebar.html` (generator `F:\tmp\ytm-maple-rs\gen_expanded_sidebar.py`): row 1 A expanded hides the sidebar / B the sidebar becomes the queue column (cover-only expanded) / C the sidebar turns into Related / D one column, the title-bar toggle folds the tabs column; row 2 toggle while expanded: A hidden / B disabled / C folds the column + player-bar buttons pick the tab. **Picked 1D 2C** (owner: "ur pick"). Added to the UI batch agent as item 6.
+
+## Dialogs, settings layout, profile menu
+
+Mockup `dialogs-settings-menu.html` (generator `F:\tmp\ytm-maple-rs\gen_dsm.py`): row 1 dialogs A frosted / B solid + scrim / C solid + blurred scrim / D follows Blur UI; row 2 settings A long page / B grouped cards / C two-pane / D live preview + jump chips; row 3 profile menu A today / B header + switch submenu + sign out / C B + quick toggles / D header + tiles + inline accounts + sign out. **Picked 1D 2B**, profile menu **3 = C+D combined, options requested** (round 2: `profile-menu-v2.html`). Build 1D (dialogs follow Blur UI, adaptive tint) and 2B (settings sections as cards) after UI batch 2 lands.
