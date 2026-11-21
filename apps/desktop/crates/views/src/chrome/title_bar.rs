@@ -107,6 +107,8 @@ impl TitleBar {
         })
         .detach();
         cx.observe(&settings, |_, _, cx| cx.notify()).detach();
+        cx.observe_global::<crate::chrome::Expanded>(|_, cx| cx.notify())
+            .detach();
         cx.observe(&Maple::global(cx).session.clone(), |_, _, cx| cx.notify())
             .detach();
         Self {
@@ -410,8 +412,11 @@ impl Render for TitleBar {
             .h(height)
             .flex_none()
             .when_some(radius, |this, radius| this.rounded_t(radius))
-            .when(!self.options.transparent && !theme.transparent, |this| {
-                this.bg(theme.background)
+            .map(|this| match crate::chrome::expanded_shown(cx) {
+                true => ui::backdrop_glass(this, cx),
+                false => this.when(!self.options.transparent && !theme.transparent, |this| {
+                    this.bg(theme.background)
+                }),
             })
             // The height is a border box, so a bar that drops its border centres its controls
             // one pixel lower than one that keeps it. The edge is always an edge; only its

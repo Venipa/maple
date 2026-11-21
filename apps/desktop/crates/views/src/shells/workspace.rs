@@ -306,22 +306,26 @@ impl Render for Workspace {
                                     .flex_1()
                                     .min_h_0()
                                     .when(hidden > 0. || player, |this| this.overflow_hidden())
-                                    .child(
-                                        div()
-                                            .absolute()
-                                            .left(-overlay_width)
-                                            .right_0()
-                                            .top_0()
-                                            .bottom_0()
-                                            .flex()
-                                            .flex_col()
-                                            .map(|this| match dissolving {
-                                                true => entering(this, hidden),
-                                                false => veiled(this, hidden),
-                                            })
-                                            .child(content),
-                                    )
-                                    .when(scrim > 0., |this| {
+                                    // The expanded player takes the whole area and its tint is drawn behind the
+                                    // window, so the page under it is left out until it closes.
+                                    .when(!player, |this| {
+                                        this.child(
+                                            div()
+                                                .absolute()
+                                                .left(-overlay_width)
+                                                .right_0()
+                                                .top_0()
+                                                .bottom_0()
+                                                .flex()
+                                                .flex_col()
+                                                .map(|this| match dissolving {
+                                                    true => entering(this, hidden),
+                                                    false => veiled(this, hidden),
+                                                })
+                                                .child(content),
+                                        )
+                                    })
+                                    .when(scrim > 0. && !player, |this| {
                                         this.child(
                                             div()
                                                 .absolute()
@@ -336,7 +340,7 @@ impl Render for Workspace {
                                     // The header comes last, so it paints over the page and
                                     // the scrim, and spans the same width the page does
                                     // beneath an overlaid sidebar.
-                                    .when_some(header, |this, header| {
+                                    .when_some(header.filter(|_| !player), |this, header| {
                                         this.child(
                                             div()
                                                 .absolute()
