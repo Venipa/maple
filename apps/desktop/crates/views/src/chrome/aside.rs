@@ -31,6 +31,7 @@ use unicode_bidi::{BidiClass, Direction};
 use crate::chrome::{Chrome, section_label};
 use crate::shared::menus::ItemMenu;
 use crate::shared::pins::Pinned as _;
+use crate::shared::playlist_editor::{Edit, PlaylistEditor};
 use crate::shared::{effects, quiet};
 
 const QUEUE: &str = "queue";
@@ -993,10 +994,21 @@ impl Aside {
             .origin(cx)
             .and_then(|origin| self.playing_from(&origin, cx));
         let theme = *cx.theme();
+        let library = Maple::global(cx).library.read(cx);
+        // A playlist of the listener's own is saved already, and a guest has no library to save to.
+        let saveable = !Maple::global(cx).session.read(cx).guest()
+            && !self
+                .playback
+                .read(cx)
+                .shown_queue(cx)
+                .origin(cx)
+                .is_some_and(|origin| {
+                    origin.whence == Whence::Playlist && library.playlist(&origin.id).is_some()
+                });
         div()
             .flex()
             .items_center()
-            .gap_1()
+            .gap_2()
             .min_w_0()
             .overflow_hidden()
             .text_size(theme.text(Text::Small))
@@ -1011,6 +1023,38 @@ impl Aside {
             })
             .when_some(from, |this, (name, place)| {
                 this.child(source_link(name, place, cx))
+            })
+            .when(saveable, |this| this.child(self.save_button(cx)))
+    }
+
+    /// The small "Save" action beside the source line: asks for a name and saves the queue,
+    /// without the suggestions, as a playlist.
+    fn save_button(&self, cx: &mut Context<Self>) -> Button {
+        let queue = self.playback.read(cx).shown_queue(cx);
+        let sections = queue.sections.clone();
+        let ids: Vec<String> = (0..sections.past)
+            .map(QueuePosition::Past)
+            .chain(sections.current.then_some(QueuePosition::Current))
+            .chain((0..sections.upcoming).map(QueuePosition::Upcoming))
+            .filter(|&at| queue.kind(at, cx) != Some(state::QueueKind::Suggested))
+            .filter_map(|at| queue.track(at, cx)?.id)
+            .collect();
+        Button::new("save-queue")
+            .outline()
+            .small()
+            .icon("icons/list-plus.svg")
+            .label(t!("queue-save"))
+            .tooltip("queue-save-tip")
+            .disabled(ids.is_empty())
+            .on_click(move |_, window, cx| {
+                PlaylistEditor::open(
+                    Edit::Create {
+                        addition: state::Addition::Tracks(ids.clone()),
+                        shelf: Shelf::Streaming,
+                    },
+                    window,
+                    cx,
+                );
             })
     }
 
