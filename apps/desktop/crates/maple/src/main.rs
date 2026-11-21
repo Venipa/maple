@@ -122,7 +122,7 @@ fn main() -> ExitCode {
             Arc::new(music::local::LocalProvider::new(
                 dirs::cache_dir()
                     .unwrap_or_else(std::env::temp_dir)
-                    .join("maple"),
+                    .join(storage::app_dir_name()),
                 database.clone(),
                 storage::Cache::standard(),
             ));

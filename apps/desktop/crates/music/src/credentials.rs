@@ -12,7 +12,7 @@ static WRITES: AtomicU64 = AtomicU64::new(0);
 pub(crate) fn root() -> PathBuf {
     dirs::cache_dir()
         .unwrap_or_else(std::env::temp_dir)
-        .join("maple")
+        .join(storage::app_dir_name())
 }
 
 /// A provider's own accounts folder, named by its slug, under `$XDG_DATA_HOME/maple/accounts`.
@@ -72,7 +72,7 @@ pub(crate) fn remove(path: &Path) {
 fn accounts() -> PathBuf {
     dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
-        .join("maple")
+        .join(storage::app_dir_name())
         .join("accounts")
 }
 

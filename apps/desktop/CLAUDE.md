@@ -14,7 +14,7 @@ crates/
   state/      GPUI entities holding app state, and all async orchestration
   logic/      what the app decides about listening: play order, station rules, lyrics lookup (no GPUI)
   music/      provider traits and models in the root, one submodule per provider (no GPUI)
-  storage/    the state.sqlite and cache.sqlite paths, schema and connection setup
+  storage/    the state.sqlite and cache.sqlite paths, schema and connection setup, and `app_dir_name()`
   ui/         design system: theme, metrics, layout ladder and reusable elements
   router/     Destination enum, navigation history, Link trait
   input/      text input element, global actions and keybindings
@@ -28,7 +28,7 @@ Dependency direction is strict. Do not create a back edge:
 
 ```
 maple → views → state → logic → music
-         state, music → storage
+         state, music, webview → storage
          state → webview
          all ui-side crates → ui, router, input → ui → gpui
          every ui-side crate → i18n, icons → gpui
@@ -47,6 +47,8 @@ maple → views → state → logic → music
   `Fetch::loudness`.
 
 ## Rules
+
+- **Debug builds use `maple.dev`.** Every per-user folder and the instance socket take their name from `storage::app_dir_name()` (`maple.dev` under `cfg(debug_assertions)`, `maple` in release), e.g. `%LOCALAPPDATA%\maple.dev`, `%APPDATA%\maple.dev`; never write a `"maple"` path literal.
 
 - **Reuse before you build.** Check `crates/ui/src/lib.rs`, `crates/views/src/shared/` and
   `crates/views/src/chrome/` first, and extend an element with a builder method rather than
