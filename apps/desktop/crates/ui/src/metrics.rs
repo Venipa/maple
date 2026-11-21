@@ -162,5 +162,11 @@ pub fn text_width(text: impl Into<SharedString>, window: &Window) -> Pixels {
 }
 
 pub fn tucked(radius: Pixels, window: &Window) -> Pixels {
-    (radius - window.rem_size() * INSET - BORDER).max(Pixels::ZERO)
+    tucked_in(radius, window.rem_size())
+}
+
+/// The radius of something one inset (and the border) inside a surface rounded at `radius`, so
+/// the two curves run parallel. `rem` is the window's rem size, the theme's font size.
+pub fn tucked_in(radius: Pixels, rem: Pixels) -> Pixels {
+    (radius - rem * INSET - BORDER).max(Pixels::ZERO)
 }

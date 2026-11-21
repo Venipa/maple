@@ -201,7 +201,7 @@ pub(super) fn outward(
 }
 
 /// A row that is one button from edge to edge, ending in `trailing`. Its hover reaches a little
-/// past the column on both sides, so the label still lines up with the rows around it.
+/// past the column on both sides, one inset short of the card's edge with concentric corners, so the label still lines up with the rows around it.
 fn whole(
     id: impl Into<ElementId>,
     title: SharedString,
@@ -217,8 +217,9 @@ fn whole(
         .when_some(value, Button::detail)
         .trailing(trailing)
         .h(theme.metrics.list_row)
-        .mx_neg_3()
-        .px_3()
+        .rounded(ui::tucked_in(ui::corners(theme.radius), theme.font_size))
+        .mx_neg_2()
+        .px_2()
         .gap_3()
 }
 
