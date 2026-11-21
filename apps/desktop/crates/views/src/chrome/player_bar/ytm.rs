@@ -12,7 +12,7 @@ use super::{PlayerBar, VOLUME_WIDTH, Volume};
 use crate::chrome::{Chrome, Expanded};
 use crate::shared::transport::{next, previous, repeat, shuffle, toggle};
 
-/// The width of the border along the bar's top, which the seek line covers.
+/// The width of the bar's top border, transparent here, which the seek line lies over.
 const BORDER: gpui::Pixels = px(1.);
 
 /// How many controls tall the round play button is, and the share of the foreground it lifts to.
@@ -132,16 +132,7 @@ impl PlayerBar {
             .child(middle)
             .child(right)
             .child(
-                div()
-                    .absolute()
-                    .top(-BORDER)
-                    .left_0()
-                    .right_0()
-                    .h(BORDER)
-                    .bg(cx.theme().border),
-            )
-            .child(
-                // The line lies on the top edge, over the bar's border, with its hit area below.
+                // The line is the bar's top edge, with no hairline under it, and its hit area below.
                 guarded(self.edge.clone())
                     .absolute()
                     .top(-BORDER)

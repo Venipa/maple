@@ -694,8 +694,7 @@ impl Render for PlayerBar {
             )
             .border_t_1()
             .border_color(match is_youtube(cx) {
-                // gpui paints a border over the children, so the YouTube Music bar draws its
-                // hairline itself, under the seek line.
+                // The YouTube Music bar's seek line is its top edge, so it has no border there.
                 true => gpui::transparent_black(),
                 false => theme.border,
             })
