@@ -18,13 +18,22 @@ use crate::shared::confirm::{Confirm, Kind};
 const COMMUNITY_THEMES: &str = "https://v2.youtube-music.app/themes";
 /// Where problems and ideas are reported.
 const ISSUES: &str = "https://github.com/Venipa/maple/issues";
-/// The profile picture in the menu's header and the one in a stored account's row.
-const AVATAR: Pixels = px(36.);
+/// The smallest profile picture in the menu's header; it grows to  times the font size.
+const AVATAR_MIN: Pixels = px(36.);
+const AVATAR_SCALE: f32 = 3.;
+/// The profile picture in a stored account's row.
 const ROW_AVATAR: Pixels = px(20.);
 /// The side of a theme's colour swatch.
+/// How many lines a long account name wraps onto before it is cut.
+const NAME_LINES: usize = 2;
 const SWATCH: Pixels = px(14.);
-const MENU_WIDTH: Pixels = px(260.);
-const SUBMENU_WIDTH: Pixels = px(250.);
+/// The menu is this many font sizes wide, kept between the two bounds; a submenu likewise.
+const MENU_EM: f32 = 21.5;
+const MENU_MIN: Pixels = px(260.);
+const MENU_MAX: Pixels = px(400.);
+const SUBMENU_EM: f32 = 17.8;
+const SUBMENU_MIN: Pixels = px(250.);
+const SUBMENU_MAX: Pixels = px(360.);
 /// How tall a submenu grows before it scrolls.
 const SUBMENU_HEIGHT: Pixels = px(340.);
 
@@ -87,73 +96,49 @@ impl AccountMenu {
             None => ThemeKind::from_id(settings.theme()).label(),
         };
 
+        let avatar_size = AVATAR_MIN.max(theme.font_size * AVATAR_SCALE);
+        let menu_width = (theme.font_size * MENU_EM).max(MENU_MIN).min(MENU_MAX);
+        let submenu_width = (theme.font_size * SUBMENU_EM)
+            .max(SUBMENU_MIN)
+            .min(SUBMENU_MAX);
         let popover = popovers.clone();
-        let header = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .p_2()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(picture(avatar.as_deref(), &name, AVATAR))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .truncate()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(name.clone()),
-                            )
-                            .children(badge.map(|premium| pill(premium, &theme))),
-                    )
-                    .when(!signed_in, |this| {
-                        let popover = popover.clone();
-                        this.child(
-                            Button::new("account-menu-sign-in")
-                                .label(t!("settings-sign-in"))
-                                .small()
-                                .primary()
-                                .on_click(move |_, _, cx| {
-                                    popover.close();
-                                    navigate(Destination::Settings(SettingsPage::Account), cx)
-                                }),
+        let header = div().flex().flex_col().gap_2().p_2().child(
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(picture(avatar.as_deref(), &name, avatar_size))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_1()
+                        .child(
+                            div()
+                                .overflow_hidden()
+                                .line_clamp(NAME_LINES)
+                                .text_ellipsis()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(name.clone()),
                         )
-                    }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .child(tile(
-                        "account-tile-manage",
-                        "icons/user-round.svg",
-                        t!("tool-account"),
-                        &popover,
-                        |cx| navigate(Destination::Settings(SettingsPage::Account), cx),
-                    ))
-                    .child(tile(
-                        "account-tile-history",
-                        "icons/rotate-ccw-clock.svg",
-                        t!("nav-history"),
-                        &popover,
-                        |cx| navigate(Destination::History, cx),
-                    ))
-                    .child(tile(
-                        "account-tile-settings",
-                        "icons/settings.svg",
-                        t!("nav-settings"),
-                        &popover,
-                        open_settings,
-                    )),
-            );
+                        .children(badge.map(|premium| pill(premium, &theme))),
+                )
+                .when(!signed_in, |this| {
+                    let popover = popover.clone();
+                    this.child(
+                        Button::new("account-menu-sign-in")
+                            .label(t!("settings-sign-in"))
+                            .small()
+                            .primary()
+                            .on_click(move |_, _, cx| {
+                                popover.close();
+                                navigate(Destination::Settings(SettingsPage::Account), cx)
+                            }),
+                    )
+                }),
+        );
 
         let switch = signed_in.then(|| {
             let subtitle = accounts
@@ -187,7 +172,7 @@ impl AccountMenu {
             });
             let add = popover.clone();
             let menu = Menu::new("account-switch-menu")
-                .w(SUBMENU_WIDTH)
+                .w(submenu_width)
                 .max_h(SUBMENU_HEIGHT)
                 .scrollbar(self.accounts_bar.clone())
                 .items(rows)
@@ -253,18 +238,62 @@ impl AccountMenu {
                     }),
             );
         let themes = Menu::new("account-theme-menu")
-            .w(SUBMENU_WIDTH)
+            .w(submenu_width)
             .max_h(SUBMENU_HEIGHT)
             .scrollbar(self.themes_bar.clone())
             .items(rows)
             .footer(footer);
 
-        let (about, help, sign_out) = (popover.clone(), popover.clone(), popover);
+        let (about, help, sign_out) = (popover.clone(), popover.clone(), popover.clone());
+        let (manage, history, settings_row) = (popover.clone(), popover.clone(), popover);
+        let leave = move |open: fn(&mut App), popover: Popovers| {
+            move |_: &gpui::ClickEvent, _: &mut gpui::Window, cx: &mut App| {
+                popover.close();
+                open(cx)
+            }
+        };
+        let footer = signed_in.then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(Separator::horizontal().mx_2())
+                .child(
+                    Button::new("account-sign-out")
+                        .ghost()
+                        .small()
+                        .w_full()
+                        .icon("icons/log-out.svg")
+                        .label(t!("settings-sign-out"))
+                        .on_click(move |_, _, cx| {
+                            sign_out.close();
+                            Confirm::ask(Kind::SignOut, sign_out_now, cx)
+                        }),
+                )
+        });
         let menu = Menu::new("account-menu")
-            .w(MENU_WIDTH)
+            .w(menu_width)
             .scrollbar(self.bar.clone())
             .header(header)
             .item(MenuItem::separator("account-menu-head"))
+            .item(
+                MenuItem::new("account-manage-row", t!("tool-account"))
+                    .icon("icons/user-round.svg")
+                    .on_click(leave(
+                        |cx| navigate(Destination::Settings(SettingsPage::Account), cx),
+                        manage,
+                    )),
+            )
+            .item(
+                MenuItem::new("account-history-row", t!("nav-history"))
+                    .icon("icons/rotate-ccw-clock.svg")
+                    .on_click(leave(|cx| navigate(Destination::History, cx), history)),
+            )
+            .item(
+                MenuItem::new("account-settings-row", t!("nav-settings"))
+                    .icon("icons/settings.svg")
+                    .on_click(leave(open_settings, settings_row)),
+            )
             .items(switch)
             .item(heading("account-quick", &theme))
             .item(
@@ -306,16 +335,7 @@ impl AccountMenu {
                         cx.open_url(ISSUES)
                     }),
             )
-            .when(signed_in, |menu| {
-                menu.item(MenuItem::separator("account-menu-out")).item(
-                    MenuItem::new("account-sign-out", t!("settings-sign-out"))
-                        .icon("icons/log-out.svg")
-                        .on_click(move |_, _, cx| {
-                            sign_out.close();
-                            Confirm::ask(Kind::SignOut, sign_out_now, cx)
-                        }),
-                )
-            });
+            .when_some(footer, |menu, footer| menu.footer(footer));
 
         Picker::icon("account", popovers, "icons/circle-user-round.svg")
             .avatar(avatar.map(SharedString::from))
@@ -371,28 +391,6 @@ fn muted(text: impl Into<SharedString>, theme: &Theme) -> Div {
 fn heading(key: &'static str, theme: &Theme) -> MenuItem {
     let label = i18n::lookup(key, None);
     MenuItem::new(key, label.clone()).content(muted(label, theme).px_2().py_1())
-}
-
-/// One of the three tiles under the header: an icon beside its name, closing the menu and going
-/// where `open` says.
-fn tile(
-    id: &'static str,
-    icon: &'static str,
-    label: SharedString,
-    popover: &Popovers,
-    open: fn(&mut App),
-) -> impl IntoElement {
-    let popover = popover.clone();
-    Button::new(id)
-        .outline()
-        .small()
-        .flex_1()
-        .icon(icon)
-        .label(label)
-        .on_click(move |_, _, cx| {
-            popover.close();
-            open(cx)
-        })
 }
 
 /// A colour swatch of a theme: its background with its accent inside.
