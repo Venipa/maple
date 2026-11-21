@@ -6,6 +6,7 @@ mod members;
 mod notice;
 mod output_picker;
 mod player_bar;
+mod related;
 mod session;
 mod sessions_button;
 mod sidebar_left;
