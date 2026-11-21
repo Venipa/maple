@@ -348,12 +348,15 @@ impl Render for TitleBar {
             .sidebar_right
             .filter(|_| SidebarRight::available(window));
         let content = self.options.content.clone();
-        // The search field is part of the navigation chrome, so the sign-in screen has none.
+        // The search field is part of the navigation chrome, so the sign-in screen has none, and
+        // the Search page brings its own field, so the bar's one steps aside there.
+        let on_search = matches!(self.navigation.read(cx).current(), Destination::Search);
         let search = self
             .options
             .navigation
             .then(|| Powerbar::installed(cx))
-            .flatten();
+            .flatten()
+            .filter(|_| !on_search);
         // narrower than the field's room the field folds to an icon beside the buttons
         let folded = !super::Chrome::window_room(window).fits(ui::Room::Wide);
         let centring = match folded {
