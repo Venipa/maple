@@ -454,6 +454,10 @@ struct Values {
     startup: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     local_folders: Vec<PathBuf>,
+    /// The local roots that scan only some of their subfolders, with those subfolders. A root
+    /// missing here scans whole, new subfolders included.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    local_selections: HashMap<PathBuf, Vec<PathBuf>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     hidden_nav: Vec<String>,
     /// The optional sidebar rows the user added, which stay out of the sidebar otherwise.
@@ -764,6 +768,7 @@ impl Default for Values {
             font: system_font(),
             startup: DEFAULT_STARTUP.to_owned(),
             local_folders: Vec::new(),
+            local_selections: HashMap::new(),
             hidden_nav: Vec::new(),
             added_nav: Vec::new(),
             silenced_requirements: Vec::new(),
@@ -1393,6 +1398,10 @@ impl AppSettings {
         &self.values.local_folders
     }
 
+    pub fn local_selections(&self) -> &HashMap<PathBuf, Vec<PathBuf>> {
+        &self.values.local_selections
+    }
+
     pub fn startup(&self) -> &str {
         &self.values.startup
     }
@@ -1689,6 +1698,18 @@ impl AppSettings {
             log::warn!("settings: cannot create {}: {error}", path.display());
         }
         path
+    }
+
+    pub fn set_local_selections(
+        &mut self,
+        selections: HashMap<PathBuf, Vec<PathBuf>>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.values.local_selections == selections {
+            return;
+        }
+        self.values.local_selections = selections;
+        self.schedule_save(cx);
     }
 
     pub fn set_local_folders(&mut self, folders: Vec<PathBuf>, cx: &mut Context<Self>) {

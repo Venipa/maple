@@ -2,11 +2,13 @@ mod aac;
 pub mod artwork;
 mod audio;
 pub mod binimum;
+mod book;
 pub mod cover;
 pub mod credentials;
 pub mod engine;
 pub mod equalizer;
 pub mod escape;
+pub mod folders;
 pub mod kugou;
 pub mod link;
 #[cfg(test)]
@@ -989,6 +991,25 @@ pub enum SignIn {
     Anonymous,
     Secret,
     Path(Vec<PathBuf>),
+    /// Another channel, such as a brand account, that the active account's sign-in reaches.
+    /// The provider asks which with `SignInPrompt::Accounts` and stores the pick as an account.
+    Channel,
+}
+
+/// One account a provider keeps signed in, as the account page lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredAccount {
+    /// Stable for as long as the account is stored, and what `use_account` takes.
+    pub id: String,
+    pub name: String,
+    /// An email or handle to tell two accounts of one name apart.
+    pub detail: Option<String>,
+    pub avatar: Option<String>,
+    /// The brand account it opens, or `None` for the sign-in's own channel.
+    pub channel: Option<String>,
+    pub active: bool,
+    /// The last answer to whether the account has the paid tier, `None` when never asked.
+    pub premium: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1186,7 +1207,22 @@ pub trait MusicProvider: Send + Sync {
         input: InputSource,
     ) -> Result<ProviderSession>;
     fn abandon(&self) {}
+    /// Forgets the active account. A provider that keeps several makes the next one active, so
+    /// `stored` still says yes while any is left.
     fn sign_out(&self);
+    /// Every account the provider keeps, the active one first. A provider with a single sign-in
+    /// lists none.
+    fn accounts(&self) -> Vec<StoredAccount> {
+        Vec::new()
+    }
+    /// Makes the stored account `id` the one `restore` opens. False when nothing changed.
+    fn use_account(&self, _id: &str) -> bool {
+        false
+    }
+    /// Forgets the stored account `id`, handing over to the next one when it was active.
+    fn remove_account(&self, _id: &str) {}
+    /// Caches the Premium answer for the stored account `id`.
+    fn remember_premium(&self, _id: &str, _premium: bool) {}
     /// How to run `SignIn::Secret` in a browser window. `None` means the provider has no cookie
     /// sign-in, and the app offers no `Secret` option for it.
     fn web_sign_in(&self) -> Option<WebSignIn> {

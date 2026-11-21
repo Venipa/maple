@@ -366,7 +366,7 @@ settings-profile-free = Free
 settings-profile-guest = Browsing as a guest
 settings-profile-signed-in = Signed in with Google
 settings-sign-in = Sign in
-settings-switch-account = Switch account
+settings-switch-account = Switch channel
 settings-stream-quality-premium = Premium streams up to 256 kbps
 settings-autoplay-detail = Similar songs play when the queue ends, the same switch as in Up next
 settings-profile-account = { $provider } · { $account }
@@ -478,3 +478,38 @@ settings-downloading = Downloading…
 settings-installing = Installing…
 
 settings-space-used = Space used
+settings-add-account = Add account
+settings-folder-songs = { $songs ->
+    [one] { $songs } song
+   *[other] { $songs } songs
+    }
+settings-folder-songs-only = { $songs ->
+    [one] { $songs } song
+   *[other] { $songs } songs
+    } in { $folders ->
+    [one] { $folders } subfolder
+   *[other] { $folders } subfolders
+    }
+settings-folder-only = { $folders ->
+    [one] { $folders } subfolder
+   *[other] { $folders } subfolders
+    }
+wizard-folder-title = Add folder
+wizard-folder-whole = Add the whole folder
+wizard-folder-whole-detail = New subfolders are picked up automatically
+wizard-folder-choose = Choose subfolders
+wizard-folder-choose-detail = Only the folders you tick are added
+wizard-folder-tree = Subfolders
+wizard-folder-counting = Counting songs…
+wizard-folder-songs = { $count ->
+    [one] { $count } song will be added
+   *[other] { $count } songs will be added
+    }
+wizard-folder-count = { $count }
+wizard-folder-back = Back
+wizard-folder-add = Add
+settings-other-accounts = Other accounts
+settings-switch-to = Switch to
+settings-account-more = More
+settings-account-remove = Remove account
+settings-account-active = Active

@@ -11,8 +11,8 @@ mod segments;
 mod subscriptions;
 mod wire;
 
-use std::path::PathBuf;
-use std::sync::{Arc, Weak};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context as _, Result};
@@ -20,12 +20,13 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use ytmusic::YtMusic;
 
+use crate::book::{Book, Entry};
 use crate::youtube::playback::Factory;
 
 use crate::{
     AccountChoices, AccountKind, Arrival, Capabilities, InputSource, MusicProvider,
     PlaybackFactory, PromptSink, ProviderSession, Shape, SignIn, SignInFailure, SignInProblem,
-    SignInPrompt, UserProfile, WebSignIn, credentials,
+    SignInPrompt, StoredAccount, UserProfile, WebSignIn, credentials,
 };
 pub use client::YouTubeClient;
 pub use lyrics::YouTubeLyrics;
@@ -43,17 +44,18 @@ const ROTATION: Duration = Duration::from_secs(10 * 60);
 /// catches up within this, since a monotonic timer stops while the system is suspended.
 const ROTATION_CHECK: Duration = Duration::from_secs(60);
 
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
-enum Saved {
-    Cookies {
-        cookies: String,
-        authuser: usize,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        page_id: Option<String>,
-    },
-    Guest,
+/// The file the stored accounts live in, inside the provider's accounts folder.
+const BOOK: &str = "accounts.json";
+
+/// What opens one stored account: the cookie header it signed in with and which of the
+/// browser's signed-in Google accounts it is. The brand page, if any, is the entry's channel.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Login {
+    cookies: String,
+    authuser: usize,
 }
+
+type Accounts = Book<Login>;
 
 /// How long a track waits on a minting page that is already attested. Minting there takes
 /// milliseconds and the rest is the app's polling, so a track usually starts on a real token.
@@ -87,10 +89,13 @@ impl ytmusic::Minter for Minter {
 }
 
 pub struct YouTubeProvider {
-    credentials: PathBuf,
-    /// The cookie store ytmusic writes back to as Google rotates the session. The pasted
-    /// header in the credential file seeds it when it is missing.
-    cookies: PathBuf,
+    /// `accounts.json`: every stored account and which one is active, or that a guest is.
+    file: PathBuf,
+    /// The folder of the per-account cookie stores ytmusic writes back to as Google rotates
+    /// each session. An account's pasted header seeds its store when the store is missing.
+    stores: PathBuf,
+    /// The stored accounts as last read or written, so listing them never touches the disk.
+    book: Mutex<Accounts>,
     resolved: PathBuf,
     player: PathBuf,
 }
@@ -99,37 +104,66 @@ impl YouTubeProvider {
     pub fn new() -> Self {
         let account = credentials::dir("youtube");
         let cache = credentials::root().join("youtube");
+        let file = account.join(BOOK);
         Self {
-            credentials: account.join(credentials::FILE),
-            cookies: account.join("cookies.json"),
+            book: Mutex::new(read_book(&file)),
+            file,
+            stores: account.join("cookies"),
             resolved: cache.join("resolved.json"),
             player: cache.join("player.json"),
         }
     }
 
-    fn save(&self, saved: &Saved) -> Result<()> {
-        save(&self.credentials, saved)
+    fn book(&self) -> MutexGuard<'_, Accounts> {
+        self.book
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn saved(&self) -> Option<Saved> {
-        let body = std::fs::read(&self.credentials).ok()?;
-        match serde_json::from_slice(&body) {
-            Ok(saved) => Some(saved),
-            Err(error) => {
-                log::warn!("youtube: cannot read the stored credentials: {error}");
-                None
-            }
-        }
+    /// Changes the stored accounts and writes them back. The change stays in memory even when
+    /// the write fails, so the running app goes on with what the user did.
+    fn edit<R>(&self, change: impl FnOnce(&mut Accounts) -> R) -> Result<R> {
+        let mut book = self.book();
+        let changed = change(&mut book);
+        let body = serde_json::to_vec_pretty(&*book).context("cannot encode youtube accounts")?;
+        credentials::write(&self.file, &body).context("cannot store youtube accounts")?;
+        Ok(changed)
     }
 
-    fn cookie_client(&self, cookies: &str, authuser: usize, page_id: Option<&str>) -> Arc<YtMusic> {
+    /// The active account's id, brand page and login, if one is active.
+    fn active(&self) -> Option<(String, Option<String>, Login)> {
+        let book = self.book();
+        let entry = book.active()?;
+        Some((entry.id.clone(), entry.channel.clone(), entry.data.clone()))
+    }
+
+    /// Where the account `id` keeps its rotating cookies. The id is hashed into the name, since
+    /// an email or channel name is no safe file name.
+    fn store_of(&self, id: &str) -> PathBuf {
+        use md5::{Digest as _, Md5};
+        let digest = Md5::digest(id.as_bytes());
+        let name: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+        self.stores.join(format!("{name}.json"))
+    }
+
+    fn login_client(&self, id: &str, page_id: Option<&str>, login: &Login) -> Arc<YtMusic> {
+        self.cookie_client(&login.cookies, login.authuser, page_id, self.store_of(id))
+    }
+
+    fn cookie_client(
+        &self,
+        cookies: &str,
+        authuser: usize,
+        page_id: Option<&str>,
+        store: PathBuf,
+    ) -> Arc<YtMusic> {
         let api = YtMusic::with_cookies(cookies).as_user(authuser);
         let api = match page_id {
             Some(page) => api.as_page(page),
             None => api,
         };
         Arc::new(
-            api.persist_cookies(self.cookies.clone())
+            api.persist_cookies(store)
                 .cache_resolutions(self.resolved.clone())
                 .cache_player(self.player.clone())
                 .mint_po_tokens(Arc::new(Minter)),
@@ -146,8 +180,13 @@ impl YouTubeProvider {
 
     /// A signed-in session over `api`. It starts the loop that keeps the cookies rotated, so it
     /// must be called on the tokio runtime.
-    fn authenticated_session(&self, api: Arc<YtMusic>, profile: UserProfile) -> ProviderSession {
-        let since = self.rotated_at().unwrap_or_else(SystemTime::now);
+    fn authenticated_session(
+        &self,
+        api: Arc<YtMusic>,
+        profile: UserProfile,
+        store: &Path,
+    ) -> ProviderSession {
+        let since = rotated_at(store).unwrap_or_else(SystemTime::now);
         keep_fresh(Arc::downgrade(&api), since);
         let client = YouTubeClient::new(api.clone()).owned_by(profile.display_name.clone());
         ProviderSession {
@@ -205,26 +244,62 @@ impl YouTubeProvider {
             1 => &found[0],
             _ => pick(&found, prompt, input).await?,
         };
+        // A new header starts a new cookie store rather than one rotated from older cookies.
+        credentials::remove(&self.store_of(&account.identity.key()));
+        self.add(account, cookies)
+    }
 
+    /// Lists the channels the active account's cookies reach and adds the one the user picks
+    /// as an account of its own, its cookie store starting from the active one's rotated cookies.
+    async fn switch_channel(
+        &self,
+        prompt: &PromptSink,
+        input: &mut InputSource,
+    ) -> Result<ProviderSession> {
+        let (id, _, login) = self.active().context("no account is signed in")?;
+        let found = accounts::list(&login.cookies).await;
+        if found.is_empty() {
+            anyhow::bail!("the account's cookies were not accepted; sign in again");
+        }
+        let account = pick(&found, prompt, input).await?;
+        let store = self.store_of(&account.identity.key());
+        if !store.exists()
+            && let Ok(rotated) = std::fs::read(self.store_of(&id))
+            && let Err(error) = credentials::write(&store, &rotated)
+        {
+            log::warn!("youtube: cannot copy the cookie store to the new channel: {error:#}");
+        }
+        self.add(account, login.cookies)
+    }
+
+    /// Stores `account`, signed in with `cookies`, as the active account and opens it. It must
+    /// be called on the tokio runtime.
+    fn add(&self, account: &accounts::Account, cookies: String) -> Result<ProviderSession> {
+        let id = account.identity.key();
         let page_id = account.identity.page_id.clone();
-        let profile = wire::profile(account.identity.profile.clone());
-        credentials::remove(&self.cookies);
-        let api = self.cookie_client(&cookies, account.index, page_id.as_deref());
-        self.store_cookies(&cookies, account.index, page_id.clone())?;
+        let mut profile = wire::profile(account.identity.profile.clone());
+        profile.id = id.clone();
+        let login = Login {
+            cookies,
+            authuser: account.index,
+        };
+        let api = self.login_client(&id, page_id.as_deref(), &login);
+        self.edit(|book| {
+            book.add(Entry {
+                id: id.clone(),
+                name: profile.display_name.clone(),
+                detail: account.identity.profile.email.clone(),
+                avatar: profile.avatar.clone(),
+                channel: page_id.clone(),
+                premium: None,
+                data: login,
+            })
+        })?;
         log::debug!(
             "youtube: cookie sign-in succeeded for authuser {} page {page_id:?}",
             account.index
         );
-        Ok(self.authenticated_session(api, profile))
-    }
-
-    fn store_cookies(&self, cookies: &str, authuser: usize, page_id: Option<String>) -> Result<()> {
-        self.save(&Saved::Cookies {
-            cookies: cookies.to_owned(),
-            authuser,
-            page_id,
-        })
-        .context("cannot store youtube cookies")
+        Ok(self.authenticated_session(api, profile, &self.store_of(&id)))
     }
 
     /// The session the stored cookies still hold, or nothing when YouTube refused them. A
@@ -232,13 +307,14 @@ impl YouTubeProvider {
     /// a network never reads as an account that went bad.
     async fn restore_cookies(
         &self,
-        cookies: &str,
-        authuser: usize,
+        id: &str,
         page_id: Option<&str>,
+        login: &Login,
     ) -> Result<Option<ProviderSession>> {
-        let api = self.cookie_client(cookies, authuser, page_id);
-        let fresh = self
-            .rotated_at()
+        let authuser = login.authuser;
+        let store = self.store_of(id);
+        let api = self.login_client(id, page_id, login);
+        let fresh = rotated_at(&store)
             .is_some_and(|at| at.elapsed().is_ok_and(|elapsed| elapsed < ROTATION));
         if !fresh && let Err(error) = api.rotate_cookies().await {
             log::warn!("youtube: cannot rotate the stored cookies: {error:#}");
@@ -248,9 +324,12 @@ impl YouTubeProvider {
                 log::debug!(
                     "youtube: restored the session for authuser {authuser} page {page_id:?}"
                 );
-                Ok(Some(
-                    self.authenticated_session(api, wire::profile(profile)),
-                ))
+                let mut profile = wire::profile(profile);
+                profile.id = id.to_owned();
+                // the account page shows the name and picture YouTube answers with now
+                self.edit(|book| book.refresh(id, &profile.display_name, profile.avatar.clone()))
+                    .unwrap_or_else(|error| log::warn!("youtube: {error:#}"));
+                Ok(Some(self.authenticated_session(api, profile, &store)))
             }
             Err(error) if crate::trouble::offline(&format!("{error:#}")) => Err(error),
             Err(error) if error.is::<ytmusic::NetworkBlocked>() => {
@@ -263,23 +342,32 @@ impl YouTubeProvider {
         }
     }
 
-    /// When the cookie store was last written, which is when Google last rotated the session.
-    /// Nothing when there is no store yet, as after a fresh sign-in or on an older install.
-    fn rotated_at(&self) -> Option<SystemTime> {
-        std::fs::metadata(&self.cookies)
-            .and_then(|meta| meta.modified())
-            .ok()
-    }
-
     /// Records that the user chose to listen as a guest, so the next launch restores that
-    /// instead of asking again. The rotating cookie store goes with it, since a guest client
-    /// never reads one.
+    /// instead of asking again. The stored accounts stay for the account page.
     fn store_guest(&self) {
-        credentials::remove(&self.cookies);
-        if let Err(error) = self.save(&Saved::Guest) {
+        if let Err(error) = self.edit(Accounts::go_guest) {
             log::warn!("youtube: cannot remember the guest session: {error:#}");
         }
     }
+}
+
+/// When a cookie store was last written, which is when Google last rotated its session.
+/// Nothing when there is no store yet, as after a fresh sign-in.
+fn rotated_at(store: &Path) -> Option<SystemTime> {
+    std::fs::metadata(store)
+        .and_then(|meta| meta.modified())
+        .ok()
+}
+
+/// The stored accounts, or none when the file is missing or unreadable.
+fn read_book(file: &Path) -> Accounts {
+    let Ok(body) = std::fs::read(file) else {
+        return Accounts::default();
+    };
+    serde_json::from_slice(&body).unwrap_or_else(|error| {
+        log::warn!("youtube: cannot read the stored accounts: {error}");
+        Accounts::default()
+    })
 }
 
 /// Rotates the session cookies every `ROTATION` of wall-clock time, counted from `since`, for as
@@ -303,11 +391,6 @@ fn keep_fresh(api: Weak<YtMusic>, since: SystemTime) {
             rotated = SystemTime::now();
         }
     });
-}
-
-fn save(file: &std::path::Path, saved: &Saved) -> Result<()> {
-    let body = serde_json::to_vec_pretty(saved).context("cannot encode youtube credentials")?;
-    credentials::write(file, &body)
 }
 
 async fn pick<'a>(
@@ -359,41 +442,32 @@ impl MusicProvider for YouTubeProvider {
     }
 
     fn stored(&self) -> bool {
-        self.credentials.exists()
+        let book = self.book();
+        book.active().is_some() || book.guest()
     }
 
     fn stored_guest(&self) -> bool {
-        matches!(self.saved(), Some(Saved::Guest))
+        self.book().guest()
     }
 
     fn offline_playback(&self) -> Option<Arc<dyn PlaybackFactory>> {
-        let api = match self.saved()? {
-            Saved::Cookies {
-                cookies,
-                authuser,
-                page_id,
-            } => self.cookie_client(&cookies, authuser, page_id.as_deref()),
-            Saved::Guest => self.guest_client(),
+        let api = match self.active() {
+            Some((id, page_id, login)) => self.login_client(&id, page_id.as_deref(), &login),
+            None if self.stored_guest() => self.guest_client(),
+            None => return None,
         };
         Some(Arc::new(Factory::new(api)))
     }
 
     async fn restore(&self) -> Result<Option<ProviderSession>> {
-        match self.saved() {
-            Some(Saved::Cookies {
-                cookies,
-                authuser,
-                page_id,
-            }) => {
-                self.restore_cookies(&cookies, authuser, page_id.as_deref())
-                    .await
-            }
-            Some(Saved::Guest) => {
-                log::debug!("youtube: restoring guest session");
-                Ok(Some(self.guest_session(self.guest_client())))
-            }
-            None => Ok(None),
+        if let Some((id, page_id, login)) = self.active() {
+            return self.restore_cookies(&id, page_id.as_deref(), &login).await;
         }
+        if self.stored_guest() {
+            log::debug!("youtube: restoring guest session");
+            return Ok(Some(self.guest_session(self.guest_client())));
+        }
+        Ok(None)
     }
 
     async fn sign_in(
@@ -412,6 +486,7 @@ impl MusicProvider for YouTubeProvider {
                 let cookies = input.recv().await.context("sign-in was cancelled")?;
                 self.connect(&cookies, &prompt, &mut input).await
             }
+            SignIn::Channel => self.switch_channel(&prompt, &mut input).await,
             SignIn::Path(_) => Err(anyhow::anyhow!(
                 "youtube does not sign in with a folder path"
             )),
@@ -419,8 +494,34 @@ impl MusicProvider for YouTubeProvider {
     }
 
     fn sign_out(&self) {
-        credentials::remove(&self.credentials);
-        credentials::remove(&self.cookies);
+        if let Some((id, _, _)) = self.active() {
+            self.remove_account(&id);
+        }
+    }
+
+    fn accounts(&self) -> Vec<StoredAccount> {
+        self.book().listed()
+    }
+
+    fn use_account(&self, id: &str) -> bool {
+        self.edit(|book| book.switch(id)).unwrap_or_else(|error| {
+            log::warn!("youtube: {error:#}");
+            false
+        })
+    }
+
+    fn remove_account(&self, id: &str) {
+        match self.edit(|book| book.remove(id)) {
+            Ok(Some(_)) => credentials::remove(&self.store_of(id)),
+            Ok(None) => {}
+            Err(error) => log::warn!("youtube: {error:#}"),
+        }
+    }
+
+    fn remember_premium(&self, id: &str, premium: bool) {
+        if let Err(error) = self.edit(|book| book.set_premium(id, premium)) {
+            log::warn!("youtube: {error:#}");
+        }
     }
 
     fn web_sign_in(&self) -> Option<WebSignIn> {
