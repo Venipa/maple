@@ -1,3 +1,5 @@
+mod ytm;
+
 use router::{Destination, Link, navigate};
 use ui::ActiveTheme as _;
 use ui::Tails as _;
@@ -12,21 +14,22 @@ use gpui::{
 use gpui::{Window, deferred, div, px};
 use i18n::t;
 use input::{ShowMembers, ToggleFullscreen, ToggleLyrics, ToggleQueue};
-use state::{AppSettings, Maple, Playback, PlayerBarLayout, Queue, SideTab};
+use state::{AppSettings, Maple, Playback, PlayerBarLayout, PlayerStyle, Queue, SideTab};
 use ui::{
     Artwork, Badge, Button, Flight, InlineLink, InlineLinks, Perch, Pinnable, Popup, Room,
     Scrollbar, Scrubber, ScrubberState,
 };
 
 use crate::chrome::sessions_button::SessionsButton;
-use crate::chrome::timeline::Timeline;
-use crate::chrome::{Chrome, SidebarRight};
+use crate::chrome::timeline::{Part, Timeline};
+use crate::chrome::{Chrome, Expanded, SidebarRight};
 use crate::shared::menus::ItemMenu;
 use crate::shared::pins::Pinned as _;
 use crate::shared::transport::{
     COVER_FLIGHT, CoverAway, ShellSwap, like, moved, percent, transport, volume_icon,
 };
 use crate::shared::volume::{RisingVolume, VolumeHost, rising_volume, turn_volume};
+use ytm::is_youtube;
 
 const SEEK_MAX: f32 = 560.;
 const VOLUME_WIDTH: f32 = 110.;
@@ -72,6 +75,9 @@ pub(crate) struct PlayerBar {
     context_menu: Option<(music::Track, Point<Pixels>)>,
     /// The clocks and the seek bar, which follow the position without redrawing the bar.
     timeline: Entity<Timeline>,
+    /// The YouTube Music bar's seek line and its "elapsed / total" clock.
+    edge: Entity<Timeline>,
+    clock: Entity<Timeline>,
     volume: ScrubberState,
     /// The mute memory and the drag both volume controls share, and the slider that rises
     /// over the button where the bar has no room for one beside it.
@@ -102,7 +108,9 @@ impl PlayerBar {
         let me = cx.entity_id();
         let playlist_scrollbar = cx.new(|_| Scrollbar::inset().watching(me));
         let sessions = cx.new(SessionsButton::new);
-        let timeline = cx.new(|cx| Timeline::new(playback.clone(), cx));
+        let timeline = cx.new(|cx| Timeline::new(playback.clone(), Part::Full, cx));
+        let edge = cx.new(|cx| Timeline::new(playback.clone(), Part::Line, cx));
+        let clock = cx.new(|cx| Timeline::new(playback.clone(), Part::Clock, cx));
 
         Self {
             playback,
@@ -111,6 +119,8 @@ impl PlayerBar {
             sessions,
             context_menu: None,
             timeline,
+            edge,
+            clock,
             volume: ScrubberState::new("volume"),
             over_volume: None,
             rising: RisingVolume::new("volume-rise"),
@@ -128,6 +138,28 @@ impl PlayerBar {
         cx.notify();
     }
 
+    /// Adds the checkable "Quiet player" item under the track menu, which is how the listener
+    /// switches between the YouTube Music player and Quiet from the bar.
+    fn quiet_item(&self, menu: ui::Menu, cx: &gpui::App) -> ui::Menu {
+        let quiet = self.settings.read(cx).player_style() == PlayerStyle::Quiet;
+        menu.item(ui::MenuItem::separator("player-style-separator"))
+            .item(
+                ui::MenuItem::new("player-quiet", t!("player-quiet"))
+                    .checked(quiet)
+                    .on_click(move |_, _, cx| {
+                        let style = match quiet {
+                            true => PlayerStyle::YouTubeMusic,
+                            false => PlayerStyle::Quiet,
+                        };
+                        Expanded::close(cx);
+                        Maple::global(cx)
+                            .settings
+                            .clone()
+                            .update(cx, |settings, cx| settings.set_player_style(style, cx));
+                    }),
+            )
+    }
+
     /// Opens the track menu on whatever is playing when the click lands, so a render does not
     /// have to hold a copy of the track for a menu that is rarely asked for.
     fn open_playing_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
@@ -140,6 +172,8 @@ impl PlayerBar {
     fn hover(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
         let pad = cx.theme().metrics.pad;
         self.timeline
+            .update(cx, |timeline, cx| timeline.hover(event.position, cx));
+        self.edge
             .update(cx, |timeline, cx| timeline.hover(event.position, cx));
         let volume = self.volume.hovered(event.position, pad);
 
@@ -309,7 +343,9 @@ impl PlayerBar {
             .flex_1()
             .min_w_0()
             .child(self.artwork(window, cx))
-            .when(room, |this| this.child(self.track_details(false, cx)))
+            .when(room, |this| {
+                this.child(self.track_details(false, false, cx))
+            })
     }
 
     /// The playing cover keeps its album link and context menu in every layout.
@@ -317,7 +353,10 @@ impl PlayerBar {
         let theme = cx.theme();
         let layout = self.settings.read(cx).player_bar_layout();
         let artwork = ui::snapped(
-            match layout == PlayerBarLayout::Compact && !Self::stacked(window, layout) {
+            match !is_youtube(cx)
+                && layout == PlayerBarLayout::Compact
+                && !Self::stacked(window, layout)
+            {
                 true => theme.metrics.thumb,
                 false => theme.metrics.row,
             },
@@ -363,8 +402,9 @@ impl PlayerBar {
     }
 
     /// Track and artist links, explicit badge and favorite action, optionally centered without
-    /// moving the cover or transport with them.
-    fn track_details(&self, centered: bool, cx: &mut Context<Self>) -> gpui::Div {
+    /// moving the cover or transport with them. The YouTube Music bar passes `ytm`: it keeps the
+    /// favorite for its thumbs and names the album after the artists.
+    fn track_details(&self, centered: bool, ytm: bool, cx: &mut Context<Self>) -> gpui::Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let artists = theme.text(ui::Text::Small);
@@ -416,7 +456,7 @@ impl PlayerBar {
             .when(explicit, |this| {
                 this.child(div().flex_none().child(Badge::explicit()))
             })
-            .child(like(track, &self.playback, cx));
+            .when(!ytm, |this| this.child(like(track, &self.playback, cx)));
         let headline = match centered {
             true => {
                 // Equal clearance on both sides keeps the title itself centered. Actions sit
@@ -468,22 +508,41 @@ impl PlayerBar {
             .min_w_0()
             .child(headline)
             .when_some(track, |this, track| {
-                this.child(
-                    InlineLinks::new(
-                        "now-playing-artist",
-                        track.artist_refs.iter().map(|artist| {
-                            InlineLink::new(artist.name.clone(), artist.id.clone().map(Into::into))
-                        }),
-                        track.artists.clone(),
-                        muted,
-                    )
-                    .text_size(artists)
-                    .when(centered, |this| this.justify_center())
-                    .truncate()
-                    .on_click(|id, cx| {
-                        navigate(Destination::Artist(id), cx);
+                let links = InlineLinks::new(
+                    "now-playing-artist",
+                    track.artist_refs.iter().map(|artist| {
+                        InlineLink::new(artist.name.clone(), artist.id.clone().map(Into::into))
                     }),
+                    track.artists.clone(),
+                    muted,
                 )
+                .text_size(artists)
+                .when(centered, |this| this.justify_center())
+                .truncate()
+                .on_click(|id, cx| {
+                    navigate(Destination::Artist(id), cx);
+                });
+                match ytm {
+                    false => this.child(links),
+                    true => this.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .min_w_0()
+                            .child(links)
+                            .when(!track.album.is_empty(), |this| {
+                                this.child(
+                                    div()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_size(artists)
+                                        .text_color(muted)
+                                        .child(SharedString::from(format!("· {}", track.album))),
+                                )
+                            }),
+                    ),
+                }
             })
     }
 }
@@ -559,6 +618,9 @@ impl PlayerBar {
     /// The height the workspace reserves, shared by the overlay's bottom scroll clearance.
     pub(crate) fn height(window: &Window, cx: &gpui::App) -> Pixels {
         let theme = *cx.theme();
+        if is_youtube(cx) {
+            return ui::snapped(theme.metrics.player_bar, window);
+        }
         let layout = Maple::global(cx).settings.read(cx).player_bar_layout();
         let height = match (Self::stacked(window, layout), layout) {
             (true, _) => theme.metrics.player_bar + theme.metrics.pad * 3.,
@@ -574,7 +636,7 @@ impl Render for PlayerBar {
         let theme = *cx.theme();
         let span = Chrome::window_room(window);
         let layout = self.settings.read(cx).player_bar_layout();
-        let stacked = Self::stacked(window, layout);
+        let stacked = !is_youtube(cx) && Self::stacked(window, layout);
         let transparent = self.settings.read(cx).player_bar_translucent();
         let height = Self::height(window, cx);
         // Equal wings keep the title centered while reserving the original volume slider width.
@@ -627,19 +689,29 @@ impl Render for PlayerBar {
             .border_t_1()
             .border_color(theme.border)
             .occlude()
-            .on_mouse_move(cx.listener(Self::hover));
+            .on_mouse_move(cx.listener(Self::hover))
+            .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                if !*over {
+                    this.timeline.update(cx, |timeline, cx| timeline.leave(cx));
+                    this.edge.update(cx, |timeline, cx| timeline.leave(cx));
+                }
+            }));
 
         let context_menu = self.context_menu.clone().map(|(track, position)| {
-            Popup::new(position, self.track_menu.for_track(&track, cx)).on_close(cx.listener(
-                |this, _, _, cx| {
-                    this.context_menu = None;
-                    cx.notify();
-                },
-            ))
+            Popup::new(
+                position,
+                self.quiet_item(self.track_menu.for_track(&track, cx), cx),
+            )
+            .on_close(cx.listener(|this, _, _, cx| {
+                this.context_menu = None;
+                cx.notify();
+            }))
         });
 
-        let content = match (stacked, layout) {
-            (true, _) => base
+        let youtube = is_youtube(cx);
+        let content = match (youtube, stacked, layout) {
+            (true, ..) => self.youtube_bar(base, window, cx),
+            (false, true, _) => base
                 .flex_col()
                 .justify_center()
                 .gap_2()
@@ -663,7 +735,7 @@ impl Render for PlayerBar {
                         .child(self.sound(Volume::Slider(Self::volume_width(window)), cx))
                         .child(self.fullscreen_button(cx)),
                 ),
-            (false, PlayerBarLayout::Centered) => base
+            (false, false, PlayerBarLayout::Centered) => base
                 .items_center()
                 .py(theme.metrics.pad)
                 .gap_3()
@@ -687,7 +759,7 @@ impl Render for PlayerBar {
                         .flex()
                         .flex_col()
                         .justify_center()
-                        .child(self.track_details(true, cx).w_full())
+                        .child(self.track_details(true, false, cx).w_full())
                         .child(div().flex_none().w_full().child(seek)),
                 )
                 .child(
@@ -703,7 +775,7 @@ impl Render for PlayerBar {
                         .child(self.sound(Volume::Slider(px(VOLUME_WIDTH)), cx))
                         .child(self.fullscreen_button(cx)),
                 ),
-            (false, PlayerBarLayout::Compact) => base
+            (false, false, PlayerBarLayout::Compact) => base
                 .items_center()
                 .gap_3()
                 .child(

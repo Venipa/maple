@@ -12,7 +12,8 @@ use ui::{
 };
 
 use crate::chrome::{
-    AppNotice, Chrome, PlayerBar, SidebarLeft, SidebarRight, SwipeCue, TitleBarOptions,
+    AppNotice, Chrome, Expanded, ExpandedPlayer, PlayerBar, SidebarLeft, SidebarRight, SwipeCue,
+    TitleBarOptions,
 };
 use crate::shared::menus::CardMenu;
 use crate::shells::Shell;
@@ -22,6 +23,8 @@ pub(crate) struct Workspace {
     player_bar: Entity<PlayerBar>,
     settings: Entity<AppSettings>,
     sidebar_right: Entity<SidebarRight>,
+    /// The expanded player, drawn over the content area while it is open.
+    expanded: Entity<ExpandedPlayer>,
     card_menu: Entity<CardMenu>,
     notice: Entity<AppNotice>,
     swipe_cue: Entity<SwipeCue>,
@@ -46,6 +49,8 @@ impl Workspace {
     ) -> Self {
         let sidebar = cx.new(SidebarLeft::new);
         let sidebar_right = cx.new(|cx| SidebarRight::new(queue.clone(), playback.clone(), cx));
+        let expanded = cx.new(|cx| ExpandedPlayer::new(playback.clone(), queue.clone(), cx));
+        cx.observe_global::<Expanded>(|_, cx| cx.notify()).detach();
         let player_bar = cx.new(|cx| PlayerBar::new(playback.clone(), queue, cx));
         let settings = Maple::global(cx).settings.clone();
         cx.observe(&settings, |_, _, cx| cx.notify()).detach();
@@ -55,6 +60,7 @@ impl Workspace {
             player_bar,
             settings,
             sidebar_right,
+            expanded,
             card_menu: CardMenu::entity(cx),
             notice: cx.new(AppNotice::new),
             swipe_cue: cx.new(SwipeCue::new),
@@ -98,6 +104,8 @@ impl Workspace {
         cached: bool,
         cx: &mut Context<Self>,
     ) {
+        // Going to a page leaves the player, as a page opened over it would be hidden.
+        Expanded::close(cx);
         self.content = content;
         self.header = header;
         self.cached = cached;
@@ -191,6 +199,7 @@ impl Render for Workspace {
             false => header.into_any_element(),
         });
         let hidden = self.hidden(window, cx);
+        let player = crate::chrome::expanded_shown(cx);
         // The scrim is what fades the outgoing page: it is the page's own colour at
         // full strength, so covering the content with it costs no layout and the
         // content view keeps its cache. A see-through window has no such colour. The
@@ -296,7 +305,7 @@ impl Render for Workspace {
                                     .flex_col()
                                     .flex_1()
                                     .min_h_0()
-                                    .when(hidden > 0., |this| this.overflow_hidden())
+                                    .when(hidden > 0. || player, |this| this.overflow_hidden())
                                     .child(
                                         div()
                                             .absolute()
@@ -336,7 +345,8 @@ impl Render for Workspace {
                                                 .top_0()
                                                 .child(header),
                                         )
-                                    }),
+                                    })
+                                    .when(player, |this| this.child(self.expanded.clone())),
                             )
                             .child(self.swipe_cue.clone()),
                     )

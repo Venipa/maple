@@ -517,6 +517,42 @@ impl PlayerBarLayout {
     }
 }
 
+/// Which player the app draws. `YouTubeMusic` is the bar with like and dislike that opens the
+/// expanded player in the content area; `Quiet` keeps the classic bar and the full-window view.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PlayerStyle {
+    #[default]
+    YouTubeMusic,
+    Quiet,
+}
+
+impl PlayerStyle {
+    pub const ALL: [Self; 2] = [Self::YouTubeMusic, Self::Quiet];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::YouTubeMusic => "youtube-music",
+            Self::Quiet => "quiet",
+        }
+    }
+
+    /// The label's Fluent key, resolved by the view when it renders the picker.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::YouTubeMusic => "settings-player-style-youtube-music",
+            Self::Quiet => "settings-player-style-quiet",
+        }
+    }
+
+    /// Reads a saved style id, falling back to YouTube Music for a missing or unknown one.
+    pub fn from_id(id: &str) -> Self {
+        match id {
+            "quiet" => Self::Quiet,
+            _ => Self::YouTubeMusic,
+        }
+    }
+}
+
 /// How wide pages stretch on a wide window. `Centered` caps a page at `metrics.page` and stands
 /// it in the middle of the content area, `Wide` lets it fill the whole content area.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -567,6 +603,7 @@ struct Appearance {
     /// Whether the visualizer draws the track at its own level rather than at the volume.
     visualizer_absolute: bool,
     visualizer_screens: VisualizerScreens,
+    player_style: String,
     player_bar_layout: String,
     player_bar_transparent: bool,
     /// Whether the player bar's right clock counts down what is left of the track instead of
@@ -876,6 +913,7 @@ impl Default for Appearance {
             visualizer_style: ui::VisualizerStyle::default().id().to_owned(),
             visualizer_absolute: false,
             visualizer_screens: VisualizerScreens::default(),
+            player_style: PlayerStyle::default().id().to_owned(),
             player_bar_layout: PlayerBarLayout::default().id().to_owned(),
             player_bar_transparent: true,
             player_bar_time_left: false,
@@ -1383,6 +1421,11 @@ impl AppSettings {
     }
 
     /// The arrangement of the workspace's playback controls. Unknown saved ids use Classic.
+    /// Which player the app shows: the YouTube Music bar with the expanded player, or Quiet.
+    pub fn player_style(&self) -> PlayerStyle {
+        PlayerStyle::from_id(&self.values.appearance.player_style)
+    }
+
     pub fn player_bar_layout(&self) -> PlayerBarLayout {
         PlayerBarLayout::from_id(&self.values.appearance.player_bar_layout)
     }
@@ -2321,6 +2364,11 @@ impl AppSettings {
     }
 
     /// Applies a player bar layout immediately and saves it in the appearance preferences.
+    pub fn set_player_style(&mut self, style: PlayerStyle, cx: &mut Context<Self>) {
+        self.values.appearance.player_style = style.id().to_owned();
+        self.schedule_save(cx);
+    }
+
     pub fn set_player_bar_layout(&mut self, layout: PlayerBarLayout, cx: &mut Context<Self>) {
         self.values.appearance.player_bar_layout = layout.id().to_owned();
         self.schedule_save(cx);

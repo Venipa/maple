@@ -210,6 +210,10 @@ impl MusicApi for YouTubeClient {
         self.api.rate_track(track_id, saved).await
     }
 
+    async fn set_track_disliked(&self, track_id: &str, disliked: bool) -> Result<()> {
+        self.api.dislike_track(track_id, disliked).await
+    }
+
     async fn track(&self, track_id: &str) -> Result<Track> {
         let response = self
             .api

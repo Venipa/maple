@@ -100,6 +100,10 @@ pub struct Scrubber {
     empty: Hsla,
     thumb: Hsla,
     enabled: bool,
+    /// Whether the thumb is drawn, which a seek line on a bar's edge shows only on hover.
+    knob: bool,
+    /// Whether the line sits flush with the top of the hit area, for a line on a bar's edge.
+    edge: bool,
     vertical: bool,
     /// What a screen reader calls the slider.
     name: Option<SharedString>,
@@ -123,6 +127,8 @@ impl Scrubber {
             empty: gpui::black(),
             thumb: gpui::white(),
             enabled: true,
+            knob: true,
+            edge: false,
             vertical: false,
             name: None,
             value: None,
@@ -175,6 +181,19 @@ impl Scrubber {
 
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
+        self
+    }
+
+    /// Draws the thumb or leaves it out, the drag and the clicks working either way.
+    pub fn knob(mut self, knob: bool) -> Self {
+        self.knob = knob;
+        self
+    }
+
+    /// Draws the line at the top of the hit area instead of its middle, so a thin line can lie
+    /// along a bar's edge with the generous hit area below it.
+    pub fn edge(mut self) -> Self {
+        self.edge = true;
         self
     }
 
@@ -237,6 +256,8 @@ impl RenderOnce for Scrubber {
             empty,
             thumb,
             enabled,
+            knob,
+            edge,
             vertical,
             name,
             value,
@@ -436,7 +457,7 @@ impl RenderOnce for Scrubber {
                                 .rounded_full()
                                 .bg(color)
                         }))
-                        .when(enabled, |this| {
+                        .when(enabled && knob, |this| {
                             this.child(
                                 div()
                                     .absolute()
@@ -506,7 +527,14 @@ impl RenderOnce for Scrubber {
             .when_else(
                 vertical,
                 |this| this.justify_center().h_full().w(reach),
-                |this| this.items_center().w_full().h(reach),
+                |this| {
+                    match edge {
+                        true => this.items_start().pt((pin - line) / 2.),
+                        false => this.items_center(),
+                    }
+                    .w_full()
+                    .h(reach)
+                },
             )
             .child(
                 canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {})

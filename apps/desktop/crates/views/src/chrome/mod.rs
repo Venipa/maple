@@ -1,5 +1,6 @@
 mod aside;
 mod downloads;
+mod expanded;
 mod jam;
 mod members;
 mod notice;
@@ -18,6 +19,7 @@ mod toolbar;
 pub(crate) mod tools;
 
 pub(crate) use aside::{Aside, VerseLook, verse, verse_gap, verse_sizes};
+pub(crate) use expanded::{Expanded, ExpandedPlayer, ExpandedTab, shown as expanded_shown};
 pub(crate) use members::Members;
 pub(crate) use notice::AppNotice;
 pub(crate) use output_picker::OutputPicker;

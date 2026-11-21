@@ -90,7 +90,9 @@ Mockup: `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\32789-1795250559\content\pl
 
 | Item | Status |
 |---|---|
-| Picks (bar layout, expanded page, autoplay in Up next, Quiet toggle placement) | open |
+| Picks (bar layout, expanded page, autoplay in Up next, Quiet toggle placement) | done (1A 2A 3A 4B 5B) |
+| Build: Player style setting, YTM bar (`chrome/player_bar/ytm.rs`), expanded player (`chrome/expanded.rs`), Autoplay divider (`chrome/aside.rs`), `ui::Button::chip`, dislike (`MusicApi::set_track_disliked`) | built, uncommitted; verified in Guest mode (`F:	mpytm-maple-rsshotsplayer-*.png`) |
+| Open: Related tab is an empty state (no per-track related API); dislike not exercised signed in; year not shown (Track has none) | open |
 
 ## Phase 5: title-bar search, sidebar, Settings for YouTube Music + local
 
