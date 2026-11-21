@@ -17,7 +17,7 @@ use discord_rich_presence::DiscordIpcClient as Client;
 #[cfg(unix)]
 use socket::Socket as Client;
 
-const APPLICATION_ID: &str = "1547350467904806923";
+const APPLICATION_ID: &str = "834475359071633499";
 const RETRY_DELAY: Duration = Duration::from_secs(3);
 const SWITCH_DEBOUNCE: Duration = Duration::from_secs(1);
 const MAX_START_DRIFT_SECONDS: u64 = 2;
@@ -26,7 +26,7 @@ const MAX_IMAGE_UTF16_UNITS: usize = 300;
 /// What the status says when it names the music rather than a service.
 const MUSIC: &str = "Music";
 /// Where the Maple button sends a friend who presses it.
-const MAPLE_URL: &str = "https://maple.invalid";
+const MAPLE_URL: &str = "https://v2.youtube-music.app";
 /// How long an uploaded cover is shown before it is uploaded again. Uguu keeps it for three
 /// hours, so a status that runs longer never points at a picture that has gone.
 const UPLOAD_FRESH: Duration = Duration::from_secs(150 * 60);
