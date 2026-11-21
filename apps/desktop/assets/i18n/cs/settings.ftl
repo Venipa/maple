@@ -295,16 +295,10 @@ settings-remove-folder = Odebrat složku
 settings-rescan = Znovu prohledat
 settings-scan-walking = Prohledává se…
 settings-scan-done = Hotovo za { $seconds } s
-settings-version = Verze
-settings-version-detail = Sestavení aplikace Maple, které používáš
 settings-license = Licence
 settings-license-detail = GNU General Public License verze 3 nebo novější
 settings-source = Zdrojový kód
 settings-source-detail = Zdrojový kód pro toto sestavení
-settings-team = Tým
-settings-role-lead-maintainer = Hlavní správce
-settings-role-maintainer = Správce
-settings-role-contributor = Přispěvatel
 settings-notice = Copyright © 2026 Přispěvatelé projektu Maple. Maple je poskytována bez jakýchkoli záruk. Jde o svobodný software a můžeš ji šířit za podmínek GNU General Public License verze 3 nebo novější. Maple není oficiální a není spojena se Spotify AB.
 
 # themes

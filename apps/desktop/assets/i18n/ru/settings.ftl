@@ -305,16 +305,10 @@ settings-open-folder = Открыть папку
 settings-rescan = Пересканировать
 settings-scan-walking = Сканирую…
 settings-scan-done = Готово за { $seconds } с
-settings-version = Версия
-settings-version-detail = Сборка Maple, которая сейчас запущена
 settings-license = Лицензия
 settings-license-detail = GNU General Public License версии 3 или новее
 settings-source = Исходный код
 settings-source-detail = Исходный код, соответствующий этой сборке
-settings-team = Команда
-settings-role-lead-maintainer = Ведущий разработчик
-settings-role-maintainer = Разработчик
-settings-role-contributor = Контрибьютор
 settings-notice = Copyright © 2026 Maple Contributors. Maple поставляется без каких-либо гарантий. Это свободное программное обеспечение, и вы можете распространять его на условиях GNU General Public License версии 3 или новее. Maple — неофициальный клиент и не связан со Spotify AB.
 
 # themes
