@@ -940,6 +940,8 @@ impl FullscreenView {
                             theme.foreground.opacity(0.4),
                         )
                         .enabled(seekable)
+                        .look(self.settings.read(cx).seek_style())
+                        .playing(self.playback.read(cx).wants_playing())
                         .when_some(bubble, |this, (at, text)| this.bubble(at, text))
                         .on_move(cx.listener(|this, fraction: &f32, _, cx| {
                             this.pending = Some(*fraction);

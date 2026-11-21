@@ -2,7 +2,7 @@ use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, Div, Hsla, Pixels, Window, div, relative};
 use i18n::t;
 use state::{PlayerBarLayout, PlayerStyle};
-use ui::{ActiveTheme as _, OptionCard};
+use ui::{ActiveTheme as _, OptionCard, SeekStyle};
 
 use super::rows::{Announced as _, grid, segmented};
 use super::{Group, SettingsView, Slot};
@@ -16,6 +16,7 @@ impl SettingsView {
                 .cards(Slot::PlayerBarLayout),
             Group::new("settings-player-bar-surface", "icons/blend.svg")
                 .rows([Slot::PlayerBarTransparent]),
+            Group::new("settings-seek", "icons/sliders-horizontal.svg").rows([Slot::SeekStyle]),
             Group::new("settings-player-bar-time", "icons/rotate-ccw-clock.svg")
                 .rows([Slot::PlayerBarTimeLeft]),
         ]
@@ -40,6 +41,27 @@ impl SettingsView {
         self.row(
             t!("settings-player-style"),
             choices.name(t!("settings-player-style")).into_any_element(),
+        )
+    }
+
+    /// The look of the seek bars in the player bar and the expanded and fullscreen players.
+    pub(super) fn seek_style_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let current = self.settings.read(cx).seek_style();
+        let choices = segmented(
+            "seek-style",
+            SeekStyle::ALL.map(|style| (style, style.label())),
+            current,
+            cx.listener(|this, style: &SeekStyle, _, cx| {
+                let style = *style;
+                this.settings
+                    .update(cx, |settings, cx| settings.set_seek_style(style, cx));
+                cx.notify();
+            }),
+        );
+
+        self.row(
+            t!("settings-seek-style"),
+            choices.name(t!("settings-seek-style")).into_any_element(),
         )
     }
 

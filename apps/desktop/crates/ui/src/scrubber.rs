@@ -2,14 +2,17 @@ use crate::metrics::Text;
 use crate::motion::HoverFade;
 use crate::theme::ActiveTheme as _;
 use std::cell::Cell;
+use std::f32::consts::TAU;
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Div, DragMoveEvent, ElementId, Empty, Hsla, MouseButton, MouseDownEvent,
-    MouseUpEvent, Pixels, Point, Render, SharedString, Stateful, StyleRefinement, Window, canvas,
-    div, px, relative,
+    MouseUpEvent, PathBuilder, Pixels, Point, Render, SharedString, Stateful, StyleRefinement,
+    Window, canvas, div, point, px, relative,
 };
+use i18n::t;
 
 const TRACK: f32 = 0.5;
 const THUMB: f32 = 1.5;
@@ -31,6 +34,15 @@ const STOP: Pixels = px(4.);
 const NOTCH: Pixels = px(2.);
 /// How long an edge seek line takes to grow into the thick track under the pointer.
 const GROW: std::time::Duration = std::time::Duration::from_millis(150);
+/// The wavy track's crest-to-crest length, how high a crest stands as a share of the track's
+/// thickness, how many radians a second the wave travels while playing, and how long it takes
+/// to rise or flatten.
+const WAVELENGTH: Pixels = px(24.);
+const CREST: f32 = 0.5;
+const DRIFT: f32 = 4.;
+const SWELL: std::time::Duration = std::time::Duration::from_millis(300);
+/// How many straight pieces one wavelength of the wavy track is drawn from.
+const PIECES: f32 = 16.;
 
 type Slide = Box<dyn Fn(&f32, &mut Window, &mut App) + 'static>;
 type Release = Box<dyn Fn(&MouseUpEvent, &mut Window, &mut App) + 'static>;
@@ -45,6 +57,54 @@ fn thumb(pad: Pixels) -> Pixels {
 
 fn hit(pad: Pixels) -> Pixels {
     px((pad / px(1.) * HIT).round())
+}
+
+/// How a seek bar looks: the classic thin line with a round dot under the pointer, the M3
+/// expressive track with its bar handle, or that track with a wave travelling along the played
+/// part while the music plays.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SeekStyle {
+    Line,
+    #[default]
+    Material,
+    Wavy,
+}
+
+impl SeekStyle {
+    pub const ALL: [Self; 3] = [Self::Line, Self::Material, Self::Wavy];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Line => "line",
+            Self::Material => "material",
+            Self::Wavy => "wavy",
+        }
+    }
+
+    /// Reads a saved id, keeping Material for a missing or unknown one.
+    pub fn from_id(id: &str) -> Self {
+        match id {
+            "line" => Self::Line,
+            "wavy" => Self::Wavy,
+            _ => Self::default(),
+        }
+    }
+
+    /// The localized name. Resolved at render, never stored.
+    pub fn label(self) -> SharedString {
+        match self {
+            Self::Line => t!("settings-seek-style-line"),
+            Self::Material => t!("settings-seek-style-material"),
+            Self::Wavy => t!("settings-seek-style-wavy"),
+        }
+    }
+}
+
+/// Where the wavy track's wave stands: how high it is, eased between flat and full, and when it
+/// started travelling, for its phase.
+struct Wave {
+    swell: HoverFade,
+    since: Instant,
 }
 
 #[derive(Clone)]
@@ -118,6 +178,9 @@ pub struct Scrubber {
     /// Whether the line sits flush with the top of the hit area, for a line on a bar's edge.
     edge: bool,
     vertical: bool,
+    look: SeekStyle,
+    /// Whether the music plays, which sets a wavy track's wave travelling.
+    playing: bool,
     /// What a screen reader calls the slider.
     name: Option<SharedString>,
     /// What a screen reader reads as the position in place of the bare fraction.
@@ -143,6 +206,8 @@ impl Scrubber {
             knob: true,
             edge: false,
             vertical: false,
+            look: SeekStyle::default(),
+            playing: false,
             name: None,
             value: None,
             bubble: None,
@@ -215,6 +280,18 @@ impl Scrubber {
         self
     }
 
+    /// Draws a horizontal scrubber in `look`, for the seek bars; other sliders keep Material.
+    pub fn look(mut self, look: SeekStyle) -> Self {
+        self.look = look;
+        self
+    }
+
+    /// Tells a wavy track whether the music plays, so its wave travels or lies flat.
+    pub fn playing(mut self, playing: bool) -> Self {
+        self.playing = playing;
+        self
+    }
+
     /// Names the slider for screen readers after what it sets, such as the volume.
     pub fn name(mut self, name: impl Into<SharedString>) -> Self {
         self.name = Some(name.into());
@@ -274,6 +351,8 @@ impl RenderOnce for Scrubber {
             knob,
             edge,
             vertical,
+            look,
+            playing,
             name,
             value,
             bubble,
@@ -282,6 +361,10 @@ impl RenderOnce for Scrubber {
             on_move,
             on_release,
         } = self;
+        let look = match vertical {
+            true => SeekStyle::Material,
+            false => look,
+        };
         let overrides = std::mem::take(base.style());
 
         let state = Rc::new(ScrubberState {
@@ -365,7 +448,7 @@ impl RenderOnce for Scrubber {
         // A slider whose handle shows is drawn as the M3 expressive slider; a seek line on a bar's
         // edge grows into one over a short ease while hovered (at once under reduced motion) and
         // stays a thin line at rest.
-        let grow = match edge {
+        let grow = match edge && look != SeekStyle::Line {
             true => {
                 let fade =
                     window.use_keyed_state((ElementId::Name(id.clone()), "grow"), cx, |_, _| {
@@ -378,12 +461,36 @@ impl RenderOnce for Scrubber {
             }
             false => f32::from(u8::from(knob)),
         };
-        let expressive = enabled && grow > 0.;
+        // A wavy track stays expressive at rest, its wave on the thin line, and a line never is.
+        let expressive = enabled
+            && match look {
+                SeekStyle::Line => false,
+                SeekStyle::Material => grow > 0.,
+                SeekStyle::Wavy => true,
+            };
         let thick = line + (line * THICK - line) * grow;
+        let wave = (look == SeekStyle::Wavy && enabled).then(|| {
+            let wave =
+                window.use_keyed_state((ElementId::Name(id.clone()), "wave"), cx, |_, _| Wave {
+                    swell: HoverFade::new(SWELL),
+                    since: Instant::now(),
+                });
+            wave.update(cx, |wave, cx| {
+                let moving = playing && !cx.reduce_motion();
+                wave.swell.set(moving);
+                let height = wave.swell.level(window, cx);
+                if moving {
+                    window.request_animation_frame();
+                }
+                (height, wave.since.elapsed().as_secs_f32() * DRIFT % TAU)
+            })
+        });
         let track = Track {
             fraction,
             inset,
             thick,
+            grow,
+            wave: wave.filter(|(height, _)| *height > 0.),
             filled,
             empty,
             thumb,
@@ -591,7 +698,12 @@ impl RenderOnce for Scrubber {
                                     .ml(Pixels::ZERO - pin / 2.)
                                     .size(pin)
                                     .rounded_full()
-                                    .bg(thumb),
+                                    .bg(thumb)
+                                    // A line's dot shows under the pointer alone.
+                                    .when(look == SeekStyle::Line && !edge, |this| {
+                                        this.invisible()
+                                            .group_hover(id.clone(), |style| style.visible())
+                                    }),
                             )
                         })
                         .when_some(bubble, |this, (at, text)| {
@@ -627,6 +739,7 @@ impl RenderOnce for Scrubber {
         };
 
         let mut scrubber = base
+            .group(id.clone())
             .role(gpui::accesskit::Role::Slider)
             .aria_numeric_value(f64::from(fraction))
             .aria_min_numeric_value(0.)
@@ -686,6 +799,10 @@ struct Track {
     fraction: f32,
     inset: Pixels,
     thick: Pixels,
+    /// How far the handle and its gaps have grown in, 0 for a resting edge line.
+    grow: f32,
+    /// How high the played part's wave stands, from 0 to 1, and its phase, for a wavy track.
+    wave: Option<(f32, f32)>,
     filled: Hsla,
     empty: Hsla,
     thumb: Hsla,
@@ -701,13 +818,15 @@ fn expressive_track(track: Track, ranges: Vec<(f32, f32, Hsla)>) -> Div {
         fraction,
         inset,
         thick,
+        grow,
+        wave,
         filled,
         empty,
         thumb,
         vertical,
     } = track;
     let tall = thick * HANDLE_TALL;
-    let cut = CUT + HANDLE / 2.;
+    let cut = (CUT + HANDLE / 2.) * grow;
     let end = thick / 2.;
     let off = (thick - STOP) / 2.;
     // `start` is where the value grows from (left, or bottom), `stop` the far end; `across`
@@ -734,7 +853,16 @@ fn expressive_track(track: Track, ranges: Vec<(f32, f32, Hsla)>) -> Div {
     };
     let reach = gpui::DefiniteLength::from(Pixels::ZERO - inset);
     let inner = across(start(stop(div().absolute(), inset.into()), inset.into()));
-    let active = long(div().flex_1()).bg(filled);
+    let active = match wave {
+        Some((height, phase)) => long(div().flex_1()).child(
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| wavy(bounds, thick, height, phase, filled, window),
+            )
+            .size_full(),
+        ),
+        None => long(div().flex_1()).bg(filled),
+    };
     let active = match vertical {
         true => active.mt(cut).rounded_b(end).rounded_t(NOTCH),
         false => active.mr(cut).rounded_l(end).rounded_r(NOTCH),
@@ -796,8 +924,51 @@ fn expressive_track(track: Track, ranges: Vec<(f32, f32, Hsla)>) -> Div {
                     false => range.w(relative(to - from)),
                 }
             }))
-            .child(handle),
+            .when(grow > 0., |this| this.child(handle)),
     )
+}
+
+/// Strokes the played part of a wavy track across `bounds`: a sine `thick` wide whose crests
+/// stand `height` of the way to full, shifted by `phase`, with round ends. The wave is pinned to
+/// the track's left end, so it travels along the track rather than stretching with it.
+fn wavy(
+    bounds: Bounds<Pixels>,
+    thick: Pixels,
+    height: f32,
+    phase: f32,
+    color: Hsla,
+    window: &mut Window,
+) {
+    let half = thick / 2.;
+    let (from, to) = (bounds.left() + half, bounds.right() - half);
+    let middle = bounds.center().y;
+    let crest = thick * CREST * height;
+    let at = |x: Pixels| {
+        let turn = (x - bounds.left()) / WAVELENGTH * TAU - phase;
+        point(x, middle + crest * turn.sin())
+    };
+    let mut points = vec![at(from)];
+    if to > from {
+        let step = WAVELENGTH / PIECES;
+        let mut x = from + step;
+        while x < to {
+            points.push(at(x));
+            x += step;
+        }
+        points.push(at(to));
+        let mut path = PathBuilder::stroke(thick);
+        path.add_polygon(&points, false);
+        if let Ok(path) = path.build() {
+            window.paint_path(path, color);
+        }
+    }
+    // gpui's stroke has flat ends, so a dot rounds each one.
+    for end in [points[0], points[points.len() - 1]] {
+        window.paint_quad(
+            gpui::fill(Bounds::centered_at(end, gpui::size(thick, thick)), color)
+                .corner_radii(half),
+        );
+    }
 }
 
 #[cfg(test)]

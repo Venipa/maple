@@ -616,6 +616,8 @@ struct Appearance {
     /// Whether the player bar's right clock counts down what is left of the track instead of
     /// showing its length.
     player_bar_time_left: bool,
+    /// How the seek bars in the player bar and the expanded and fullscreen players look, by id.
+    seek_style: String,
     icons: String,
     rounding: String,
     /// How wide pages stretch on a wide window, by its id. See `PageWidth`.
@@ -794,6 +796,8 @@ struct StateValues {
     sidebar_right_open: bool,
     sidebar_right_tab: SideTab,
     fullscreen_tab: Option<SideTab>,
+    /// Whether the expanded player's tabs column is folded away, leaving the cover alone.
+    expanded_folded: bool,
     shuffle: bool,
     repeat: Repeat,
     radio: bool,
@@ -827,6 +831,7 @@ impl Default for StateValues {
             sidebar_right_open: false,
             sidebar_right_tab: SideTab::Queue,
             fullscreen_tab: Some(SideTab::Lyrics),
+            expanded_folded: false,
             shuffle: false,
             repeat: Repeat::Off,
             radio: true,
@@ -926,6 +931,7 @@ impl Default for Appearance {
             player_bar_layout: PlayerBarLayout::default().id().to_owned(),
             player_bar_transparent: true,
             player_bar_time_left: false,
+            seek_style: ui::SeekStyle::default().id().to_owned(),
             icons: icons::BASE.to_owned(),
             rounding: Rounding::Rounded.id().to_owned(),
             page_width: PageWidth::default().id().to_owned(),
@@ -1327,6 +1333,11 @@ impl AppSettings {
         self.state.sidebar_right_width
     }
 
+    /// Whether the expanded player's tabs column is folded away, across closing it and restarts.
+    pub fn expanded_folded(&self) -> bool {
+        self.state.expanded_folded
+    }
+
     pub fn sidebar_right_open(&self) -> bool {
         self.state.sidebar_right_open
     }
@@ -1458,6 +1469,11 @@ impl AppSettings {
     /// Whether the player bar shows the time left in the track where it would show its length.
     pub fn player_bar_time_left(&self) -> bool {
         self.values.appearance.player_bar_time_left
+    }
+
+    /// How the seek bars look. Unknown saved ids read as Material.
+    pub fn seek_style(&self) -> ui::SeekStyle {
+        ui::SeekStyle::from_id(&self.values.appearance.seek_style)
     }
 
     /// Whether fullscreen paints the ambient background sampled from the cover.
@@ -2128,6 +2144,15 @@ impl AppSettings {
         self.schedule_state_save(cx);
     }
 
+    pub fn set_expanded_folded(&mut self, folded: bool, cx: &mut Context<Self>) {
+        if self.state.expanded_folded == folded {
+            return;
+        }
+        self.state.expanded_folded = folded;
+        self.schedule_state_save(cx);
+        cx.notify();
+    }
+
     pub fn set_sidebar_right_width(&mut self, width: f32, cx: &mut Context<Self>) {
         self.state.sidebar_right_width = width;
         self.schedule_state_save(cx);
@@ -2418,6 +2443,11 @@ impl AppSettings {
 
     pub fn set_player_bar_time_left(&mut self, time_left: bool, cx: &mut Context<Self>) {
         self.values.appearance.player_bar_time_left = time_left;
+        self.schedule_save(cx);
+    }
+
+    pub fn set_seek_style(&mut self, style: ui::SeekStyle, cx: &mut Context<Self>) {
+        self.values.appearance.seek_style = style.id().to_owned();
         self.schedule_save(cx);
     }
 
