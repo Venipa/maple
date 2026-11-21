@@ -234,6 +234,7 @@ impl Root {
         .detach();
 
         let login = cx.new(|cx| LoginView::new(session.clone(), cx));
+        cx.observe(&login, |_, _, cx| cx.notify()).detach();
 
         let navigation = router::trail(cx);
 
@@ -1190,7 +1191,8 @@ impl Render for Root {
         // on the local files.
         let show_sign_in = match self.session.read(cx).state() {
             SessionState::SignedOut | SessionState::Failed(_) => true,
-            SessionState::Restoring | SessionState::SignedIn(_) | SessionState::Offline(_) => false,
+            SessionState::SignedIn(_) => self.login.read(cx).stepping(),
+            SessionState::Restoring | SessionState::Offline(_) => false,
             SessionState::Authorizing(_) => self.signing_in,
         };
         self.signing_in = show_sign_in;

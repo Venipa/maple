@@ -1,13 +1,9 @@
 # login
 login-restoring = 保存されたセッションを確認しています…
 login-authorizing = ブラウザでの承認を待っています…
-login-signed-in = { $name } としてサインイン中
 login-failed-title = サインインに失敗しました
-login-problem-region = 現在いる国からは Spotify のセッションを開始できません。居住国からサインインするか、Spotify アカウントの国設定を変更してください。
-login-problem-credentials = 保存された Spotify のセッションは無効になっています。続けるにはもう一度サインインしてください。
 login-problem-network = 音楽サービスに接続できませんでした。インターネット接続を確認してもう一度お試しください。
 login-problem-cancelled = サインインを承認する前にブラウザのページが閉じられました。最初からやり直してください。
-login-problem-premium = Maple は Spotify Premium でストリーミングしますが、このアカウントは Premium プランに加入していません。続けるには Premium アカウントでサインインしてください。
 login-sign-in = { $provider } でサインイン
 login-connect-cookies = Cookie を手動で貼り付け
 login-cookie-open = { $provider } を開く
@@ -19,29 +15,12 @@ login-cookie-step-3 = 「browse」または「next」という名前のリクエ
 login-cookie-step-4 = Headers の Request Headers にある Cookie を右クリックし、その値をコピーします。
 login-cookie-step-note = 値全体を貼り付けてください。リクエストの Cookies パネルでは不十分で、値に SAPISID と __Secure-3PAPISID が含まれている必要があります。
 login-cookie-header-title = サインインを完了するには { $provider } の Cookie を貼り付けてください
-login-cookie-apple-step-3 = { $site } へのリクエストをどれか選択します。
-login-cookie-apple-note = { $cookie } を含め、値全体を貼り付けてください。
-login-cookie-named-title = サインインを完了するには { $provider } の Cookie を貼り付けてください
-login-cookie-named-hint = Cookie の値をここに貼り付け
-login-cookie-named-step-1 = { $site } を開き、サインインしていることを確認します。
-login-cookie-named-step-2 = F12 を押し、Firefox では Storage タブ、Chrome では Application タブを開きます。
-login-cookie-named-step-3 = Cookies を展開して { $site } を選び、{ $cookie } という名前の Cookie を探します。
-login-cookie-named-step-4 = その値をダブルクリックしてコピーします。
-login-cookie-named-note = { $cookie } の値だけで十分です。Network タブからコピーした Cookie ヘッダー全体でも構いません。
 login-guest-title = ゲストモード
 login-guest-use = ゲストモードを使う
 login-usage-consent = Maple の利用者数の推計にご協力ください。
 login-device-code = { $url } でこのコードを入力してください
-login-server-title = Subsonic サーバーに接続
-login-server-detail = Subsonic または OpenSubsonic サーバー（Navidrome、Airsonic、Gonic など）のアドレスを入力し、サーバーのユーザー名とパスワードでサインインしてください。セッションはこのデバイスに保存されます。
-login-server-hint = https://music.example.com
-login-username-hint = ユーザー名
-login-password-hint = パスワード
-login-server-submit = 接続
 login-account-title = アカウントを選択
 login-account-detail = このセッションは複数の Google アカウントにサインインしています。Maple が使うアカウントを選んでください。
-login-choose-title = { $provider } にサインイン
-login-choose-detail = { $provider } へのサインイン方法を選んでください。
 
 # album and playlist pages
 
@@ -147,3 +126,5 @@ tags-composer = 作曲者
 tags-publisher = 発行元
 tags-isrc = ISRC
 tags-comment = コメント
+login-choose-title = { $provider } にサインイン
+login-choose-detail = { $provider } へのサインイン方法を選んでください。

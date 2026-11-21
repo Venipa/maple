@@ -1,8 +1,6 @@
 //! The lyrics the services answered with, kept in the cache database one track at a time, so
 //! only the sheets something asks for are ever read into memory.
 
-use std::fs;
-use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use music::{Lyrics as Sheet, LyricsHit};
@@ -115,20 +113,6 @@ impl Sheets {
         }
     }
 
-    /// Deletes the old `lyrics.json`. Its sheets were filed by which services were enabled, so
-    /// none of them can be read as one track's answer.
-    pub(crate) fn migrate(&self) {
-        if PASSING {
-            return;
-        }
-        let path = legacy_path();
-        match fs::remove_file(&path) {
-            Ok(()) => log::info!("lyrics: removed the old cached sheets"),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => log::warn!("lyrics: cannot remove {}: {error}", path.display()),
-        }
-    }
-
     fn keep(&self, entries: impl IntoIterator<Item = (String, Kept)>) -> anyhow::Result<()> {
         let rows = entries.into_iter().filter_map(|(key, kept)| {
             let value = serde_json::to_string(&kept)
@@ -169,13 +153,6 @@ impl Held {
             writers: self.writers,
         })
     }
-}
-
-fn legacy_path() -> PathBuf {
-    dirs::cache_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("maple")
-        .join("lyrics.json")
 }
 
 fn now() -> u64 {

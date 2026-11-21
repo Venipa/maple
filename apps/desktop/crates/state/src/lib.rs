@@ -271,8 +271,8 @@ pub fn init(
         settings.report_broken(cx);
         settings
     });
-    // Spotify sets up its own file cache when its session opens, which can be before Playback
-    // exists, so it hears the setting first.
+    // The vault learns its caching setting here, before Playback exists, so it is set from the
+    // first load.
     music::vault::Vault::set_keeping(
         settings.read(cx).keep_tracks(),
         vault::bytes(settings.read(cx).cache_gb()),

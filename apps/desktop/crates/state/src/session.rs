@@ -7,8 +7,8 @@ use gpui::{Context, Entity, EventEmitter, Task};
 use i18n::t;
 use music::link::Linked;
 use music::{
-    Capabilities, Catalog, Library, MusicApi, MusicProvider, PlaybackFactory, PromptSink,
-    ProviderSession, Shape, SignIn, SignInFailure, SignInProblem, SignInPrompt, UserProfile,
+    Capabilities, Catalog, MusicApi, MusicProvider, PlaybackFactory, PromptSink, ProviderSession,
+    Shape, SignIn, SignInFailure, SignInProblem, SignInPrompt, UserProfile,
 };
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -142,10 +142,10 @@ pub struct Session {
     reconnect: Option<Task<()>>,
     reconnecting: bool,
     attempt: usize,
-    /// The server libraries the library picker lists, or why they could not be read. `None`
-    /// while a read is under way or when none was asked for.
-    libraries: Option<Result<Vec<Library>, String>>,
-    libraries_task: Option<Task<()>>,
+    /// Whether the signed-in account has the provider's paid tier, `None` until the probe
+    /// answers or when it cannot tell.
+    premium: Option<bool>,
+    premium_task: Option<Task<()>>,
 }
 
 impl EventEmitter<SessionEvent> for Session {}
@@ -198,8 +198,8 @@ impl Session {
             reconnect: None,
             reconnecting: false,
             attempt: 0,
-            libraries: None,
-            libraries_task: None,
+            premium: None,
+            premium_task: None,
         };
         session.restore_local(cx);
         session
@@ -425,6 +425,36 @@ impl Session {
         }
     }
 
+    /// Whether the signed-in account has the provider's paid tier, or `None` while unknown: not
+    /// asked yet, a guest session, no such tier, or the probe failed.
+    pub fn premium(&self) -> Option<bool> {
+        self.premium
+    }
+
+    /// Asks the provider whether the account is Premium, once per sign-in. The answer arrives
+    /// through a redraw of this entity; nothing happens for a guest or while one is under way.
+    pub fn check_premium(&mut self, cx: &mut Context<Self>) {
+        if self.premium.is_some() || self.premium_task.is_some() || !self.authenticated {
+            return;
+        }
+        let Some(client) = self.client.clone() else {
+            return;
+        };
+        let io = self.io.clone();
+        self.premium_task = Some(cx.spawn(async move |this, cx| {
+            let premium = join(io.spawn(async move { Ok(client.premium().await) }))
+                .await
+                .ok()
+                .flatten();
+            this.update(cx, |this, cx| {
+                this.premium = premium;
+                this.premium_task = None;
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
     pub fn is_pending(&self) -> bool {
         matches!(
             self.state,
@@ -433,7 +463,7 @@ impl Session {
     }
 
     /// Tears the live session down and opens the stored sign-in again, after a change to what
-    /// the stored account reads — the Subsonic library it is scoped to. The library, search,
+    /// the stored account reads. The library, search,
     /// genres and home all reload on the sign-in that follows, and nothing the old client
     /// answered can arrive afterwards. A restore still under way is dropped and started over, so
     /// it cannot install a client built for the previous choice.
@@ -443,75 +473,6 @@ impl Session {
         }
         self.release(cx);
         self.restore(cx);
-    }
-
-    /// The provider whose stored account can be limited to one library of its server. A guest
-    /// session has no account to limit.
-    fn library_provider(&self) -> Option<&Arc<dyn MusicProvider>> {
-        self.providers.iter().find(|provider| {
-            provider.has_libraries() && provider.stored() && !provider.stored_guest()
-        })
-    }
-
-    /// Whether a stored account can be limited to one library of its server.
-    pub fn offers_libraries(&self) -> bool {
-        self.library_provider().is_some()
-    }
-
-    /// The library the stored account reads, or `None` for the whole server. It reads what is
-    /// stored and asks the server nothing.
-    pub fn library(&self) -> Option<Library> {
-        self.library_provider()?.library()
-    }
-
-    /// The libraries the last read found, or why it failed. `None` while the read is under way.
-    pub fn libraries(&self) -> Option<&Result<Vec<Library>, String>> {
-        self.libraries.as_ref()
-    }
-
-    /// Asks the stored account's server for its libraries, dropping any answer already held.
-    pub fn load_libraries(&mut self, cx: &mut Context<Self>) {
-        self.libraries = None;
-        self.libraries_task = None;
-        let Some(provider) = self.library_provider().cloned() else {
-            cx.notify();
-            return;
-        };
-        let io = self.io.clone();
-        self.libraries_task = Some(cx.spawn(async move |this, cx| {
-            let read = join(io.spawn(async move { provider.libraries().await })).await;
-            this.update(cx, |this, cx| {
-                this.libraries = Some(read.map_err(|error| format!("{error:#}")));
-                cx.notify();
-            })
-            .ok();
-        }));
-        cx.notify();
-    }
-
-    /// Drops the libraries read for the picker and stops a read under way.
-    pub fn forget_libraries(&mut self, cx: &mut Context<Self>) {
-        self.libraries = None;
-        self.libraries_task = None;
-        cx.notify();
-    }
-
-    /// Keeps the stored account's library choice, or the whole server with `None`, and rebuilds
-    /// the session around it when that account is the one in use. A stored account that is not
-    /// in use picks the choice up when it next signs in. Fails when the choice cannot be kept.
-    pub fn choose_library(
-        &mut self,
-        library: Option<Library>,
-        cx: &mut Context<Self>,
-    ) -> anyhow::Result<()> {
-        let Some(provider) = self.library_provider().cloned() else {
-            anyhow::bail!("no stored account can be limited to a library");
-        };
-        provider.choose_library(library)?;
-        if self.provider_slug() == Some(provider.slug()) {
-            self.reload(cx);
-        }
-        Ok(())
     }
 
     /// Opens the active provider's stored sign-in. One that cannot be opened hands over to the
@@ -631,6 +592,8 @@ impl Session {
         }
         // The failed provider's library goes with it, as it would on the sign-in page.
         self.client = None;
+        self.premium = None;
+        self.premium_task = None;
         self.catalog = None;
         self.playback = None;
         cx.emit(SessionEvent::SignedOut);
@@ -862,6 +825,8 @@ impl Session {
         self.reconnecting = false;
         self.attempt = 0;
         self.client = None;
+        self.premium = None;
+        self.premium_task = None;
         self.catalog = None;
         self.shape = Shape::Saved;
         self.authenticated = false;
@@ -897,6 +862,8 @@ impl Session {
         self.awaiting = None;
         self.resume = None;
         self.client = None;
+        self.premium = None;
+        self.premium_task = None;
         self.catalog = None;
         self.playback = None;
         self.shape = Shape::Saved;
@@ -939,6 +906,8 @@ impl Session {
 
     fn drop_previous_session(&mut self, cx: &mut Context<Self>) {
         self.client = None;
+        self.premium = None;
+        self.premium_task = None;
         self.catalog = None;
         self.playback = None;
         self.shape = Shape::Saved;
@@ -1055,6 +1024,8 @@ impl Session {
             return self.carry_on_offline(failure, cx);
         }
         self.client = None;
+        self.premium = None;
+        self.premium_task = None;
         self.catalog = None;
         self.playback = None;
         self.state = SessionState::Failed(failure);

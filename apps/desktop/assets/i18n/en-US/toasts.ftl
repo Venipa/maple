@@ -76,7 +76,6 @@ toast-playback-stopped = Playback stopped after several tracks in a row could no
 toast-throttled = { $name } is limiting playback for now. Trying again in a moment
 toast-still-throttled = { $name } is still limiting playback. Press play to try again
 toast-network-blocked = { $name } is refusing connections from your network. If you use a VPN, try another server or turn it off
-toast-subsonic-library-failed = The library choice could not be saved
 toast-library-add-failed = { $name } could not be added to your library
 toast-library-remove-failed = { $name } could not be removed from your library
 toast-library-added = Added to your library

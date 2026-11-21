@@ -27,6 +27,19 @@ impl std::error::Error for SignInRequired {}
 /// The streams only a Premium account is offered: 256 kbps AAC and Opus.
 const PREMIUM: [u32; 2] = [141, 774];
 
+/// Raised when the signed-in client's streams hold none of the [`PREMIUM`] itags, so a caller
+/// can tell an account without Premium from a request that failed.
+#[derive(Clone, Copy, Debug)]
+struct NoPremiumStream;
+
+impl std::fmt::Display for NoPremiumStream {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the account is offered no premium stream")
+    }
+}
+
+impl std::error::Error for NoPremiumStream {}
+
 /// What an embed page hands its player: the host flags and the visitor they were issued to.
 struct EmbedPage {
     flags: String,
@@ -294,6 +307,17 @@ impl YtMusic {
         Ok(chosen.into_format(url, Client::Embedded))
     }
 
+    /// Whether the signed-in client is offered a Premium stream (itag 141 or 774) for
+    /// `video_id`. `Ok(false)` means YouTube answered with audio streams and none of them is a
+    /// Premium one; any failure to ask or read the answer is an `Err`, never a `false`.
+    pub async fn offers_premium(&self, video_id: &str) -> Result<bool> {
+        match self.signed_streams(video_id, Choice::Premium).await {
+            Ok(_) => Ok(true),
+            Err(error) if error.is::<NoPremiumStream>() => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     /// The signed-in client's stream for `video_id` as `choice` picks it. A Premium stream goes
     /// out on a cold start token without asking the minter, because YouTube does not hold
     /// Premium streams to a proof-of-origin token, and a renewal mints one if it turns out to.
@@ -383,8 +407,10 @@ impl YtMusic {
                     .into_iter()
                     .filter(|format| PREMIUM.contains(&format.itag))
                     .collect();
-                choose(premium, None, |format| (&format.mime, format.bitrate))
-                    .with_context(|| format!("{} offers no premium stream", client.name()))?
+                choose(premium, None, |format| (&format.mime, format.bitrate)).ok_or_else(|| {
+                    anyhow::Error::new(NoPremiumStream)
+                        .context(format!("{} offers no premium stream", client.name()))
+                })?
             }
             Choice::Within(ceiling) => {
                 choose(audio, ceiling, |format| (&format.mime, format.bitrate))

@@ -1,8 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="12" ry="12" fill="white"/>
-  <path d="M13.3333 27.3333V36.6667" stroke="black" stroke-width="2" stroke-linecap="round"/>
-  <path d="M22.6667 20.3333V43.6667" stroke="black" stroke-width="2" stroke-linecap="round"/>
-  <path d="M32.0 13.3333V50.6667" stroke="black" stroke-width="2" stroke-linecap="round"/>
-  <path d="M41.3333 20.3333V43.6667" stroke="black" stroke-width="2" stroke-linecap="round"/>
-  <path d="M50.6667 27.3333V36.6667" stroke="black" stroke-width="2" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="1024" height="1024">
+<defs><linearGradient id="cream" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8f2"/><stop offset="1" stop-color="#ffe8d9"/></linearGradient></defs>
+<rect width="128" height="128" rx="30" fill="url(#cream)"/>
+<g transform="translate(14 14)"><clipPath id="band"><path d="M17 60C17 12 83 12 83 60H100V0H0V60Z"/></clipPath>
+<g clip-path="url(#band)"><path d="M38 31C31 22 19 13 13.5 17.5C8.5 22 10.5 35 17 50Z" fill="#ff8a65"/><path d="M38 31C31 22 19 13 13.5 17.5C8.5 22 10.5 35 17 50Z" fill="#ff8a65" transform="matrix(-1 0 0 1 100 0)"/><path d="M31.5 29.5C27 25 20 20.5 17.5 22.5C15 25 16 32 19.5 40Z" fill="#ffd3c2"/><path d="M31.5 29.5C27 25 20 20.5 17.5 22.5C15 25 16 32 19.5 40Z" fill="#ffd3c2" transform="matrix(-1 0 0 1 100 0)"/></g>
+<path d="M17 60C17 12 83 12 83 60" fill="none" stroke="#ff8a65" stroke-width="6" stroke-linecap="round"/>
+<rect x="8" y="50" width="16" height="26" rx="8" fill="#ff8a65"/><rect x="76" y="50" width="16" height="26" rx="8" fill="#ff8a65"/></g>
+<g transform="translate(36 40) scale(0.56)" fill="#e2483f"><circle cx="50" cy="52" r="20"/><ellipse cx="50" cy="30" rx="12" ry="20"/><ellipse cx="70.7" cy="44.5" rx="11" ry="18" transform="rotate(70 70.7 44.5)"/><ellipse cx="29.3" cy="44.5" rx="11" ry="18" transform="rotate(-70 29.3 44.5)"/><ellipse cx="66" cy="66" rx="9" ry="14" transform="rotate(130 66 66)"/><ellipse cx="34" cy="66" rx="9" ry="14" transform="rotate(-130 34 66)"/><path d="M50 70q1 12 8 19" fill="none" stroke="#e2483f" stroke-width="4.5" stroke-linecap="round"/></g>
+<circle cx="78" cy="90" r="2.3" fill="#ffb38a"/><circle cx="84" cy="84" r="1.5" fill="#ffb38a"/>
 </svg>

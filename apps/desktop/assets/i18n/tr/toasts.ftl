@@ -162,7 +162,6 @@ toast-playlist-ruled = Bu çalma listesi şarkıları kendi kurallarına göre s
 toast-track-moved = { $name } konumuna taşındı
 toast-session-invalidated = { $name } oturumun artık geçerli değil
 toast-sign-in = Oturum aç
-toast-subsonic-library-failed = Kitaplık seçimi kaydedilemedi
 toast-output-direct-failed = Ses doğrudan cihazda çalınamadı
 toast-output-rate-failed = Cihazın örnekleme hızı değiştirilemedi
 toast-session-needs-provider = Oturum başlatmak için bir müzik yayın servisinde oturum aç.

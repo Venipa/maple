@@ -1,6 +1,5 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::Once;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context as _, Result};
@@ -8,15 +7,8 @@ use anyhow::{Context as _, Result};
 /// The file every provider keeps its sign-in under, inside its own accounts folder.
 pub(crate) const FILE: &str = "credentials.json";
 
-/// What each provider used to keep beside its sign-in in the cache folder, by slug. These files
-/// move into the accounts folder on the first launch that finds them there.
-const MOVED: &[(&str, &[&str])] = &[("youtube", &[FILE, "cookies.json"])];
-
 /// Tells apart the temporary files of two writes running at once in one process.
 static WRITES: AtomicU64 = AtomicU64::new(0);
-
-/// Runs the move out of the cache folder once per process, before the first provider looks.
-static MIGRATION: Once = Once::new();
 
 /// Maple's cache root, `$XDG_CACHE_HOME/maple`, falling back to the temp dir. It holds only
 /// what Maple can fetch again, since cleaners and the system are free to empty it.
@@ -27,9 +19,7 @@ pub(crate) fn root() -> PathBuf {
 }
 
 /// A provider's own accounts folder, named by its slug, under `$XDG_DATA_HOME/maple/accounts`.
-/// The first call in a process moves the sign-ins an older Maple left in the cache folder.
 pub(crate) fn dir(slug: &str) -> PathBuf {
-    MIGRATION.call_once(migrate);
     accounts().join(slug)
 }
 
@@ -87,38 +77,6 @@ fn accounts() -> PathBuf {
         .unwrap_or_else(std::env::temp_dir)
         .join("maple")
         .join("accounts")
-}
-
-/// Moves every file in [`MOVED`] from the cache folder into the accounts folder. A file already
-/// in the accounts folder wins unless the cached one is newer, as after a run of an older Maple.
-/// The cached copy is deleted once the accounts folder has a current one, and a file that cannot
-/// move stays where it is for the next launch to try again.
-fn migrate() {
-    let (old, new) = (root(), accounts());
-    for (slug, files) in MOVED {
-        for name in *files {
-            let from = old.join(slug).join(name);
-            let Ok(cached) = std::fs::metadata(&from) else {
-                continue;
-            };
-            let to = new.join(slug).join(name);
-            let current = std::fs::metadata(&to)
-                .and_then(|kept| Ok(kept.modified()? >= cached.modified()?))
-                .unwrap_or(false);
-            if !current {
-                let moved = std::fs::read(&from)
-                    .with_context(|| format!("cannot read {}", from.display()))
-                    .and_then(|body| write(&to, &body));
-                if let Err(error) = moved {
-                    log::warn!("credentials: cannot move {}: {error:#}", from.display());
-                    continue;
-                }
-                log::info!("credentials: moved {} to {}", from.display(), to.display());
-            }
-            remove(&from);
-        }
-        std::fs::remove_dir(old.join(slug)).ok();
-    }
 }
 
 /// Creates a credential folder and the folders above it that are missing, open to the owner

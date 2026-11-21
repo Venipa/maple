@@ -1,13 +1,9 @@
 # login
 login-restoring = A verificar a sua sessão guardada…
 login-authorizing = A aguardar autorização no seu navegador…
-login-signed-in = Sessão iniciada como { $name }
 login-failed-title = Falha ao iniciar sessão
-login-problem-region = O Spotify não abrirá uma sessão a partir do país onde está. Inicie sessão a partir do seu país de origem ou altere o país na sua conta do Spotify.
-login-problem-credentials = A sua sessão guardada do Spotify já não é válida. Inicie sessão novamente para continuar.
 login-problem-network = O Maple não conseguiu aceder ao serviço de música. Verifique a sua ligação à internet e tente novamente.
 login-problem-cancelled = Fechou a página do navegador antes de aprovar o início de sessão. Recomece para concluir.
-login-problem-premium = O Maple usa o Spotify Premium para reproduzir, e esta conta não tem esse plano. Inicie sessão com uma conta Premium para continuar.
 login-sign-in = Iniciar sessão com { $provider }
 login-connect-cookies = Colar cookies manualmente
 login-cookie-open = Abrir { $provider }
@@ -19,29 +15,12 @@ login-cookie-step-3 = Selecione qualquer pedido chamado "browse" ou "next".
 login-cookie-step-4 = Em Cabeçalhos, encontre Cookie em Cabeçalhos do pedido, clique com o botão direito e copie o valor.
 login-cookie-step-note = Cole o valor completo abaixo: o painel Cookies do pedido não é suficiente, pois o valor tem de conter SAPISID e __Secure-3PAPISID.
 login-cookie-header-title = Cole os seus cookies do { $provider } para concluir o início de sessão
-login-cookie-apple-step-3 = Selecione qualquer pedido para { $site }.
-login-cookie-apple-note = Cole o valor completo, incluindo { $cookie }.
-login-cookie-named-title = Cole o seu cookie do { $provider } para concluir o início de sessão
-login-cookie-named-hint = Cole o valor do cookie aqui
-login-cookie-named-step-1 = Aceda a { $site } e certifique-se de que tem sessão iniciada.
-login-cookie-named-step-2 = Prima F12 e abra o separador Armazenamento no Firefox ou o separador Aplicação no Chrome.
-login-cookie-named-step-3 = Expanda Cookies, selecione { $site } e encontre o cookie chamado { $cookie }.
-login-cookie-named-step-4 = Faça duplo clique no valor e copie-o.
-login-cookie-named-note = Só o valor de { $cookie } já basta. Um cabeçalho Cookie inteiro copiado do separador Rede também funciona.
 login-guest-title = Modo convidado
 login-guest-use = Usar modo convidado
 login-usage-consent = Ajude-nos a estimar quantas pessoas usam o Maple.
 login-device-code = Introduza este código em { $url }
-login-server-title = Ligue-se ao seu servidor Subsonic
-login-server-detail = Introduza o endereço de qualquer servidor Subsonic ou OpenSubsonic (Navidrome, Airsonic, Gonic, …) e inicie sessão com o seu utilizador e palavra-passe do servidor. A sessão permanece neste dispositivo.
-login-server-hint = https://music.example.com
-login-username-hint = Utilizador
-login-password-hint = Palavra-passe
-login-server-submit = Ligar
 login-account-title = Escolha uma conta
 login-account-detail = Esta sessão está iniciada em mais de uma conta Google. Escolha qual o Maple deve usar.
-login-choose-title = Iniciar sessão no { $provider }
-login-choose-detail = Escolha como iniciar sessão no { $provider }.
 
 # album and playlist pages
 
@@ -150,3 +129,5 @@ tags-composer = Compositor
 tags-publisher = Editora
 tags-isrc = ISRC
 tags-comment = Comentário
+login-choose-title = Iniciar sessão no { $provider }
+login-choose-detail = Escolha como iniciar sessão no { $provider }.
