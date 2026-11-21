@@ -21,6 +21,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The profile menu shows the active account and the current theme on the right of their rows instead of under the label.
 - The account menu lists Account, History and Settings as rows, scales with the text size, keeps your name and Sign out in view and opens Theme and Switch account over the menu when there is no room beside it.
 - The expanded player remembers whether its side panel is folded, across closing it and restarts.
 - Tabs across the app are now pill chips.

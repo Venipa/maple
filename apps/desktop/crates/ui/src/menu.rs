@@ -428,6 +428,7 @@ pub struct MenuItem {
     id: ElementId,
     label: SharedString,
     detail: Option<AnyElement>,
+    value: Option<SharedString>,
     selected: bool,
     /// Whether a keyboard cursor the owner tracks rests on the row. It paints the row like a
     /// selected one but leaves out the check.
@@ -456,6 +457,7 @@ impl MenuItem {
             id: id.into(),
             label: label.into(),
             detail: None,
+            value: None,
             selected: false,
             highlighted: false,
             checked: false,
@@ -496,6 +498,7 @@ impl MenuItem {
             id: id.into(),
             label: SharedString::default(),
             detail: None,
+            value: None,
             selected: false,
             highlighted: false,
             checked: false,
@@ -516,6 +519,14 @@ impl MenuItem {
 
     pub fn detail(mut self, detail: impl IntoElement) -> Self {
         self.detail = Some(detail.into_any_element());
+        self
+    }
+
+    /// A trailing value on the same line as the label, right-aligned and muted, before any
+    /// submenu chevron. It truncates before the label does. Use it for a row showing the current
+    /// choice; `detail` is the two-line variant.
+    pub fn value(mut self, value: impl Into<SharedString>) -> Self {
+        self.value = Some(value.into());
         self
     }
 
@@ -909,6 +920,7 @@ impl RenderOnce for Menu {
                 id,
                 label,
                 detail,
+                value,
                 selected,
                 highlighted,
                 checked,
@@ -1019,10 +1031,14 @@ impl RenderOnce for Menu {
                 .child(
                     div()
                         .flex()
-                        .flex_1()
                         .min_w_0()
                         .items_center()
                         .gap_2()
+                        .when_else(
+                            value.is_some(),
+                            |this| this.flex_shrink(1.),
+                            |this| this.flex_1(),
+                        )
                         .when_some(artwork, |this, artwork| {
                             // The row's `py_1` or `py_2` stands between the cover and its
                             // rounded edge.
@@ -1073,6 +1089,18 @@ impl RenderOnce for Menu {
                                 .when_some(detail, |this, detail| this.child(detail)),
                         ),
                 )
+                .when_some(value.clone(), |this, value| {
+                    this.child(
+                        div()
+                            .flex_1()
+                            .min_w(rem * 5.)
+                            .truncate()
+                            .text_right()
+                            .text_size(theme.text(crate::Text::Small))
+                            .text_color(theme.muted_foreground)
+                            .child(value),
+                    )
+                })
                 .when_some(trailing, |this, trailing| {
                     this.child(div().flex_none().child(trailing))
                 })
@@ -1099,6 +1127,7 @@ impl RenderOnce for Menu {
                         cx.refresh_windows();
                     })
                 })
+                .when_some(value, |this, value| this.aria_description(value))
                 .when_some(tooltip.clone(), |this, key| {
                     this.aria_description(i18n::lookup(&key, None))
                 })
