@@ -26,12 +26,16 @@ const LANE_GAP: Pixels = px(8.);
 const HEADING_GAP: Pixels = px(12.);
 const LEADING: f32 = 1.4;
 const HEADING: Pixels = px(140.);
+/// The card width of a compact shelf and how many of them it counts as fitting across.
+const COMPACT_TILE: Pixels = px(132.);
+const COMPACT_COLUMNS: usize = 3;
 
 pub(crate) struct Shelves {
     id: &'static str,
     host: EntityId,
     playback: Entity<Playback>,
     rails: Vec<(ScrollHandle, Glide)>,
+    compact: bool,
 }
 
 impl Shelves {
@@ -41,7 +45,62 @@ impl Shelves {
             host,
             playback,
             rails: Vec::new(),
+            compact: false,
         }
+    }
+
+    /// Draws small cards of a fixed width in place of the page's wide ones, so the shelves fit
+    /// a narrow column without measuring it.
+    pub(crate) fn compact(mut self) -> Self {
+        self.compact = true;
+        self
+    }
+
+    /// The card width and the number of cards that fit across a shelf `width` wide.
+    fn tile(&self, width: Pixels) -> (Pixels, usize) {
+        match self.compact {
+            true => (COMPACT_TILE, COMPACT_COLUMNS),
+            false => {
+                let layout = CardGrid::layout(width);
+                (layout.card, layout.columns)
+            }
+        }
+    }
+
+    /// A section as a list of full-width rows under its heading, for songs that read better
+    /// stacked than sideways. Rows sit at the column's own padding, not the page inset.
+    pub(crate) fn songs(&self, place: usize, section: &GenreSection, cx: &App) -> AnyElement {
+        let total = section.items.len();
+
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(shelf_heading(
+                self.tag("heading", place),
+                i18n::translate(&section.title),
+                cx,
+            ))
+            .child(
+                div()
+                    .id(self.tag("songs", place))
+                    .role(Role::List)
+                    .aria_label(i18n::translate(&section.title))
+                    .flex()
+                    .flex_col()
+                    .children(section.items.iter().enumerate().map(|(index, item)| {
+                        cards::item_card(
+                            slot("song", place * 1000 + index),
+                            item,
+                            &self.playback,
+                            cx,
+                        )
+                        .aria_position_in_set(index + 1)
+                        .aria_size_of_set(total)
+                        .into_any_element()
+                    })),
+            )
+            .into_any_element()
     }
 
     fn tag(&self, kind: &str, place: usize) -> SharedString {
@@ -51,7 +110,7 @@ impl Shelves {
     /// Draws loading rows through the page edges, with their headings inside the content inset.
     pub(crate) fn pending(&self, width: Pixels, cx: &App) -> Vec<AnyElement> {
         let theme = *cx.theme();
-        let layout = CardGrid::layout(width);
+        let (tile, columns) = self.tile(width);
 
         (0..PENDING)
             .map(|shelf| {
@@ -73,9 +132,8 @@ impl Shelves {
                             .px(theme.metrics.inset)
                             .gap_4()
                             .overflow_hidden()
-                            .children((0..=layout.columns).map(|place| {
-                                Card::skeleton(self.tag("pending", shelf * 100 + place))
-                                    .tile(layout.card)
+                            .children((0..=columns).map(|place| {
+                                Card::skeleton(self.tag("pending", shelf * 100 + place)).tile(tile)
                             })),
                     )
                     .into_any_element()
@@ -150,7 +208,7 @@ impl Shelves {
         let theme = *cx.theme();
         let head = head(window, cx) + HEADING_GAP;
         let body = match mode {
-            Mode::Grid => Card::tile_height(CardGrid::layout(width).card, window, cx),
+            Mode::Grid => Card::tile_height(self.tile(width).0, window, cx),
             Mode::List => {
                 let lanes = lanes(width);
                 let rows = section.items.len().min(lanes * ROWS).div_ceil(lanes);
@@ -221,12 +279,11 @@ impl Shelves {
         let Some(section) = sections.get(place) else {
             return div().into_any_element();
         };
-        let layout = CardGrid::layout(width);
+        let (card, columns) = self.tile(width);
         let (handle, glide) = self.rails[place].clone();
-        let crowded = section.items.len() > layout.columns;
+        let crowded = section.items.len() > columns;
         let feed = sections.clone();
         let drawn = me.clone();
-        let card = layout.card;
         let tall = Card::tile_height(card, window, cx);
         let inset = cx.theme().metrics.inset;
 
