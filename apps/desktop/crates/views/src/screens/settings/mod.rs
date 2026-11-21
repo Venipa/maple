@@ -1086,8 +1086,8 @@ impl SettingsView {
         }
     }
 
-    /// One group: the eyebrow with its icon, its option cards, then its rows, all on the page
-    /// itself with no surface around them and nothing between the rows.
+    /// One group: the eyebrow with its icon, its option cards, then its rows in a rounded card
+    /// with a hairline between them.
     fn group(&self, group: Group, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let Group {
             title,
@@ -1108,11 +1108,19 @@ impl SettingsView {
             let cards = self.cards(slot, window, cx);
             self.revealing(Reveal::Slot(slot), cards, cx)
         });
+        let theme = *cx.theme();
         let rows = rows
             .into_iter()
-            .map(|slot| {
+            .enumerate()
+            .map(|(index, slot)| {
                 let row = self.slot_element(slot, window, cx);
-                self.revealing(Reveal::Slot(slot), row, cx)
+                let row = self.revealing(Reveal::Slot(slot), row, cx);
+                // a hairline between rows, none above the first
+                div()
+                    .when(index > 0, |this| {
+                        this.border_t_1().border_color(theme.border)
+                    })
+                    .child(row)
             })
             .collect::<Vec<_>>();
         let rows = (!rows.is_empty()).then(|| {
@@ -1120,6 +1128,11 @@ impl SettingsView {
                 .flex()
                 .flex_col()
                 .when(carded, |rows| rows.mt_3())
+                .px_3()
+                .rounded(ui::corners(theme.radius))
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.secondary)
                 .children(rows)
         });
 
