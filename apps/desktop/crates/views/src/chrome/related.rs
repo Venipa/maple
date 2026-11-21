@@ -2,13 +2,13 @@ use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{Context, Entity, Pixels, Render, ScrollHandle, Window, div};
 use i18n::t;
+use music::{GenreItem, GenreSection};
 use state::{Io, Maple, Playback, Related};
-use ui::{ActiveTheme as _, Mode, Scrollbar, Scroller, vacant};
+use std::rc::Rc;
+use ui::{Mode, Scrollbar, Scroller, vacant};
 
 use crate::shared::shelves::Shelves;
 use crate::shared::trouble;
-
-const STEADY: Pixels = gpui::px(0.5);
 
 /// The expanded player's Related tab: the playing track's related shelves, drawn with the
 /// shelves the Explore page uses. Its first render starts `Related` following the track.
@@ -16,7 +16,6 @@ pub(crate) struct RelatedPane {
     related: Entity<Related>,
     shelves: Entity<Shelves>,
     scrollbar: Entity<Scrollbar>,
-    width: Pixels,
 }
 
 impl RelatedPane {
@@ -25,7 +24,7 @@ impl RelatedPane {
         let io = Io::global(cx);
         let related = cx.new(|cx| Related::new(session, playback.clone(), io, cx));
         let id = cx.entity_id();
-        let shelves = cx.new(|_| Shelves::new("related-shelf", id, playback));
+        let shelves = cx.new(|_| Shelves::new("related-shelf", id, playback).compact());
         cx.observe(&related, |this, _, cx| {
             this.shelves.update(cx, |shelves, _| shelves.reset());
             cx.notify();
@@ -37,7 +36,6 @@ impl RelatedPane {
             related,
             shelves,
             scrollbar: cx.new(|_| Scrollbar::new(ScrollHandle::new()).watching(id)),
-            width: Pixels::ZERO,
         }
     }
 }
@@ -72,30 +70,45 @@ impl Render for RelatedPane {
             };
         }
 
-        let pad = cx.theme().metrics.inset;
-        // The pane's width is only known once it has been laid out.
-        let room = self.scrollbar.read(cx).scroll().bounds().size.width - pad * 2.;
-        if room <= Pixels::ZERO {
-            window.request_animation_frame();
-        } else if (room - self.width).abs() >= STEADY {
-            self.width = room;
-        }
-        let width = self.width;
-        let shelves = self
-            .shelves
-            .update(cx, |shelves, cx| match sections.is_empty() {
-                true => shelves.pending(width, cx),
-                false => vec![shelves.render(sections, Mode::Grid, width, window, cx)],
-            });
+        // Songs stack as rows like Up next's; the other shelves are small rails below them.
+        let songs = sections
+            .iter()
+            .position(|section| !section.items.is_empty() && section.items.iter().all(is_track));
+        let rest: Rc<Vec<GenreSection>> = Rc::new(
+            sections
+                .iter()
+                .enumerate()
+                .filter(|(place, _)| Some(*place) != songs)
+                .map(|(_, section)| section.clone())
+                .collect(),
+        );
+        let shelves = self.shelves.update(cx, |shelves, cx| {
+            let mut drawn = Vec::new();
+            match sections.is_empty() {
+                true => drawn.extend(shelves.pending(Pixels::ZERO, cx)),
+                false => {
+                    drawn.extend(songs.map(|place| shelves.songs(place, &sections[place], cx)));
+                    if !rest.is_empty() {
+                        drawn.push(shelves.render(rest, Mode::Grid, Pixels::ZERO, window, cx));
+                    }
+                }
+            }
+            drawn
+        });
 
         div()
             .size_full()
             .child(
                 Scroller::new("player-related", &self.scrollbar)
                     .hold()
-                    .px(pad)
+                    .px_2()
                     .child(div().flex().flex_col().gap_8().children(shelves)),
             )
             .into_any_element()
     }
+}
+
+/// Whether a shelf item is a song.
+fn is_track(item: &GenreItem) -> bool {
+    matches!(item, GenreItem::Track(_))
 }
