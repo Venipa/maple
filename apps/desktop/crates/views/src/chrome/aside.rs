@@ -33,6 +33,9 @@ use crate::shared::menus::ItemMenu;
 use crate::shared::pins::Pinned as _;
 use crate::shared::{effects, quiet};
 
+/// The widths of the album and length columns the wide expanded styles add to a queue row.
+const ALBUM_WIDTH: gpui::Pixels = px(200.);
+const LENGTH_WIDTH: gpui::Pixels = px(44.);
 const QUEUE: &str = "queue";
 /// How many text heights across the picture of whoever queued a song is.
 const ADDER_FACE: f32 = 1.4;
@@ -171,6 +174,8 @@ struct RowLook {
     queued: bool,
     /// Whether the row is a suggestion Autoplay would add, drawn dimmed in the expanded player.
     dimmed: bool,
+    /// Whether the row shows its album and length beside the title.
+    columns: bool,
 }
 
 /// What a drop onto the queue carried: drag within the app, or files from another program.
@@ -244,6 +249,9 @@ pub(crate) struct Aside {
     /// Whether the panel is the expanded player's Up next: a "Playing from" header, the Autoplay
     /// divider before the suggestions and the suggestions dimmed.
     ytm: bool,
+    /// Whether each row carries its album and length, for the expanded player styles that
+    /// lay the queue out as a table.
+    columns: bool,
     aiming: bool,
     rested: Option<Pixels>,
     since: std::time::Instant,
@@ -354,6 +362,7 @@ impl Aside {
             anchor: true,
             titled: true,
             ytm: false,
+            columns: false,
             aiming: false,
             rested: None,
             since: std::time::Instant::now(),
@@ -397,6 +406,14 @@ impl Aside {
     pub(crate) fn expanded(&mut self) {
         self.titled = false;
         self.ytm = true;
+    }
+
+    /// Turns the album and length columns on or off, redrawing only when that changes.
+    pub(crate) fn set_columns(&mut self, columns: bool, cx: &mut Context<Self>) {
+        if self.columns != columns {
+            self.columns = columns;
+            cx.notify();
+        }
     }
 
     pub(crate) fn strip(&mut self) {
@@ -736,6 +753,7 @@ impl Aside {
             drop_line,
             queued,
             dimmed,
+            columns,
         } = look;
         let theme = *cx.theme();
         let queue_index = position.upcoming();
@@ -826,8 +844,8 @@ impl Aside {
                 }
             }))
         })
-        .when(queue_index.is_some(), |card| {
-            card.action(
+        .when(columns || queue_index.is_some(), |card| {
+            let remove = queue_index.map(|_| {
                 Button::new(SharedString::from(format!("remove-queued-track-{key}")))
                     .ghost()
                     .small()
@@ -844,7 +862,33 @@ impl Aside {
                                 queue.remove(position, cx);
                             }
                         });
-                    })),
+                    }))
+            });
+            card.action(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_4()
+                    .when(columns, |this| {
+                        let small = theme.text(Text::Small);
+                        this.child(
+                            div()
+                                .w(ALBUM_WIDTH)
+                                .truncate()
+                                .text_size(small)
+                                .text_color(theme.muted_foreground)
+                                .child(SharedString::from(track.album.clone())),
+                        )
+                        .child(
+                            div()
+                                .w(LENGTH_WIDTH)
+                                .text_right()
+                                .text_size(small)
+                                .text_color(theme.muted_foreground)
+                                .child(length(track.duration)),
+                        )
+                    })
+                    .children(remove),
             )
         })
         .when_some(queue_index, |this, target| {
@@ -2092,6 +2136,7 @@ impl Aside {
         let drop_gap = self.drop_gap;
         let upcoming = sections.upcoming;
         let ytm = self.ytm;
+        let columns = self.columns;
         let autoplay = (ytm && Maple::global(cx).session.read(cx).capabilities().radio)
             .then(|| self.playback.read(cx).radio());
         // The divider takes the suggestions' heading's place, or follows the list while there are none.
@@ -2157,6 +2202,7 @@ impl Aside {
                             playing: audible && position == QueuePosition::Current,
                             drop_line,
                             queued: sections.kind(position) == Some(state::QueueKind::Queued),
+                            columns,
                             dimmed: ytm
                                 && sections.kind(position) == Some(state::QueueKind::Suggested),
                         };
@@ -3509,6 +3555,12 @@ fn has_right_to_left(text: &str) -> bool {
             BidiClass::R | BidiClass::AL
         )
     })
+}
+
+/// A track's length as `m:ss`, for the queue's length column.
+fn length(duration: std::time::Duration) -> SharedString {
+    let seconds = duration.as_secs();
+    SharedString::from(format!("{}:{:02}", seconds / 60, seconds % 60))
 }
 
 #[cfg(test)]

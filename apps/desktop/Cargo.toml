@@ -252,6 +252,33 @@ opt-level = 2
 
 # The audio path runs in real time, decoding, resampling and mixing every sample, so it is built
 # fully optimised even in debug builds.
+# The profile `dx serve --hot-patch` builds in. The crates edited while hot reloading build
+# unoptimised: an optimised crate recompiles slowly on every save, and its internalised symbols
+# break the patch link ("undefined symbol: anon.*.llvm.*"). The audio path stays optimised.
+[profile.desktop-dev]
+inherits = "dev"
+
+[profile.desktop-dev.package.views]
+opt-level = 0
+
+[profile.desktop-dev.package.ui]
+opt-level = 0
+
+[profile.desktop-dev.package.state]
+opt-level = 0
+
+[profile.desktop-dev.package.router]
+opt-level = 0
+
+[profile.desktop-dev.package.input]
+opt-level = 0
+
+[profile.desktop-dev.package.logic]
+opt-level = 0
+
+[profile.desktop-dev.package.maple]
+opt-level = 0
+
 [profile.dev.package.music]
 opt-level = 3
 
