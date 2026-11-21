@@ -1,0 +1,50 @@
+{
+  lib,
+  pkgs,
+  package,
+  settings,
+}:
+let
+  json = pkgs.formats.json { };
+  generated = json.generate "maple-settings.json" ({ version = 1; } // settings);
+  apply = pkgs.writeShellApplication {
+    name = "maple-apply-settings";
+    runtimeInputs = [ pkgs.jq ];
+    text = ''
+      generated=$1
+      dest="''${XDG_CONFIG_HOME:-$HOME/.config}/maple/settings.json"
+      mkdir -p "$(dirname "$dest")"
+      if [[ -f "$dest" ]]; then
+        tmp=$(mktemp "$dest.XXXXXX")
+        trap 'rm -f "$tmp"' EXIT
+        jq --indent 2 -s '.[0] * .[1]' "$dest" "$generated" > "$tmp"
+        mv "$tmp" "$dest"
+      else
+        install -m600 "$generated" "$dest"
+      fi
+    '';
+  };
+  merge = "${lib.getExe apply} ${generated}";
+  alsaPluginDir = pkgs.symlinkJoin {
+    name = "maple-alsa-plugins";
+    paths = [
+      "${pkgs.pipewire}/lib/alsa-lib"
+      "${pkgs.alsa-plugins}/lib/alsa-lib"
+    ];
+  };
+  wrapped = pkgs.symlinkJoin {
+    name = "maple";
+    paths = [ package ];
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    postBuild = ''
+      rm -f $out/bin/maple
+      makeWrapper ${lib.getExe package} $out/bin/maple \
+        ${lib.optionalString pkgs.stdenv.hostPlatform.isLinux "--set ALSA_PLUGIN_DIR ${alsaPluginDir}"} \
+        ${lib.optionalString (settings != { }) "--run ${lib.escapeShellArg merge}"}
+    '';
+  };
+in
+{
+  package = wrapped;
+  inherit merge;
+}

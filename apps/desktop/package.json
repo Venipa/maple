@@ -1,0 +1,10 @@
+{
+  "name": "@ytm-maple/desktop",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "dev": "cargo run -p maple",
+    "build": "cargo build -p maple --release",
+    "check": "cargo check --workspace"
+  }
+}

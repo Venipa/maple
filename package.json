@@ -1,0 +1,11 @@
+{
+  "name": "ytm-maple",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "bun run --filter @ytm-maple/desktop dev",
+    "build": "bun run --filter @ytm-maple/desktop build",
+    "check": "bun run --filter @ytm-maple/desktop check"
+  }
+}
