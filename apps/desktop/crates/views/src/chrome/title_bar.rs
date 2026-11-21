@@ -130,14 +130,20 @@ impl TitleBar {
     fn centre(
         &mut self,
         field: Bounds<Pixels>,
-        middle: Pixels,
+        left: Pixels,
+        right: Pixels,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let delta = window.viewport_size().width / 2. - (field.left() + field.size.width / 2.);
-        // narrowing the middle by `2 * delta` from one side moves the field by `delta`
-        let room = ((middle - field.size.width) / 2. - MIN_SIDE).max(Pixels::ZERO);
-        let next = (self.centring + delta * 2.).clamp(-room * 2., room * 2.);
+        // The middle is drawn shifted by the current centring, so undo it to get its natural
+        // edges, then solve in one step: a left margin `m` (or right margin `-m`) centres the
+        // field, which sits in the middle of the shifted span, when `m = W - L - R`. Solving it
+        // directly instead of nudging toward it keeps the field still: a nudge changes the span
+        // it is measured against, so it never settled.
+        let left = left - self.centring.max(Pixels::ZERO);
+        let right = right + (-self.centring).max(Pixels::ZERO);
+        let room = (right - left - field.size.width - MIN_SIDE * 2.).max(Pixels::ZERO);
+        let next = (window.viewport_size().width - left - right).clamp(-room, room);
         if (next - self.centring).abs() > px(0.5) {
             self.centring = next;
             cx.notify();
@@ -471,17 +477,15 @@ impl Render for TitleBar {
                             let [_, field, _] = bounds.as_slice() else {
                                 return;
                             };
-                            let (field, middle) = (
-                                *field,
-                                bounds[0].size.width + field.size.width + bounds[2].size.width,
-                            );
+                            let (field, left, right) =
+                                (*field, bounds[0].left(), bounds[2].right());
                             this.update(cx, |bar, cx| match folded {
                                 true if bar.centring != Pixels::ZERO => {
                                     bar.centring = Pixels::ZERO;
                                     cx.notify();
                                 }
                                 true => {}
-                                false => bar.centre(field, middle, window, cx),
+                                false => bar.centre(field, left, right, window, cx),
                             });
                         }
                     })
