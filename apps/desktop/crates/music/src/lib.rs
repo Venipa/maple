@@ -488,6 +488,12 @@ pub trait MusicApi: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// The shelves of songs, albums, playlists and artists related to `track_id`, as the
+    /// expanded player's Related tab shows them. Defaults to none, as for local files.
+    async fn related(&self, _track_id: &str) -> Result<Vec<GenreSection>> {
+        Ok(Vec::new())
+    }
+
     /// The songs the account uploaded to the provider. Defaults to none.
     async fn uploaded_tracks(&self) -> Result<Vec<Track>> {
         Ok(Vec::new())

@@ -9,9 +9,10 @@ use router::{Destination, navigate};
 use state::{AppSettings, Maple, Playback, PlayerStyle, Queue, SideTab};
 use ui::{
     ActiveTheme as _, Artwork, Button, InlineLink, InlineLinks, Motion, Room, Text, ease_out_cubic,
-    snapped, vacant,
+    snapped,
 };
 
+use crate::chrome::related::RelatedPane;
 use crate::chrome::{Aside, Chrome, PlayerBar};
 
 /// How much of the cover's colour the player's background takes at its brightest corner.
@@ -129,6 +130,7 @@ pub(crate) struct ExpandedPlayer {
     settings: Entity<AppSettings>,
     up_next: Entity<Aside>,
     lyrics: Entity<Aside>,
+    related: Entity<RelatedPane>,
 }
 
 impl ExpandedPlayer {
@@ -148,6 +150,7 @@ impl ExpandedPlayer {
             aside.expanded();
             aside
         });
+        let related = cx.new(|cx| RelatedPane::new(playback.clone(), cx));
         let lyrics = cx.new(|cx| {
             let mut aside = Aside::new(queue, playback.clone(), SideTab::Lyrics, cx);
             aside.strip();
@@ -159,6 +162,7 @@ impl ExpandedPlayer {
             settings,
             up_next,
             lyrics,
+            related,
         }
     }
 
@@ -278,17 +282,12 @@ impl ExpandedPlayer {
     }
 
     /// The view the current tab names.
-    fn pane(&self, tab: ExpandedTab, cx: &App) -> gpui::AnyElement {
+    fn pane(&self, tab: ExpandedTab) -> gpui::AnyElement {
         let fill = StyleRefinement::default().size_full();
         match tab {
             ExpandedTab::UpNext => self.up_next.clone().cached(fill).into_any_element(),
             ExpandedTab::Lyrics => self.lyrics.clone().cached(fill).into_any_element(),
-            ExpandedTab::Related => vacant(t!("player-related-empty"), cx)
-                .id("player-related-empty")
-                .role(Role::Label)
-                .aria_value(t!("player-related-empty"))
-                .flex_1()
-                .into_any_element(),
+            ExpandedTab::Related => self.related.clone().into_any_element(),
         }
     }
 }
@@ -397,7 +396,7 @@ impl Render for ExpandedPlayer {
                                 .bg(theme.background.opacity(FROST))
                         })
                         .child(self.tabs(tab, cx))
-                        .child(div().flex_1().min_h_0().child(self.pane(tab, cx))),
+                        .child(div().flex_1().min_h_0().child(self.pane(tab))),
                 )
             });
 
