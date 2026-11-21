@@ -615,7 +615,7 @@ impl LoginView {
                 true => (t!("login-premium"), brand_gradient(&brand), brand.on_accent),
                 false => (t!("login-free"), brand.dot_off.into(), brand.detail),
             };
-            ui::spoken("login-plan", label.clone())
+            ui::spoken("login-plan", label)
                 .flex_none()
                 .px_2()
                 .rounded_full()
@@ -623,7 +623,6 @@ impl LoginView {
                 .text_color(ink)
                 .text_size(theme.text(Text::Tiny))
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(label)
         });
         let perks = premium.is_some().then(|| {
             let perks = [
