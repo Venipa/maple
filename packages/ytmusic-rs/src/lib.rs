@@ -14,6 +14,7 @@ pub mod radio;
 pub mod search;
 pub mod stream;
 pub mod util;
+pub mod video;
 
 pub use client::{NetworkBlocked, YtMusic};
 pub use context::Client;
@@ -21,3 +22,4 @@ pub use models::*;
 pub use player::SignInRequired;
 pub use potoken::Minter;
 pub use stream::AudioStream;
+pub use video::VideoStream;

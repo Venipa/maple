@@ -33,6 +33,7 @@ mod stream;
 mod trim;
 pub mod trouble;
 pub mod vault;
+pub mod video;
 pub mod youtube;
 
 use std::collections::{HashMap, HashSet};
@@ -498,7 +499,11 @@ pub trait MusicApi: Send + Sync {
 
     /// The video-only stream of `track_id`, at most `max_height` lines tall, for a provider that
     /// serves music videos. Defaults to none, as for local files.
-    async fn video_stream(&self, _track_id: &str, _max_height: u32) -> Result<Option<VideoSource>> {
+    async fn video_stream(
+        &self,
+        _track_id: &str,
+        _max_height: u32,
+    ) -> Result<Option<video::VideoFeed>> {
         Ok(None)
     }
 
