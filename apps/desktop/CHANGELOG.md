@@ -20,6 +20,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The account menu lists Account, History and Settings as rows, scales with the text size, keeps your name and Sign out in view and opens Theme and Switch account over the menu when there is no room beside it.
 - The expanded player remembers whether its side panel is folded, across closing it and restarts.
 - Tabs across the app are now pill chips.
 - Settings takes over the sidebar with Account, Playback, Lyrics, Appearance, Integrations and Shortcuts, shows your Premium status, and the title-bar search becomes Search settings.
