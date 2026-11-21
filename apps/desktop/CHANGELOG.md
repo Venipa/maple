@@ -13,6 +13,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Search sits in the middle of the title bar with YouTube suggestions and top results as you type. Ctrl+K or / focuses it from anywhere.
 - Explore page with new releases, charts and moods and genres.
 - The expanded player's Related tab shows songs, playlists and artists like the one playing.
+- Music videos: turn them on in Settings > Playback, then switch Song | Video above the cover in the expanded player to watch a song's video while it plays (signed-in accounts, Windows and macOS).
 - Library has pill tabs for playlists, songs, albums, artists, subscriptions and uploads, a source filter, and a separate On this computer page.
 
 ### Changed
