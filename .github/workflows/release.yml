@@ -1,0 +1,189 @@
+name: release
+
+# Builds Windows x64 and macOS arm64 and puts them on a draft release. Publishing the draft is
+# done by hand on GitHub, which also creates the tag when the run came from a dispatch.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag for the draft, e.g. v0.51.0
+        required: true
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_RELEASE_STRIP: symbols
+  RUST_BACKTRACE: 1
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+defaults:
+  run:
+    working-directory: apps/desktop
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-15
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            arch: x64compatible
+            setup: Maple-Setup
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: check the tag
+        shell: bash
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::tag $TAG is not vX.Y.Z"; exit 1
+          fi
+
+      # Cargo on the runner's NTFS drive spends much of its time in the filesystem and Defender.
+      - uses: samypr100/setup-dev-drive@562171fe8df7401fdf582d766cd3b6ab80d5b1a0 # v4.1.0
+        if: runner.os == 'Windows'
+        with:
+          drive-size: 40GB
+      - name: put the target directory on the Dev Drive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:DEV_DRIVE/target" | Out-Null
+          New-Item -ItemType Junction -Path target -Target "$env:DEV_DRIVE/target" | Out-Null
+
+      - name: rust toolchain
+        shell: bash
+        run: rustup toolchain install && rustup target add ${{ matrix.target }}
+
+      - name: build
+        shell: bash
+        env:
+          # Without it the C dependencies follow the SDK's version instead of Info.plist's 11.0.
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: cargo build --release --locked --package maple --target ${{ matrix.target }}
+
+      - name: assemble, sign and package the app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          number="${TAG#v}"
+          app=staging/Maple.app
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/icons" dist
+          cp target/${{ matrix.target }}/release/maple "$app/Contents/MacOS/maple"
+          cp assets/macos/maple.icns assets/macos/Assets.car THIRD-PARTY.md "$app/Contents/Resources/"
+          cp COPYING "$app/Contents/Resources/LICENSE"
+          cp assets/fonts/LICENSE.txt "$app/Contents/Resources/LICENSE.Inter"
+          cp assets/icons/LICENSE "$app/Contents/Resources/icons/LICENSE"
+          for licence in assets/icons/*/LICENSE; do
+            cp "$licence" "$app/Contents/Resources/icons/LICENSE.$(basename "$(dirname "$licence")")"
+          done
+          sed "s/@VERSION@/${number%%-*}/g" assets/macos/Info.plist > "$app/Contents/Info.plist"
+          plutil -lint "$app/Contents/Info.plist"
+          jq -n --arg version "$number" --arg commit "$GITHUB_SHA" \
+            '{version: $version, channel: "stable", commit: $commit}' \
+            > "$app/Contents/Resources/maple-build.json"
+          codesign --force --sign - "$app"
+          codesign --verify --strict --verbose=2 "$app"
+          ln -s /Applications staging/Applications
+          megabytes=$(du -ms staging | cut -f1)
+          hdiutil create -volname Maple -srcfolder staging -size "$((megabytes + 128))m" \
+            -ov -format UDZO "dist/maple-$TAG-macos-arm64.dmg"
+
+      - name: install Inno Setup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: build the installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          MAPLE_ARCH: ${{ matrix.arch }}
+          MAPLE_SETUP: ${{ matrix.setup }}
+        run: |
+          $number = $env:TAG.TrimStart("v")
+          $env:MAPLE_VERSION = $number
+          New-Item -ItemType Directory -Force dist | Out-Null
+          @{ version = $number; channel = "stable"; commit = $env:GITHUB_SHA } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM build.json
+          $env:MAPLE_BUILD_METADATA = (Resolve-Path build.json).Path
+          $env:MAPLE_EXE = (Resolve-Path "target/${{ matrix.target }}/release/maple.exe").Path
+          $env:MAPLE_DIST = (Resolve-Path dist).Path
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "scripts/windows/maple.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+          Copy-Item "target/${{ matrix.target }}/release/maple.exe" "dist/maple-$env:TAG-windows-x64.exe"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.target }}
+          path: apps/desktop/dist/*
+          if-no-files-found: error
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: apps/desktop/dist
+          merge-multiple: true
+
+      - name: checksums
+        run: cd dist && shasum -a 256 * > SHA256SUMS
+
+      # Commits land on master without pull requests, so GitHub's generated notes would be empty.
+      # The notes list every commit since the latest published release instead, by type.
+      - name: release notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          previous=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+          range=HEAD
+          if [ -n "$previous" ]; then range="$previous..HEAD"; fi
+          git log --no-merges --format='%s (%h)' "$range" > commits.txt
+          section() {
+            lines=$(grep -E "$2" commits.txt || true)
+            if [ -n "$lines" ]; then printf '## %s\n\n%s\n\n' "$1" "$(sed 's/^/- /' <<< "$lines")"; fi
+          }
+          {
+            section "Features" '^feat(\(|!|:)'
+            section "Fixes" '^fix(\(|!|:)'
+            section "Other changes" '^(perf|refactor|revert)(\(|!|:)'
+            if [ -n "$previous" ]; then
+              echo "**Full changelog**: https://github.com/$GITHUB_REPOSITORY/compare/$previous...$TAG"
+            fi
+          } > notes.md
+          cat notes.md
+
+      - name: create or update the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --notes-file notes.md
+          else
+            prerelease=""
+            if [[ "$TAG" == *-* ]]; then prerelease="--prerelease"; fi
+            gh release create "$TAG" dist/* --draft $prerelease \
+              --target "$GITHUB_SHA" --title "Maple $TAG" --notes-file notes.md
+          fi
