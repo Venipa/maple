@@ -13,5 +13,3 @@ Themes live in `src/lib/themes` and are served at `/themes`. Everything about de
 ## Licence and credits
 
 The code and text of this website are under the MIT License, see `LICENSE`. The licence does not cover the Maple name and logo, or the images in `static/`.
-
-This website is based on the [Maple website](https://github.com/Venipa/maple) (MIT, copyright Maple contributors), copied at commit `6e6a84a` and rebranded for Maple.

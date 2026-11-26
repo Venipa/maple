@@ -82,8 +82,7 @@ export const scrobblers = [
 ];
 
 export const team = [
-	{ login: 'Venipa', role: 'Maintainer' },
-	{ login: 'Venipa', role: 'Maple author' }
+	{ login: 'Venipa', role: 'Maintainer' }
 ];
 
 export const notice =

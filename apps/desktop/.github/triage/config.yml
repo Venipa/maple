@@ -36,10 +36,6 @@ platforms:
   windows: reproduces on Windows, or is specific to WebView2, MSVC or the installer
 
 people:
-  Venipa:
-    areas: [question, spotify, ui, lyrics, player, playback, packaging, settings, ci]
-    hardware: [linux, pipewire, wayland, niri]
-
   zxsleebu:
     areas: [question, ui, library, player, lyrics]
     hardware: [linux, wayland, kde]

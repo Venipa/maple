@@ -34,10 +34,7 @@
 	first-party client.
 </p>
 <p>
-	It is a fork of <a href="https://github.com/Venipa/maple">Maple</a>, a multi-service player,
-	reduced to the one service and the local library it was built around. The interface, the themes
-	and the playback engine come from that work, and everything that only served other streaming
-	services has been removed.
+	It is built around one service and the local library, and nothing else.
 </p>
 
 <h3>Local music</h3>
