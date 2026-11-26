@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -48,15 +49,18 @@ def harvest():
     if not shutil.which("cargo-about"):
         sys.exit("notices: cargo-about missing, run `cargo install cargo-about`")
 
-    done = subprocess.run(
-        ["cargo", "about", "generate", "--format", "json"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-    )
-    if done.returncode != 0:
-        sys.exit(done.stderr.strip() or "cannot run cargo about")
-    return json.loads(done.stdout)
+    # cargo-about refuses to print to a pipe under PowerShell, so it writes a file instead.
+    with tempfile.TemporaryDirectory() as scratch:
+        out = Path(scratch) / "about.json"
+        done = subprocess.run(
+            ["cargo", "about", "generate", "--format", "json", "-o", str(out)],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        if done.returncode != 0:
+            sys.exit(done.stderr.strip() or "cannot run cargo about")
+        return json.loads(out.read_text(encoding="utf-8"))
 
 
 def notices(text):

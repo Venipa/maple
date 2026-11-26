@@ -1,7 +1,6 @@
 # Contributing to Maple
 
-Before you build a feature, read the [vision](https://maple.invalid/docs/vision) and the
-[roadmap](https://maple.invalid/docs/roadmap). When unsure, please open an issue first.
+Before you build a feature, please open an issue first.
 We hate closing pull requests for changes that don't align with the vision as much as
 you do.
 

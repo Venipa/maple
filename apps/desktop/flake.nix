@@ -1,15 +1,6 @@
 {
   description = "A native, familiar music streaming client";
 
-  # CI builds the `stable` and `nightly` branches and every push to main for Linux and Apple
-  # silicon macOS and pushes the result here, so the package downloads instead of compiling.
-  nixConfig = {
-    extra-substituters = [ "https://maple.cachix.org" ];
-    extra-trusted-public-keys = [
-      "maple.cachix.org-1:qbPeDsvZPbwUWHpQS5Oe0bjz5oHAVscHem+MCzwrc9Q="
-    ];
-  };
-
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     rust-overlay = {
@@ -323,8 +314,6 @@
           };
 
         in
-        # The flake ref picks the channel: `github:Venipa/maple/stable` is the latest release,
-        # `github:Venipa/maple/nightly` the nightly and `github:Venipa/maple` main.
         {
           inherit maple;
           default = maple;
