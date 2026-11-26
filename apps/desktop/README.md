@@ -4,22 +4,8 @@
 
 <h1>Maple</h1>
 
-<p align="center">
-  <a href="https://maple.invalid/changelog">Changelog</a>
-  ·
-  <a href="https://maple.invalid/docs">Docs</a>
-  ·
-  <a href="https://maple.invalid/docs/roadmap">Roadmap</a>
-  ·
-  <a href="https://maple.invalid/faq">FAQ</a>
-</p>
-
 [![Build](https://img.shields.io/github/actions/workflow/status/Venipa/maple/release.yml?style=flat-square&label=build)](https://github.com/Venipa/maple/actions/workflows/release.yml)
 [![License](https://img.shields.io/github/license/Venipa/maple?style=flat-square&label=license&cacheSeconds=3600)](./COPYING)
-\
-[![Discord](https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/a8N8Tx23rV)
-[![Matrix](https://img.shields.io/badge/Matrix-000000?style=for-the-badge&logo=matrix&logoColor=white)](https://matrix.to/#/#maple:maple.invalid)
-[![Support us](https://img.shields.io/badge/Support_us-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/R5A72AGYNZ)
 
 ### A native, familiar music streaming client
 
@@ -60,80 +46,23 @@ Stream from your favorite services and play local files — all in one **native*
 
 ## Installation
 
-### macOS
+Every release on [Releases](https://github.com/Venipa/maple/releases/latest) has:
 
-Install with [Brew](https://brew.sh/):
+- macOS (Apple silicon): `maple-<version>-macos-arm64.dmg`
+- Windows x64: the `Maple-Setup` installer, or the portable `maple-<version>-windows-x64.exe`
 
-```sh
-brew install --cask Venipa/tap/maple
-```
-
-After installing (thanks Apple):
+On macOS, clear the quarantine flag after installing:
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/Maple.app
 ```
 
-Or install the [disk image](https://github.com/Venipa/maple/releases/latest), which updates itself.
-
-### Linux
-
-#### Arch
-
-Install from the AUR with your AUR helper of choice:
-
-```sh
-yay -S maple-bin
-```
-
-Or:
-
-```sh
-yay -S maple
-```
-
-#### Flatpak
-
-```sh
-flatpak install --user https://venipa.github.io/maple/maple.flatpakref
-```
-
-#### Snap
-
-Install from the [Snap Store](https://snapcraft.io/maple): 
-
-```sh
-sudo snap install maple
-```
-
-#### AppImage
-
-Download from the [latest release](https://github.com/Venipa/maple/releases/latest), make it executable and run
-it:
-
-```sh
-chmod +x maple-*.AppImage
-./maple-*.AppImage
-```
-
 ### Nix
 
-Pick a channel with the input's ref and install `inputs.maple.packages.${system}.default`:
+Install `inputs.maple.packages.${system}.default` from the flake:
 
 ```nix
-inputs.maple.url = "github:Venipa/maple/stable";   # the latest release
-inputs.maple.url = "github:Venipa/maple/nightly";  # the nightly
-inputs.maple.url = "github:Venipa/maple";          # main
-```
-
-Every channel is built for x86_64-linux and aarch64-linux and pushed to a binary cache, and `stable` only moves to a
-release once its build is there. Trust the cache and Nix downloads Maple instead of compiling it:
-
-```nix
-nix.settings = {
-  extra-substituters = [ "https://maple.cachix.org" ];
-  extra-trusted-public-keys = [ "maple.cachix.org-1:qbPeDsvZPbwUWHpQS5Oe0bjz5oHAVscHem+MCzwrc9Q=" ];
-};
+inputs.maple.url = "github:Venipa/maple?dir=apps/desktop";
 ```
 
 Building from source on macOS needs Xcode added to the Nix store, because the shaders compile with Apple's Metal compiler.
@@ -154,33 +83,6 @@ Configuration with NixOS or Home Manager is provided by the module under `progra
   };
 }
 ```
-
-### Windows
-
-#### Installer
-
-Download and run the [installer](https://github.com/Venipa/maple/releases/latest/download/Maple-Setup.exe),
-or the [ARM installer](https://github.com/Venipa/maple/releases/latest/download/Maple-Setup-arm64.exe)
-on Windows on ARM.
-
-#### Portable
-
-Download the latest `windows-msvc.exe` for your architecture from [Releases](https://github.com/Venipa/maple/releases/latest).
-
-### Nightly
-
-[Nightly builds](https://github.com/Venipa/maple/releases/tag/nightly-build) are available.
-
-```sh
-brew install --cask Venipa/tap/maple-nightly
-yay -S maple-nightly-bin
-nix run github:Venipa/maple/nightly
-```
-
-## Community
-
-Feel free to join our [Discord](https://discord.gg/a8N8Tx23rV) server and [Matrix](https://matrix.to/#/#maple:maple.invalid) space.
-Discord is the primary one, but we do have a Matrix bridge.
 
 ## Translations
 
@@ -224,18 +126,7 @@ Discord is the primary one, but we do have a Matrix bridge.
 Maple is built with the help of some incredible open-source projects, including:
 
 - [Zed](https://github.com/zed-industries/zed) — a wonderful editor (~~ab~~)used by all core team members. Conveniently provides `gpui` — their native Rust rendering stack.
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp) — certain YouTube ideas implemented in [ytmusic-rs](https://github.com/Venipa/ytmusic-rs) :)
-
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by
-[SignPath Foundation](https://signpath.org).
-
-The Windows executable and installer are built by GitHub Actions from this repository and signed
-through SignPath.
-
-- Reviewers: members of Venipa
-- Approvers: [@Venipa](https://github.com/Venipa)
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp) — certain YouTube ideas implemented in [ytmusic-rs](../../packages/ytmusic-rs) :)
 
 ## License
 

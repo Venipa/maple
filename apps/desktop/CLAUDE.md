@@ -104,8 +104,7 @@ cargo clippy --workspace --all-targets
 ```
 
 The devShell has no `cargo` or `cargo-clippy`; those come from the system profile. The flake's
-default package compiles the working tree. CI caches the `stable` branch, the `nightly` branch and
-main on maple.cachix.org.
+default package compiles the working tree.
 `.cargo/config.toml` links with mold on `x86_64-unknown-linux-gnu`, so mold must be on PATH, or
 build with `RUSTFLAGS=""`.
 `dx serve --hot-patch` patches a running debug build in about a second on every save. The first
@@ -119,19 +118,8 @@ module-local `type` alias rather than a `type_complexity` warning. The one `#[al
 
 ## Patching gpui
 
-`gpui` comes from the `Venipa/gpui` fork, pinned by `rev`. To change it, clone the fork into
-the ignored `vendor/gpui` (never a submodule), branch off `master`, and point Cargo at it while
-you work:
-
-```toml
-[patch."https://github.com/Venipa/gpui"]
-gpui = { path = "vendor/gpui/crates/gpui" }
-gpui_platform = { path = "vendor/gpui/crates/gpui_platform" }
-```
-
-Run `cargo fmt` and `cargo clippy` inside `vendor/gpui` too. Once the fork's change is merged,
-drop the `[patch]`, move both `rev`s to the merge commit and let `Cargo.lock` follow. A `[patch]`
-is never committed.
+`gpui` and `gpui_platform` are path dependencies on `packages/gpui` in this repository. Change
+them there and run `cargo fmt` and `cargo clippy` inside `packages/gpui` too.
 
 ## Code style
 
@@ -144,8 +132,8 @@ is never committed.
   use `match flag { true => …, false => … }`. Use let-else and return early.
 - `anyhow::Result` at boundaries with lowercase `.context("cannot …")`. Logs are prefixed by
   subsystem (`"playback: …"`).
-- Dependencies go in the root `[workspace.dependencies]`. `gpui` and `gpui_platform` are pinned to
-  one git rev and move together.
+- Dependencies go in the root `[workspace.dependencies]`. `gpui` and `gpui_platform` move
+  together.
 
 ## Commits
 

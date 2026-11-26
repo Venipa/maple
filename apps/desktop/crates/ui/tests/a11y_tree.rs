@@ -1,4 +1,4 @@
-//! Headless regression suite keeping Venipa/maple#1101 fixed (NVDA heard silence).
+//! Headless regression suite keeping screen readers from hearing silence (NVDA did).
 //!
 //! A node reaches the AccessKit tree only when its element carries BOTH an id
 //! and a role (`Element::a11y_role()` returns `Some`). Each test renders one

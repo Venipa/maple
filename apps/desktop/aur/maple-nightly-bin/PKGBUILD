@@ -1,5 +1,3 @@
-# Maintainer: Pavel Olizko <maintainer@maple.invalid>
-
 # Rendered every night from aur/maple-nightly-bin/PKGBUILD in github.com/Venipa/maple by its
 # nightly workflow, which overwrites any change made in the AUR repository.
 
