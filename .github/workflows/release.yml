@@ -65,6 +65,15 @@ jobs:
         shell: bash
         run: rustup toolchain install && rustup target add ${{ matrix.target }}
 
+      # Every crate takes the workspace version, so stamping the tag there makes the binary
+      # report it even when Cargo.toml was not bumped before tagging.
+      - name: stamp the tag's version into the crates
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -i.bak "s/^version = \".*\"/version = \"${TAG#v}\"/" Cargo.toml && rm Cargo.toml.bak
+          cargo update --workspace
+
       - name: build
         shell: bash
         env:
