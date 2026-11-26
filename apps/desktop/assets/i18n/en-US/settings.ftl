@@ -214,6 +214,19 @@ settings-discord-name-album-artist = Album artist
 settings-discord-name-artist-title = Artist - Title
 settings-discord-show-paused = Show when paused
 settings-discord-show-paused-detail = Keep the status on your Discord profile while the track is paused
+settings-discord-preview-playing = Playing
+settings-discord-preview-paused = Paused
+settings-discord-pause-timeout = Disconnect when paused
+settings-discord-pause-timeout-detail = Clear the status and disconnect from Discord once the track has stayed paused this long
+settings-discord-pause-never = Never
+settings-discord-pause-seconds = { $count ->
+    [one] { $count } second
+   *[other] { $count } seconds
+}
+settings-discord-pause-minutes = { $count ->
+    [one] { $count } minute
+   *[other] { $count } minutes
+}
 settings-discord-badge = Show the provider badge
 settings-discord-badge-detail = Mark the status with a small icon of the service the track came from
 settings-discord-anonymous = Hide details

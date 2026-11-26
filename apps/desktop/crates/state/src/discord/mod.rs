@@ -30,6 +30,10 @@ const MAPLE_URL: &str = "https://v2.youtube-music.app";
 /// How long an uploaded cover is shown before it is uploaded again. Uguu keeps it for three
 /// hours, so a status that runs longer never points at a picture that has gone.
 const UPLOAD_FRESH: Duration = Duration::from_secs(150 * 60);
+/// The keys of the play and pause images uploaded to the Discord application, shown as the
+/// small image when the provider badge is off.
+const PLAYING_IMAGE: &str = "playx1024";
+const PAUSED_IMAGE: &str = "pausex1024";
 
 struct Attached {
     _discord: Entity<Discord>,
@@ -54,6 +58,9 @@ enum Shown {
     #[default]
     Off,
     On(Box<Presence>),
+    /// Cleared and disconnected, after a status stayed paused for the timeout. Playing again
+    /// connects anew.
+    Gone,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -66,6 +73,8 @@ struct Presence {
     started_at: Option<i64>,
     ends_at: Option<i64>,
     buttons: Option<Vec<Button>>,
+    /// Whether the track plays, which picks the small image when there is no provider badge.
+    playing: bool,
 }
 
 /// A link under the status. Discord shows at most two, and only to other people, so the user
@@ -142,6 +151,11 @@ struct Discord {
     /// twice.
     asked: Option<Wanted>,
     lookup: Option<Task<()>>,
+    /// When the track was paused, while it stays paused.
+    paused_since: Option<Instant>,
+    /// Publishes again once the pause timeout is up, so the status goes without a playback
+    /// change. It keeps the timeout it waits for, so a changed setting starts it again.
+    pause_timer: Option<(Duration, Task<()>)>,
     _worker: Task<()>,
 }
 
@@ -203,12 +217,15 @@ impl Discord {
             wanted: None,
             asked: None,
             lookup: None,
+            paused_since: None,
+            pause_timer: None,
             _worker,
         }
     }
 
     fn publish(&mut self, cx: &mut Context<Self>) {
         let shown = self.shown(cx);
+        self.time_pause(&shown, cx);
         self.sender.send_if_modified(|current| {
             let changed = *current != shown;
             if changed {
@@ -217,6 +234,33 @@ impl Discord {
             changed
         });
         self.look_up(cx);
+    }
+
+    /// Starts the wait for the pause timeout while a paused status is up, and drops it once the
+    /// track plays again or the status is gone.
+    fn time_pause(&mut self, shown: &Shown, cx: &mut Context<Self>) {
+        let limit = self.settings.read(cx).discord_pause_timeout();
+        let (Some(since), Some(limit), Shown::On(_)) = (self.paused_since, limit, shown) else {
+            self.pause_timer = None;
+            return;
+        };
+        if self
+            .pause_timer
+            .as_ref()
+            .is_some_and(|(waits, _)| *waits == limit)
+        {
+            return;
+        }
+        let left = limit.saturating_sub(since.elapsed());
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(left).await;
+            this.update(cx, |this, cx| {
+                this.pause_timer = None;
+                this.publish(cx);
+            })
+            .ok();
+        });
+        self.pause_timer = Some((limit, task));
     }
 
     /// Searches for the cover the last presence went without, or uploads the provider's own
@@ -286,15 +330,30 @@ impl Discord {
         let playback = self.playback.read(cx);
         let Some(track) = playback.track() else {
             self.timing.reset();
+            self.paused_since = None;
             return Shown::Off;
         };
         // a paused status stays up when enabled, but without the timestamps, so nothing keeps counting
         let playing = playback.wants_playing();
+        let paused_for = match playing {
+            true => {
+                self.paused_since = None;
+                Duration::ZERO
+            }
+            false => self.paused_since.get_or_insert_with(Instant::now).elapsed(),
+        };
 
         let since = self.timing.listening_since();
         let settings = self.settings.read(cx);
         if !settings.discord_presence() || !playing && !settings.discord_show_paused() {
             return Shown::Off;
+        }
+        if !playing
+            && settings
+                .discord_pause_timeout()
+                .is_some_and(|limit| paused_for >= limit)
+        {
+            return Shown::Gone;
         }
 
         let session = self.session.read(cx);
@@ -314,6 +373,7 @@ impl Discord {
                 started_at: playing.then_some(since),
                 ends_at: None,
                 buttons: buttons(settings, session, None),
+                playing,
             }));
         }
 
@@ -337,6 +397,7 @@ impl Discord {
                 .filter(|_| duration > 0)
                 .map(|started_at| started_at.saturating_add(duration)),
             buttons: buttons(settings, session, provider.zip(track.id.as_deref())),
+            playing,
         }))
     }
 
@@ -482,7 +543,7 @@ async fn next_presence(receiver: &mut watch::Receiver<Shown>, shown: &Shown) -> 
             receiver.changed().await.ok()?;
             continue;
         }
-        if matches!(wanted, Shown::Off) {
+        if matches!(wanted, Shown::Off | Shown::Gone) {
             return Some(wanted);
         }
 
@@ -512,6 +573,14 @@ fn complain(reported: &mut Option<String>, failure: String) {
 /// Offers one presence to Discord, reconnecting once for a socket that has gone stale. The
 /// client connects lazily, so the first offer of a session always takes this second path.
 fn send(client: &mut Client, shown: &Shown) -> Result<(), Failure> {
+    if matches!(shown, Shown::Gone) {
+        // Clearing first is a courtesy, since Discord drops the status with the connection.
+        let _ = offer(client, shown);
+        let _ = client.close();
+        // A fresh client lets go of the old socket, which Windows' close keeps open.
+        *client = Client::new(APPLICATION_ID);
+        return Ok(());
+    }
     match offer(client, shown) {
         Err(Failure::Unreachable(_)) => {
             client
@@ -585,17 +654,19 @@ fn activity(shown: &Shown) -> Option<activity::Activity<'_>> {
     Some(activity.timestamps(timestamps))
 }
 
-/// The artwork half of an activity, when there is any.
+/// The artwork half of an activity. The small image is the provider badge when it is on, and
+/// otherwise the play or pause image for the playback state.
 fn assets(presence: &Presence) -> Option<activity::Assets<'_>> {
     let image = presence.image.as_deref();
     let text = presence.image_text.as_deref();
     let badge = presence
         .source
         .as_ref()
-        .and_then(|source| source.badge.map(|key| (key, source.name)));
-    if image.is_none() && text.is_none() && badge.is_none() {
-        return None;
-    }
+        .and_then(|source| source.badge.map(|key| (key, source.name)))
+        .unwrap_or(match presence.playing {
+            true => (PLAYING_IMAGE, "Playing"),
+            false => (PAUSED_IMAGE, "Paused"),
+        });
 
     let mut assets = activity::Assets::new();
     if let Some(image) = image {
@@ -604,9 +675,8 @@ fn assets(presence: &Presence) -> Option<activity::Assets<'_>> {
     if let Some(text) = text {
         assets = assets.large_text(text);
     }
-    if let Some((key, name)) = badge {
-        assets = assets.small_image(key).small_text(name);
-    }
+    let (key, name) = badge;
+    assets = assets.small_image(key).small_text(name);
     Some(assets)
 }
 
