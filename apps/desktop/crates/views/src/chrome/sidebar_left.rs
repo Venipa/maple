@@ -20,7 +20,7 @@ use router::{
 };
 use state::{AppSettings, Leaving, Library, Maple, Origin, PinSort, Pins, Playback, Shelf};
 
-use crate::screens::settings::{SectionSpy, show_section};
+use crate::screens::settings::{self, SectionSpy, show_section};
 use crate::shared::menus::{ItemMenu, item_menu};
 use crate::shared::nav::{entry_shown, nav_icon, nav_row};
 use crate::shared::pins::leaving;
@@ -387,7 +387,7 @@ impl SidebarLeft {
                 continue;
             }
             let active = current == Some(tab);
-            let unfolds = !folded && tab.sections().len() > 1;
+            let unfolds = !folded && settings::sections(tab).len() > 1;
             let group = row(tab.id(), tab.key(), tab.icon(), active)
                 .when(unfolds, |row| {
                     row.trailing(chevron(active)).expanded(active)
@@ -418,7 +418,7 @@ impl SidebarLeft {
             .and_then(|spy| spy.in_view)
             .filter(|page| page.tab() == tab)
             .or(routed);
-        let pages = tab.sections();
+        let pages = settings::sections(tab);
         // the marker straddles the guide line rather than standing inside the row
         let on_line = -(GUIDE_PAD + (MARKER + BORDER) / 2.);
         let rows = pages.iter().enumerate().map(|(index, page)| {

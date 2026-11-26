@@ -1595,9 +1595,11 @@ impl Render for Root {
                     Powerbar::toggle(window, cx);
                 }
             }))
-            .on_action(
-                cx.listener(|this, _: &ShowMembers, _, cx| this.reveal_side(SideTab::Members, cx)),
-            )
+            .on_action(cx.listener(|this, _: &ShowMembers, _, cx| {
+                if state::sessions_enabled() {
+                    this.reveal_side(SideTab::Members, cx);
+                }
+            }))
             // The expanded player's tint reaches the title bar and the chrome too, which frost over it.
             .when(
                 matches!(self.view, RootView::Workspace) && !show_sign_in,

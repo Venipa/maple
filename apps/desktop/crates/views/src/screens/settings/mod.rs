@@ -599,7 +599,10 @@ impl SettingsView {
             SettingsPage::Storage => self.storage_groups(cx),
             SettingsPage::Discord => self.discord_groups(cx),
             SettingsPage::Scrobbling => self.scrobbling_groups(cx),
-            SettingsPage::Sessions => self.sessions_groups(cx),
+            SettingsPage::Sessions => match state::sessions_enabled() {
+                true => self.sessions_groups(cx),
+                false => Vec::new(),
+            },
             SettingsPage::General => self.general_groups(cx),
             SettingsPage::About => self.about_groups(),
             SettingsPage::Keybinds => self.keybinds_groups(),
@@ -1258,7 +1261,7 @@ impl SettingsView {
     fn tab(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let pages = match self.page.parent() {
             Some(_) => vec![self.page],
-            None => self.page.tab().sections().to_vec(),
+            None => sections(self.page.tab()),
         };
         // a section's title stands as close over its groups as the page's own title does
         let inset = cx.theme().metrics.inset;
@@ -1610,4 +1613,13 @@ impl Render for SettingsView {
 /// A group's heading: its icon, when it has one, before its name as an uppercase eyebrow.
 pub(super) fn group_heading(label: SharedString, icon: Option<&'static str>, cx: &App) -> Div {
     ui::eyebrow_with(icon, label, cx).mb(cx.theme().metrics.pad)
+}
+
+/// The pages `tab` shows, top to bottom, leaving out Sessions where this build does not offer it.
+pub(crate) fn sections(tab: SettingsTab) -> Vec<SettingsPage> {
+    tab.sections()
+        .iter()
+        .copied()
+        .filter(|page| *page != SettingsPage::Sessions || state::sessions_enabled())
+        .collect()
 }
