@@ -1,7 +1,6 @@
 # ytm-maple plan
 
-Standalone GPL-3.0-or-later desktop client named **Maple**: YouTube Music + local files, forked from
-Venipa/maple at `e8119acf2033d83310f7a37f96273ad0dd4e7029`.
+Standalone GPL-3.0-or-later desktop client named **Maple**: YouTube Music + local files.
 
 ## Phase 1: workspace + fork
 
@@ -9,46 +8,34 @@ Venipa/maple at `e8119acf2033d83310f7a37f96273ad0dd4e7029`.
 |---|---|---|
 | Bun workspace (`apps/*`, `packages/*`), root scripts dev/build/check | done | `package.json` |
 | GPL-3.0 license at root | done | `LICENSE`, `package.json` |
-| Maple tree copied into `apps/desktop` (no upstream .git) | done | `apps/desktop/` |
+| Desktop app tree in `apps/desktop` | done | `apps/desktop/` |
 | Drop the other provider modules | done | `apps/desktop/crates/music/src/lib.rs` |
 | Remove the dropped providers from main.rs | done | |
 | Remove DRM, dead code, unused deps, ~123 i18n keys × 17 locales | done | |
+| Remote device control (`music::connect`, `state::Devices`) removed; Sessions UI kept, trimmed to its own parts | done | |
 | check + clippy + test clean (483 passed, 0 failed, 8 ignored) | done | |
 | Leftovers of the dropped providers: sign-in paths, brand tables, wording, icons, link schemes | done (2026-12-06) | |
 | First commit + push | done | `b6b9f70` on origin/master (SSH remote) |
 
-## Phase 1b: sibling repos (vendored without .git, at pinned commits)
+## Phase 1b: sibling packages
 
 | Item | Status | Ref |
 |---|---|---|
-| maple-sessions → `apps/maple.sessions` (crate `maple-sessions`, AGPL-3.0, own Cargo workspace, `@ytm-maple/sessions`), renamed, `cargo check` ok | done | upstream `a68402d` |
-| Venipa/gpui → `packages/gpui` (Apache-2.0) | done (copied) | `17c64ae` (= current pin) |
-| Venipa/ytmusic-rs → `packages/ytmusic-rs` (GPL-3.0) | done (copied) | `40bb80e` (= current pin) |
+| `apps/maple.sessions` (crate `maple-sessions`, AGPL-3.0, own Cargo workspace, `@ytm-maple/sessions`), `cargo check` ok | done | |
+| `packages/gpui` (Apache-2.0) | done | |
+| `packages/ytmusic-rs` (GPL-3.0) | done | |
 | Point `apps/desktop/Cargo.toml` gpui/gpui_platform/ytmusic at the `packages/` paths (instead of git) | done, clippy + tests pass | `apps/desktop/Cargo.toml` |
 | Listening sessions feature is kept in the desktop app | done | `views/src/chrome/{session,sessions_button,members,jam}.rs` |
-| Official sessions URL `wss://sessions.maple.invalid/ws` → Maple host | open (needs a domain) | `state/src/listening/server.rs` |
+| Official sessions URL → Maple host | done | `state/src/listening/server.rs` |
 
-## Phase 2: rename Maple → Maple (in progress, agent)
+## Phase 2: Maple identity (done)
 
-App id: **`net.venipa.maple`** (lowercase; net.venipa is the owner's personal namespace, separate from Venipa). Display name: **Maple**. The brand artwork is kept until the Maple logo arrives. maple.invalid URLs are left as they are.
-
-| Item | Status |
-|---|---|
-| Crate `maple` → `maple` (binary), `package.json` scripts, `use maple`/`Maple` type names (e.g. `state::Maple` global) | open |
-| User-visible strings in all `.ftl` files ("Maple" → "Maple") | open |
-| App id, data/cache folder names (`dirs::…/maple` → `maple`), window title, tray, Windows resources | open |
-| Docs (CLAUDE.md/AGENTS.md) and packaging (aur/flatpak/nix): rename or drop | open |
-
-No legacy migrations anywhere (Maple is unreleased): existing Maple migration code is being removed after the wizard (agent).
-
-Rename status: **done** (agent). Crate/binary `maple`; `state::Maple`; all locales; data/cache dirs `maple`; app id `net.venipa.maple` (Info.plist, flatpak manifest/metainfo/scripts, Linux `app_id()`); the `maple://` scheme. check/clippy/test green (483/0/8), launches with the title "Maple".
-Left pointing at upstream (owner to decide): maple.invalid URLs, `wss://sessions.maple.invalid/ws`, the usage-count endpoint `maple.invalid` (`state/src/usage.rs`, behind the login-screen consent checkbox), the cachix cache, the Homebrew tap, README download links (`Maple-Setup*.exe`), and the CI secrets `MAPLE_BUDDY_*` (need re-creating).
+App id **`net.venipa.maple`**, display name **Maple**, crate/binary `maple`, `state::Maple`, data/cache dirs `maple`, the `maple://` scheme, all locales. No legacy migrations anywhere (Maple is unreleased). CI secrets `MAPLE_BUDDY_*` need creating if those workflows are used.
 
 ## Install report → Rybbit, sessions host (done)
 
 - `state/src/usage.rs`: the one-time install report (behind the consent checkbox) now posts to `{MAPLE_RYBBIT_HOST}/api/track` as `custom_event` "install", with `pathname` "/install" and `properties` = JSON string {version, os}. Defaults: host `https://rybbit.venipa.net`, site `a01d1b67daf0`; optional `MAPLE_RYBBIT_KEY` (ingest-only key, sent as Bearer). All three are build-time `option_env!`; documented in the root `.env.example`. A unit test checks the payload's keys (Rybbit rejects unknown keys).
 - Sessions official server: `wss://sessions.youtube-music.app/ws` (`state/src/listening/server.rs`), live once hosted.
-- Removed the README "Installs" badge that read Maple's counter.
 - Bot blocking is off for the site in Rybbit, so no key is needed. Not verified against the live instance yet (no test event sent).
 
 ## Default typeface + size (done)
@@ -79,14 +66,14 @@ Replaces the single sign-in card in `views/src/screens/login.rs`. The frosted ca
 | Step 3 account + Premium badge | done (guest path seen; signed-in path untested) |
 | Premium detection in `music::youtube` | done, **unverified**: itag 141/774 offered for probe `dQw4w9WgXcQ` (`ytmusic-rs/src/player.rs` `offers_premium`), None when unknown |
 
-## Phase 4: YouTube Music-style player bar + expanded player (Quiet = today's Maple style)
+## Phase 4: YouTube Music-style player bar + expanded player (Quiet = the classic style)
 
 Mockup: `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\32789-1795250559\content\player-bar-expand.html`.
 **Picks: 1A 2A 3A 4B.** 2A tab style, round 2 (`…\content\player-tabs.html`): **5B**, pill chips with icon + label, sized to their text, on the left. The selected chip is filled in the foreground colour (`theme.primary` / `primary_foreground`); the others use a translucent fill. This may need a small chip element in `ui` (check `ui/src/filters.rs` first).
 - 1A: YouTube Music web bar. Transport + time left, song + 👎/👍/⋯ centre, volume/repeat/shuffle/▲ right, thin seek line on the top edge (larger hover hit area). Clicking empty bar space opens the player; ⛶ is removed.
 - 2A: expanded player in the content area (sidebar + bar stay, ▲→▼). Artwork left; Up next / Lyrics / Related tabs right; stacks when narrow; ambient tint from the artwork. Esc, ▼ or a bar click closes it.
 - 3A: Up next = "Playing from X" + your queue, then a divider with an Autoplay switch, then dimmed station suggestions, which need to be fetched ahead of time.
-- 4B: "Player style" (YouTube Music | Quiet) in Settings › Player, plus a checkable "Quiet player" item in the bar's menu and ⋯ button. Quiet = today's Maple bar layouts + ⛶ full-window view. Touches `views/src/chrome/player_bar.rs`, `views/src/shells/fullscreen.rs`, `views/src/chrome/aside.rs` (queue), `logic/src/station.rs`, and the setting in `state/src/settings.rs`.
+- 4B: "Player style" (YouTube Music | Quiet) in Settings › Player, plus a checkable "Quiet player" item in the bar's menu and ⋯ button. Quiet = the classic bar layouts + ⛶ full-window view. Touches `views/src/chrome/player_bar.rs`, `views/src/shells/fullscreen.rs`, `views/src/chrome/aside.rs` (queue), `logic/src/station.rs`, and the setting in `state/src/settings.rs`.
 
 | Item | Status |
 |---|---|
@@ -168,7 +155,7 @@ Owner: propose a Related layout (contents look shifted). Mockup `related-layout.
 
 ## About page
 
-Mockup `about-page.html`: **picked 1A** (hero badge + Updates/Links/Contributors cards) **2B** (contributors from git history at build time); row 3 (Maple credit) dropped: Maple is a solo app outside the Maple environment. Licence and copyright files stay (GPL). Building (agent).
+Mockup `about-page.html`: **picked 1A** (hero badge + Updates/Links/Contributors cards) **2B** (contributors from git history at build time); row 3 dropped. Building (agent).
 
 ## YouTube Music 2025 bar
 
