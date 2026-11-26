@@ -7,10 +7,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Removed
-
-- Sessions and their settings are hidden unless the build or the environment turns them on with `MAPLE_SESSIONS`.
-- The Discord provider badge setting, since every track comes from YouTube Music.
+## [1.1.0] - 2026-11-26
 
 ### Added
 
@@ -21,6 +18,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - Save in the expanded player's Up next opens the Add to playlist menu, so the queue can go into a playlist you have or a new one.
+
+### Removed
+
+- Sessions and their settings are hidden unless the build or the environment turns them on with `MAPLE_SESSIONS`.
+- The Discord provider badge setting, since every track comes from YouTube Music.
+
+### Fixed
+
+- The expanded player's fullscreen button shows only while you point at the cover, and its tooltip says Fullscreen.
 
 ## [1.0.3] - 2026-11-26
 
@@ -75,6 +81,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Music videos start sooner when you switch to Video partway through a song, buffer further ahead, and the Song | Video choice is remembered for later songs and after a restart.
 - Reopening the expanded player shows the playing video at once instead of loading it again. Loading shows the cover under a see-through accent overlay with corners that follow your Corners setting, and a stalled video keeps its picture with only a small spinner over it.
 
-[unreleased]: https://github.com/Venipa/maple/compare/v1.0.3...HEAD
+[unreleased]: https://github.com/Venipa/maple/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Venipa/maple/compare/v1.0.3...v1.1.0
 [1.0.3]: https://github.com/Venipa/maple/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/Venipa/maple/releases/tag/v1.0.2
