@@ -7,7 +7,7 @@ exclude = ["vendor"]
 version = "1.0.2"
 edition = "2024"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/sonorahq/sonora"
+repository = "https://github.com/Venipa/maple"
 
 [workspace.dependencies]
 embed = { path = "crates/embed" }
