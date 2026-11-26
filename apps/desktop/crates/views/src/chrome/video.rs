@@ -298,7 +298,7 @@ impl Render for VideoPicture {
         };
         let cover = loading
             .then(|| {
-                let edge = (drawn.0 * scale).as_f32().ceil() as u32;
+                let edge = crate::chrome::expanded::cover_edge(drawn.0, scale);
                 Maple::global(cx)
                     .playback
                     .read(cx)

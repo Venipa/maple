@@ -11,6 +11,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Home opens with a time-of-day greeting and tiles for your favorites and what you played lately.
 - A chip row at the top of Home narrows it to All, Local files or a YouTube Music mood such as Energize or Relax.
+- In the expanded player, a click on the cover plays or pauses, a double click or the button in its corner opens the fullscreen player.
 - The YouTube Music player bar's cover shows a fullscreen icon on hover and toggles the fullscreen player.
 - Settings > Player bar > Progress bar style draws the seek bar as a thin line, the Material track or a wavy track that moves while music plays.
 - Settings > Appearance offers Material Symbols Rounded as an icon set.
@@ -41,6 +42,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The expanded player's cover no longer flickers while the window is resized.
 - Covers in rows, menus, the sidebar, Up next and search results round in step with the row around them, for every Corners choice.
 - The YouTube Music bar no longer draws a border line under its progress bar.
 - The title-bar search narrows to fit between a page's own title-bar buttons instead of running under them as the window shrinks.
