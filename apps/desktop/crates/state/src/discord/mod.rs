@@ -31,7 +31,7 @@ const MAPLE_URL: &str = "https://v2.youtube-music.app";
 /// hours, so a status that runs longer never points at a picture that has gone.
 const UPLOAD_FRESH: Duration = Duration::from_secs(150 * 60);
 /// The keys of the play and pause images uploaded to the Discord application, shown as the
-/// small image when the provider badge is off.
+/// small image.
 const PLAYING_IMAGE: &str = "playx1024";
 const PAUSED_IMAGE: &str = "pausex1024";
 
@@ -73,7 +73,7 @@ struct Presence {
     started_at: Option<i64>,
     ends_at: Option<i64>,
     buttons: Option<Vec<Button>>,
-    /// Whether the track plays, which picks the small image when there is no provider badge.
+    /// Whether the track plays, which picks the small image.
     playing: bool,
 }
 
@@ -85,15 +85,11 @@ struct Button {
     url: String,
 }
 
-/// The provider a track came from, as the presence shows it. `badge` is the provider slug, which
-/// doubles as the key of the image uploaded to the Discord application, and is left out when the
-/// badge is turned off. `listening` is what the status calls itself and follows the setting;
-/// `name` is the badge tooltip and is always the provider's own name.
+/// The provider a track came from, as the presence shows it. `listening` is what the status
+/// calls itself and follows the setting.
 #[derive(Clone, Debug, PartialEq)]
 struct Source {
-    badge: Option<&'static str>,
     listening: Option<String>,
-    name: &'static str,
 }
 
 #[derive(Default)]
@@ -359,9 +355,7 @@ impl Discord {
         let session = self.session.read(cx);
         let provider = track.id.as_deref().and_then(|id| session.provider_for(id));
         let named = provider.map(|provider| Source {
-            badge: settings.discord_badge().then(|| provider.slug()),
             listening: listening(settings.discord_name(), track, provider.listening_to()),
-            name: provider.name(),
         });
         if settings.discord_without_details() {
             return Shown::On(Box::new(Presence {
@@ -654,19 +648,14 @@ fn activity(shown: &Shown) -> Option<activity::Activity<'_>> {
     Some(activity.timestamps(timestamps))
 }
 
-/// The artwork half of an activity. The small image is the provider badge when it is on, and
-/// otherwise the play or pause image for the playback state.
+/// The artwork half of an activity, with the play or pause image as the small image.
 fn assets(presence: &Presence) -> Option<activity::Assets<'_>> {
     let image = presence.image.as_deref();
     let text = presence.image_text.as_deref();
-    let badge = presence
-        .source
-        .as_ref()
-        .and_then(|source| source.badge.map(|key| (key, source.name)))
-        .unwrap_or(match presence.playing {
-            true => (PLAYING_IMAGE, "Playing"),
-            false => (PAUSED_IMAGE, "Paused"),
-        });
+    let state = match presence.playing {
+        true => (PLAYING_IMAGE, "Playing"),
+        false => (PAUSED_IMAGE, "Paused"),
+    };
 
     let mut assets = activity::Assets::new();
     if let Some(image) = image {
@@ -675,7 +664,7 @@ fn assets(presence: &Presence) -> Option<activity::Assets<'_>> {
     if let Some(text) = text {
         assets = assets.large_text(text);
     }
-    let (key, name) = badge;
+    let (key, name) = state;
     assets = assets.small_image(key).small_text(name);
     Some(assets)
 }

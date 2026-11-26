@@ -1,7 +1,7 @@
 //! A replica of the activity card Discord shows in a profile for the status Maple sets, in
 //! Discord's own dark theme, sizes and type. It follows every setting on the page and draws the
 //! status the way `state::discord` would send it for a track from listening history. Screen
-//! readers hear it as a named group of its text lines, buttons and provider badge.
+//! readers hear it as a named group of its text lines, buttons and play state image.
 
 use std::cell::Cell;
 use std::time::{Duration, Instant};
@@ -19,7 +19,6 @@ use ui::{Artwork, tabular};
 
 use super::Tick;
 use crate::screens::settings::SettingsView;
-use crate::shared::{provider_brand, provider_logo};
 
 /// The face Discord's cards are set in here.
 const FONT: &str = "Inter";
@@ -44,10 +43,9 @@ const BUTTON_TEXT: u32 = 0xffffff;
 /// mark in black on white.
 const APP_ICON: u32 = 0xffffff;
 const APP_MARK: u32 = 0x000000;
-/// The badge's disc is the provider's own colour with its mark in white on it.
-const BADGE_MARK: u32 = 0xffffff;
-/// The disc of the play or pause image that stands in for the badge when it is off.
-const STATE_DISC: u32 = 0x000000;
+/// The play or pause image: a white disc with the mark filled in dark, as uploaded to Discord.
+const STATE_DISC: u32 = 0xffffff;
+const STATE_MARK: u32 = 0x000000;
 /// How wide the card stands and how far its content sits from its edge.
 const CARD_WIDTH: Pixels = px(372.);
 const CARD_PAD: Pixels = px(12.);
@@ -58,13 +56,13 @@ const SURFACE_PAD: Pixels = px(20.);
 const ART: Pixels = px(120.);
 const ART_RADIUS: Pixels = px(8.);
 const ART_GAP: Pixels = px(12.);
-/// The provider badge, the ring of card colour around it, and how far it hangs past the art.
+/// The play state image, the ring of card colour around it, and how far it hangs past the art.
 const BADGE_SIZE: Pixels = px(32.);
 const BADGE_RING: Pixels = px(4.);
 const BADGE_OVERHANG: Pixels = px(4.);
 /// Maple's mark on the application icon, as a share of the icon.
 const APP_MARK_SHARE: f32 = 0.56;
-/// A provider's mark on the badge, as a share of the badge.
+/// The play or pause mark, as a share of its image.
 const BADGE_MARK_SHARE: f32 = 0.5;
 /// Discord's type sizes: the header, the title, the artist and album lines, the times and the
 /// buttons.
@@ -132,7 +130,6 @@ pub(in crate::screens::settings) fn preview(
     let paused = playback.track().is_some() && !playback.wants_playing();
     let on = settings.discord_presence();
     let name = settings.discord_name();
-    let badge = settings.discord_badge();
     let hidden = settings.discord_without_details();
     let maple_button = settings.discord_maple_button();
     let provider_button = settings.discord_provider_button();
@@ -188,10 +185,6 @@ pub(in crate::screens::settings) fn preview(
         true => None,
         false => sample.large_cover(cx),
     };
-    let badge = badge
-        .then_some(provider)
-        .flatten()
-        .map(|(slug, name, _)| (slug, name));
     let mut buttons = Vec::new();
     if provider_button
         && !hidden
@@ -238,7 +231,7 @@ pub(in crate::screens::settings) fn preview(
                 .flex()
                 .items_center()
                 .gap(ART_GAP)
-                .child(image(art, badge, paused, cx))
+                .child(image(art, paused))
                 .child(details(title, artist, album, timing)),
         )
         .when(!buttons.is_empty(), |card| {
@@ -279,16 +272,9 @@ pub(in crate::screens::settings) fn preview(
     )
 }
 
-/// The large image with the provider's badge at its bottom right, or Maple's application
-/// icon when the status carries no art, as Discord falls back to it. The badge, given as the
-/// provider's slug and name, reads to screen readers as an image named after the provider.
-/// Without it the play or pause image for `paused` takes its place, as on the status.
-fn image(
-    art: Option<String>,
-    badge: Option<(&'static str, &'static str)>,
-    paused: bool,
-    cx: &gpui::App,
-) -> Div {
+/// The large image with the play or pause image for `paused` at its bottom right, or Maple's
+/// application icon when the status carries no art, as Discord falls back to it.
+fn image(art: Option<String>, paused: bool) -> Div {
     let picture = match art {
         Some(url) => Artwork::new(Some(url))
             .size(ART)
@@ -316,22 +302,14 @@ fn image(
         .size(ART)
         .child(picture)
         .child({
-            let (label, disc, mark) = match badge {
-                Some((slug, name)) => (
-                    SharedString::from(name),
-                    provider_brand(slug, cx),
-                    provider_logo(slug),
+            let (label, mark) = match paused {
+                true => (
+                    t!("settings-discord-preview-paused"),
+                    "icons/pause-filled.svg",
                 ),
-                None => (
-                    match paused {
-                        true => t!("settings-discord-preview-paused"),
-                        false => t!("settings-discord-preview-playing"),
-                    },
-                    rgb(STATE_DISC).into(),
-                    match paused {
-                        true => "icons/pause.svg",
-                        false => "icons/play.svg",
-                    },
+                false => (
+                    t!("settings-discord-preview-playing"),
+                    "icons/play-filled.svg",
                 ),
             };
             let outer = BADGE_SIZE + BADGE_RING * 2.;
@@ -353,12 +331,12 @@ fn image(
                         .items_center()
                         .justify_center()
                         .rounded_full()
-                        .bg(disc)
+                        .bg(rgb(STATE_DISC))
                         .child(
                             svg()
                                 .path(icons::path(mark))
                                 .size(BADGE_SIZE * BADGE_MARK_SHARE)
-                                .text_color(rgb(BADGE_MARK)),
+                                .text_color(rgb(STATE_MARK)),
                         ),
                 )
         })
