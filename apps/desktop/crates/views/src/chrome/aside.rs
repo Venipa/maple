@@ -22,16 +22,15 @@ use state::{
 };
 use ui::{
     ActiveTheme as _, Avatar, Button, Card, DraggedPin, Edge, Glowing as _, Initials, Motion,
-    Motioned as _, PREFETCH_REACH, Pin, Pinnable as _, Popup, Scrollbar, Scroller, Spot, Springs,
-    Switch, Tails as _, Text, Vacancy, drop_gap, drop_marker, ease_out_cubic, ease_out_expo,
-    eyebrow, faint, mix, prefetch, snapped, vacant,
+    Motioned as _, PREFETCH_REACH, Picker, Pin, Pinnable as _, Popovers, Popup, Scrollbar,
+    Scroller, Spot, Springs, Switch, Tails as _, Text, Vacancy, drop_gap, drop_marker,
+    ease_out_cubic, ease_out_expo, eyebrow, faint, mix, prefetch, snapped, vacant,
 };
 use unicode_bidi::{BidiClass, Direction};
 
 use crate::chrome::{Chrome, section_label};
 use crate::shared::menus::ItemMenu;
 use crate::shared::pins::Pinned as _;
-use crate::shared::playlist_editor::{Edit, PlaylistEditor};
 use crate::shared::{effects, quiet};
 
 const QUEUE: &str = "queue";
@@ -234,6 +233,8 @@ pub(crate) struct Aside {
     drawn: std::time::Instant,
     context_menu: Option<ContextMenuState>,
     track_menu: ItemMenu,
+    /// The Save button's playlist menu.
+    popovers: Popovers,
     drop_gap: Option<usize>,
     scroll: UniformListScrollHandle,
     scrollbar: Entity<Scrollbar>,
@@ -347,6 +348,7 @@ impl Aside {
             drawn: std::time::Instant::now(),
             context_menu: None,
             track_menu: ItemMenu::new(playlist_scrollbar, cx),
+            popovers: Popovers::default(),
             drop_gap: None,
             scroll,
             scrollbar,
@@ -1027,9 +1029,9 @@ impl Aside {
             .when(saveable, |this| this.child(self.save_button(cx)))
     }
 
-    /// The small "Save" action beside the source line: asks for a name and saves the queue,
-    /// without the suggestions, as a playlist.
-    fn save_button(&self, cx: &mut Context<Self>) -> Button {
+    /// The small "Save" action beside the source line: the Add to playlist menu for the queue,
+    /// without the suggestions, which also offers a new playlist.
+    fn save_button(&self, cx: &mut Context<Self>) -> Picker {
         let queue = self.playback.read(cx).shown_queue(cx);
         let sections = queue.sections.clone();
         let ids: Vec<String> = (0..sections.past)
@@ -1039,23 +1041,19 @@ impl Aside {
             .filter(|&at| queue.kind(at, cx) != Some(state::QueueKind::Suggested))
             .filter_map(|at| queue.track(at, cx)?.id)
             .collect();
-        Button::new("save-queue")
-            .outline()
-            .small()
-            .icon("icons/list-plus.svg")
-            .label(t!("queue-save"))
+        let this = cx.weak_entity();
+        Picker::plain("save-queue", &self.popovers, t!("queue-save"))
             .tooltip("queue-save-tip")
             .disabled(ids.is_empty())
-            .on_click(move |_, window, cx| {
-                PlaylistEditor::open(
-                    Edit::Create {
-                        addition: state::Addition::Tracks(ids.clone()),
-                        shelf: Shelf::Streaming,
-                    },
-                    window,
-                    cx,
-                );
+            .on_open(move |_, _, cx| {
+                this.update(cx, |this, cx| this.track_menu.reset(cx)).ok();
             })
+            .menu(self.track_menu.playlist_rows(
+                state::Addition::Tracks(ids),
+                Shelf::Streaming,
+                Vec::new(),
+                cx,
+            ))
     }
 
     /// The divider between the queue and the songs Autoplay would add: an infinity mark, what

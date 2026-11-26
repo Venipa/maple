@@ -204,7 +204,7 @@ impl ItemMenu {
     /// A playlist holding every named track is checked, and picking it takes the tracks out
     /// again with the menu left open. An album is never checked, since its tracks are only read
     /// once it is added, and picking a playlist for it closes the menu.
-    fn playlist_rows(
+    pub(crate) fn playlist_rows(
         &self,
         addition: Addition,
         shelf: Shelf,

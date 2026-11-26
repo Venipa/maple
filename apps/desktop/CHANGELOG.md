@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Save in the expanded player's Up next opens the Add to playlist menu, so the queue can go into a playlist you have or a new one.
+
 ## [1.0.3] - 2026-11-26
 
 ### Changed
