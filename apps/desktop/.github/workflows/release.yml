@@ -115,15 +115,6 @@ jobs:
           if [ -n "$NIGHTLY" ]; then
             export MAPLE_VERSION="$NIGHTLY" MAPLE_CHANNEL=nightly MAPLE_COMMIT="$GITHUB_SHA"
           fi
-          # A tag push stamps its number into every crate, so the binary reports the tag even
-          # when the workspace version was not bumped before tagging.
-          if [ -z "$NIGHTLY" ] && [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            number="${GITHUB_REF_NAME#v}"
-            [[ "$number" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]] \
-              || { echo "tag $GITHUB_REF_NAME is not a version" >&2; exit 1; }
-            sed -i.bak "s/^version = \".*\"/version = \"$number\"/" Cargo.toml && rm Cargo.toml.bak
-            cargo update --workspace
-          fi
           cargo build --release --locked --package maple --target "$TARGET"
 
       - name: reuse the released executable
