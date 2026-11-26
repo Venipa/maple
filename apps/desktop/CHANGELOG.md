@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-11-26
+
+### Changed
+
+- Maple's links and notices point at its own repository.
+
 ## [1.0.2] - 2026-11-26
 
 ### Added
@@ -54,5 +60,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Music videos start sooner when you switch to Video partway through a song, buffer further ahead, and the Song | Video choice is remembered for later songs and after a restart.
 - Reopening the expanded player shows the playing video at once instead of loading it again. Loading shows the cover under a see-through accent overlay with corners that follow your Corners setting, and a stalled video keeps its picture with only a small spinner over it.
 
-[unreleased]: https://github.com/Venipa/maple/compare/v1.0.2...HEAD
+[unreleased]: https://github.com/Venipa/maple/compare/v1.0.3...HEAD
+[1.0.3]: https://github.com/Venipa/maple/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/Venipa/maple/releases/tag/v1.0.2
