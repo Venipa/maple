@@ -196,3 +196,15 @@ Owner: allow video playback; audio stays first; video only with an account. Rese
 
 ## Home layout (owner picks 2026-11-21, mockup F:\tmp\ytm-maple-rs\.superpowers\brainstorm\32789-1795250559\content\home-layout.html)
 - 1D greeting + chips + tonal tiles; 2B Quick picks frameless 4-row columns scrolling sideways, next column peeks, play on hover; 3A shelves stay carousels with arrows; 4B chip row pinned under title bar (All, Local files, moods; parse mood chips from home feed). Status: done (ytmusic parse::chips + test, music HomeChip/home_paged(chip), state HomeFilter/select/chips/recent, views home/mod.rs greeting+tiles+picks Rail+TabBar chips, ui tabs.rs chip fades). Deviations: tiles are Favorites + listen-again items, so Quick picks drop the listen-again rows; chip row hidden when only All applies (signed out, no local folder); Quick picks hidden under a mood with no picks; greeting has 3 parts (night counts as evening). Needs a dx restart (struct layouts, ytmusic path dep).
+
+## Subscribe to artists
+
+Mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\40567-1795712323\content\artist-subscribe.html`. **Picked 1B 2AB 3A**: the artist page's heart becomes a "Subscribe · 3.4M" / "Subscribed · 3.4M" pill and the subscriber count leaves the meta line; search artist rows and single-artist album and song pages get a small Subscribe pill; artist menus show a Subscribe tile instead of the heart. Subscribing is the existing `Library::toggle_artist` / `set_artist_saved` (YouTube Music channel subscription, listed in Favorites and Subscriptions).
+
+| Item | Status |
+|---|---|
+| Save in Up next opens Add to playlist | done (`7c255af`) |
+| 1B artist page pill | built, unverified in the app (`shared/subscribe.rs`) |
+| 2A search artist rows | built, unverified in the app (`shared/subscribe.rs`) |
+| 2B album + song pages | built, unverified in the app (`shared/subscribe.rs`) |
+| 3A artist menu tile | built, unverified in the app (`shared/subscribe.rs`) |

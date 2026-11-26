@@ -24,6 +24,7 @@ use ui::{
 };
 
 use crate::shared::menus::{album_menu, playlist_menu};
+use crate::shared::subscribe::credited;
 use crate::shared::trouble;
 
 use crate::chrome::tools::{self, Sliders};
@@ -470,6 +471,10 @@ impl DetailView {
         };
 
         let mut strip = HeroMetaStrip::new();
+        let subscribe = match kind {
+            Collection::Album => credited("detail-subscribe", &artist_refs, cx),
+            Collection::Playlist => None,
+        };
         if let Some(artist) = artist {
             strip = strip.item(cells::artist_links(
                 "detail-artist",
@@ -477,6 +482,9 @@ impl DetailView {
                 artist,
                 muted,
             ));
+        }
+        if let Some(pill) = subscribe {
+            strip = strip.item(pill);
         }
         if let Some(owner) = owner {
             strip = strip.item(

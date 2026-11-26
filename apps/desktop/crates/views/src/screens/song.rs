@@ -20,6 +20,7 @@ use crate::shared::hero::{
 };
 use crate::shared::menus::ItemMenu;
 use crate::shared::pins::Pinned as _;
+use crate::shared::subscribe::credited;
 use crate::shared::trouble;
 
 const PANEL: Pixels = px(300.);
@@ -114,6 +115,9 @@ impl SongView {
             track.artists.clone(),
             theme.muted_foreground,
         ));
+        if let Some(pill) = credited("song-subscribe", &track.artist_refs, cx) {
+            meta = meta.item(pill);
+        }
         if let Some(release) = release {
             meta = meta.text(release);
         }

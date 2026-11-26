@@ -136,10 +136,6 @@ login-profile-detail = Bu hesapta birden fazla profil var. Maple'nın kullanaca�
 login-or = veya
 login-choose-title = { $provider } oturumu aç
 login-choose-detail = { $provider } için oturum açma yolunu seç.
-artist-followers = { $count ->
-    [one] { $value } takipçi
-   *[other] { $value } takipçi
-}
 artist-favorite-songs = Favori şarkıların
 artist-favorite-songs-count = { $count ->
     [one] Favorilerinde { $count } şarkı

@@ -37,9 +37,6 @@ artist-eyebrow = Artis
 artist-monthly-listeners = { $count ->
    *[other] { $value } pendengar bulanan
 }
-artist-followers = { $count ->
-   *[other] { $value } pengikut
-}
 artist-popular = Populer
 artist-popular-eyebrow = Jelajahi karya artis ini
 artist-popular-empty = Belum ada lagu yang tersedia dari artis ini

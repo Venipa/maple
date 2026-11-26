@@ -14,13 +14,13 @@ use crate::shared::blend::Joined;
 use crate::shared::cells;
 use i18n::t;
 use music::{SavedArtist, Track};
-use state::{AppSettings, ArtistDetail, Maple, Origin, Playback, Shelf};
+use state::{AppSettings, ArtistDetail, Maple, Origin, Playback};
 use ui::ActiveTheme as _;
 use ui::Listing as _;
 use ui::{
     Artwork, Button, Card, Deck, MIN_CONTENT, Modal, Mode, Pending, Picker, Pin, PinKind, Popovers,
     Popup, Scrollbar, Scroller, TableDelegate, TableEvent, TableState, Text, effects, scrolled,
-    snapped, spoken, table,
+    snapped, table,
 };
 
 use crate::chrome::tools;
@@ -34,6 +34,7 @@ use crate::shared::menus::{ItemMenu, artist_menu};
 use crate::shared::page;
 use crate::shared::picks::{Picks, Shape};
 use crate::shared::shelves::{Rail, RailSpec};
+use crate::shared::subscribe::subscribe_button;
 use crate::shared::tracks::{PlaybackStatus, TrackSource, Tracks, drop_picked, playback_status};
 use crate::shared::trouble;
 
@@ -351,10 +352,6 @@ impl ArtistView {
                 let value = cells::count(count);
                 t!("artist-monthly-listeners", count = count, value = &value)
             });
-        let followers = artist.and_then(|artist| artist.followers).map(|count| {
-            let value = cells::count(count);
-            t!("artist-followers", count = count, value = &value)
-        });
         let overflow = self.saved_artist(cx).map(|artist| {
             Picker::icon("artist-overflow", &self.popovers, "icons/ellipsis.svg")
                 .tooltip("common-more")
@@ -382,7 +379,7 @@ impl ArtistView {
                 )
                 .load_origin(self.playing_from(cx)),
             )
-            .children(self.favorite_button(cx))
+            .children(self.subscribe_button(cx))
             .children(overflow);
 
         let cover = artist.and_then(|artist| artist.cover_large.clone());
@@ -412,8 +409,8 @@ impl ArtistView {
             .cover(cover)
             .cover_away(self.cover_viewer.read(cx).is_open())
             .when_some(view_cover, |hero, on_cover| hero.on_cover_click(on_cover))
-            .when(listeners.is_some() || followers.is_some(), |hero| {
-                hero.meta(artist_meta(listeners, followers))
+            .when_some(listeners, |hero, listeners| {
+                hero.meta(HeroMetaStrip::new().text(listeners))
             })
             .actions(actions)
             .circle()
@@ -544,48 +541,10 @@ impl ArtistView {
         })
     }
 
-    fn favorite_button(&self, cx: &App) -> Option<Button> {
-        let theme = *cx.theme();
-        // A provider with no followed artists has nothing for this to toggle.
-        if !Maple::global(cx)
-            .session
-            .read(cx)
-            .capabilities()
-            .follow_artists
-        {
-            return None;
-        }
-        let library = Maple::global(cx).library.clone();
-        let target = self.saved_artist(cx)?;
-        let saved = library.read(cx).saved_artist(&target.id);
-
-        let heart = Button::new("artist-toggle-library")
-            .outline()
-            .icon(match saved {
-                true => "icons/heart-filled.svg",
-                false => "icons/heart.svg",
-            })
-            .tooltip(match saved {
-                true => "menu-remove-from-library",
-                false => "menu-add-to-library",
-            })
-            .disabled(library.read(cx).pending_artist(&target.id));
-
-        Some(
-            match saved {
-                true => heart.tint(theme.primary),
-                false => heart,
-            }
-            .on_click(move |_, _, cx| {
-                // Over a catalog the heart only unstars, so it is the way back and needs no toast.
-                library.update(cx, |library, cx| {
-                    match saved && !library.shape(Shelf::of(&target.id)).is_catalog() {
-                        true => library.toggle_artist(target.clone(), cx),
-                        false => library.heart_artist(target.clone(), cx),
-                    }
-                });
-            }),
-        )
+    /// The Subscribe pill, carrying the artist's subscriber count.
+    fn subscribe_button(&self, cx: &App) -> Option<Button> {
+        let count = self.detail.read(cx).artist()?.followers;
+        subscribe_button("artist-subscribe", self.saved_artist(cx)?, count, cx)
     }
 
     fn release_height(
@@ -1418,18 +1377,6 @@ impl Render for ArtistView {
 
 /// The facts under the artist's name: the listener count, then the follower count. The follower
 /// count takes its own id, so it keeps the same id whether or not a listener count is shown.
-fn artist_meta(listeners: Option<SharedString>, followers: Option<SharedString>) -> HeroMetaStrip {
-    let strip = HeroMetaStrip::new();
-    let strip = match listeners {
-        Some(listeners) => strip.text(listeners),
-        None => strip,
-    };
-    match followers {
-        Some(followers) => strip.item(spoken("artist-followers", followers)),
-        None => strip,
-    }
-}
-
 fn release_gap(window: &Window) -> Pixels {
     snapped(window.rem_size() * 1.5, window)
 }

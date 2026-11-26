@@ -38,10 +38,6 @@ artist-monthly-listeners = { $count ->
     [one] 월별 리스너 { $value }명
    *[other] 월별 리스너 { $value }명
 }
-artist-followers = { $count ->
-    [one] 팔로워 { $value }명
-   *[other] 팔로워 { $value }명
-}
 artist-popular = 인기 곡
 artist-popular-eyebrow = 이 아티스트 둘러보기
 artist-popular-empty = 이 아티스트의 재생 가능한 곡이 아직 없습니다.

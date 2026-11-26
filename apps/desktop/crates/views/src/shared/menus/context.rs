@@ -19,6 +19,7 @@ use crate::shared::local;
 use crate::shared::pins::Pinned as _;
 use crate::shared::playlist_editor::{Edit, PlaylistEditor};
 use crate::shared::smart_playlist::{SmartEdit, SmartPlaylistEditor};
+use crate::shared::subscribe::subscribable;
 use crate::shared::tag_editor::TagEditor;
 
 /// The narrowest the menu of one song, album, artist or playlist gets, which is wide enough for
@@ -736,6 +737,21 @@ fn pin_tile(pin: Pin, cx: &App) -> Tile {
 }
 
 /// The heart tile, filled and lit while `saved`.
+fn subscribe_tile(subscribed: bool) -> Tile {
+    Tile::new(
+        "tile-subscribe",
+        match subscribed {
+            true => "icons/user-check.svg",
+            false => "icons/user-plus.svg",
+        },
+        match subscribed {
+            true => "artist-unsubscribe",
+            false => "artist-subscribe",
+        },
+    )
+    .active(subscribed)
+}
+
 fn heart_tile(saved: bool) -> Tile {
     Tile::new(
         "tile-favorite",
@@ -1036,26 +1052,21 @@ pub(crate) fn album_menu(
     )
 }
 
-/// The tiles of an artist menu: the follow heart where the provider can follow artists, and the
-/// pin.
+/// The tiles of an artist menu: Subscribe where the account can subscribe to the artist, and
+/// the pin.
 fn artist_tiles(artist: &SavedArtist, cx: &App) -> Vec<Tile> {
     let maple = Maple::global(cx);
-    let follow = maple
-        .session
-        .read(cx)
-        .capabilities()
-        .follow_artists
-        .then(|| {
-            let state = maple.library.read(cx);
-            let saved = state.saved_artist(&artist.id);
-            heart_tile(saved).when(!state.pending_artist(&artist.id), |tile| {
-                let artist = artist.clone();
-                tile.on_click(move |_, cx| {
-                    let library = Maple::global(cx).library.clone();
-                    library.update(cx, |library, cx| library.toggle_artist(artist.clone(), cx));
-                })
+    let follow = subscribable(&artist.id, cx).then(|| {
+        let state = maple.library.read(cx);
+        let saved = state.saved_artist(&artist.id);
+        subscribe_tile(saved).when(!state.pending_artist(&artist.id), |tile| {
+            let artist = artist.clone();
+            tile.on_click(move |_, cx| {
+                let library = Maple::global(cx).library.clone();
+                library.update(cx, |library, cx| library.toggle_artist(artist.clone(), cx));
             })
-        });
+        })
+    });
     follow
         .into_iter()
         .chain(artist.pin().map(|pin| pin_tile(pin, cx)))
