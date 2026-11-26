@@ -1,10 +1,11 @@
 use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{
-    Animation, AnimationExt as _, App, Context, Entity, Global, Render, SharedString,
+    Animation, AnimationExt as _, App, ClickEvent, Context, Entity, Global, Render, SharedString,
     StyleRefinement, Window, div, linear_color_stop, linear_gradient, px,
 };
 use i18n::t;
+use input::ToggleFullscreen;
 use router::{Destination, navigate};
 use state::{AppSettings, Maple, Playback, Queue, SideTab};
 use ui::{
@@ -27,6 +28,10 @@ const PAIR_GAP: f32 = 56.;
 const STACKED_SHARE: f32 = 0.4;
 /// How far below its place the player starts, as a share of its height, when it slides up.
 const RISE: f32 = 0.12;
+/// How far the fullscreen button sits in from the cover's bottom right corner.
+const BUTTON_INSET: f32 = 8.;
+/// The steps a cover larger than `COVER_MAX` is fetched in, in device pixels.
+const EDGE_STEP: u32 = 256;
 
 /// The views of the expanded player, in the order of its tabs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -228,7 +233,7 @@ impl ExpandedPlayer {
     ) -> impl IntoElement {
         let theme = *cx.theme();
         let shown = self.playback.read(cx).shown_track(cx);
-        let edge = (side * window.scale_factor()).ceil().as_f32() as u32;
+        let edge = cover_edge(side, window.scale_factor());
         let cover = shown
             .as_ref()
             .and_then(|track| track.cover.as_deref())
@@ -269,9 +274,39 @@ impl ExpandedPlayer {
                         this.child(
                             div()
                                 .id("expanded-artwork")
-                                .role(Role::Image)
-                                .aria_label(t!("fullscreen-artwork"))
+                                .role(Role::Button)
+                                .aria_label(t!("video-play-pause"))
+                                .cursor_pointer()
+                                // A double click toggles twice before it opens fullscreen, so
+                                // the play state comes out as it was.
+                                .on_click(|event: &ClickEvent, window, cx| {
+                                    let playback = Maple::global(cx).playback.clone();
+                                    playback.update(cx, |playback, cx| playback.toggle_play(cx));
+                                    if event.click_count() == 2 {
+                                        window.dispatch_action(Box::new(ToggleFullscreen), cx);
+                                    }
+                                })
                                 .child(Artwork::new(cover).size(side).corner_radius(theme.radius)),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .right(px(BUTTON_INSET))
+                                .bottom(px(BUTTON_INSET))
+                                .rounded((theme.radius - px(BUTTON_INSET)).max(gpui::Pixels::ZERO))
+                                .bg(theme.overlay)
+                                .text_color(theme.overlay_foreground)
+                                .child(
+                                    Button::new("expanded-fullscreen")
+                                        .ghost()
+                                        .small()
+                                        .icon("icons/maximize.svg")
+                                        .tooltip_above("player-fullscreen")
+                                        .on_click(|_, window, cx| {
+                                            cx.stop_propagation();
+                                            window.dispatch_action(Box::new(ToggleFullscreen), cx)
+                                        }),
+                                ),
                         )
                     })
                     .when(showing, |this| this.child(self.picture.clone())),
@@ -476,5 +511,17 @@ impl Render for ExpandedWash {
                 )
                 .into_any_element(),
         }
+    }
+}
+
+/// The edge, in device pixels, a cover drawn `side` wide is fetched at. It stays at the widest
+/// side-by-side cover and moves only in coarse steps above it, so resizing the window does not
+/// fetch, and flash, a new image on every frame.
+pub(crate) fn cover_edge(side: gpui::Pixels, scale: f32) -> u32 {
+    let edge = (side * scale).ceil().as_f32() as u32;
+    let floor = (COVER_MAX * scale).ceil() as u32;
+    match edge <= floor {
+        true => floor,
+        false => edge.div_ceil(EDGE_STEP) * EDGE_STEP,
     }
 }
