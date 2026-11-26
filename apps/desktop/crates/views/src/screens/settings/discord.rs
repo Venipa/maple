@@ -7,6 +7,9 @@ use ui::{Button, MenuItem, Picker, TabBar};
 use super::{Group, SettingsView, Slot};
 
 const DISCORD_NAME: &str = "discord-name";
+const DISCORD_PAUSE_TIMEOUT: &str = "discord-pause-timeout";
+/// The pause timeouts on offer, in seconds, 0 for never.
+const PAUSE_TIMEOUTS: [u32; 8] = [0, 30, 60, 120, 300, 600, 900, 1800];
 
 impl SettingsView {
     /// The Discord page. While the status is off only the master switch and the local files
@@ -15,14 +18,21 @@ impl SettingsView {
         let settings = self.settings.read(cx);
         let mut groups = vec![Group::untitled().rows([Slot::Discord])];
         if settings.discord_presence() {
+            // The timeout only counts while paused statuses are shown.
+            let timeout = settings
+                .discord_show_paused()
+                .then_some(Slot::DiscordPauseTimeout);
             groups.push(
-                Group::new("settings-group-status", "icons/radio.svg").rows([
-                    Slot::DiscordName,
-                    Slot::DiscordShowPaused,
-                    Slot::DiscordBadge,
-                    Slot::DiscordUploadCovers,
-                    Slot::DiscordAnonymous,
-                ]),
+                Group::new("settings-group-status", "icons/radio.svg").rows(
+                    [Slot::DiscordName, Slot::DiscordShowPaused]
+                        .into_iter()
+                        .chain(timeout)
+                        .chain([
+                            Slot::DiscordBadge,
+                            Slot::DiscordUploadCovers,
+                            Slot::DiscordAnonymous,
+                        ]),
+                ),
             );
             groups.push(
                 Group::new("settings-discord-buttons", "icons/link.svg")
@@ -86,6 +96,37 @@ impl SettingsView {
                 .update(cx, |settings, cx| settings.set_discord_show_paused(!on, cx));
         }))
         .into_any_element()
+    }
+
+    pub(super) fn discord_pause_timeout_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chosen = self
+            .settings
+            .read(cx)
+            .discord_pause_timeout()
+            .map_or(0, |timeout| timeout.as_secs() as u32);
+
+        let picker = Picker::new(DISCORD_PAUSE_TIMEOUT, &self.popovers, timeout_label(chosen))
+            .width(Picker::NARROW)
+            .items(PAUSE_TIMEOUTS.map(|seconds| {
+                MenuItem::new(
+                    ("discord-pause-timeout", seconds as usize),
+                    timeout_label(seconds),
+                )
+                .selected(seconds == chosen)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.settings.update(cx, |settings, cx| {
+                        settings.set_discord_pause_timeout(seconds, cx)
+                    });
+                    cx.notify();
+                }))
+            }));
+
+        self.row(
+            t!("settings-discord-pause-timeout"),
+            picker
+                .name(t!("settings-discord-pause-timeout"))
+                .into_any_element(),
+        )
     }
 
     pub(super) fn discord_badge_row(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -185,5 +226,16 @@ impl SettingsView {
             ]);
 
         self.row(t!("settings-discord-buttons"), buttons.into_any_element())
+    }
+}
+
+/// How a pause timeout of `seconds` reads, in whole minutes from a minute up.
+fn timeout_label(seconds: u32) -> gpui::SharedString {
+    match seconds {
+        0 => t!("settings-discord-pause-never"),
+        seconds if seconds % 60 == 0 => {
+            t!("settings-discord-pause-minutes", count = seconds / 60)
+        }
+        seconds => t!("settings-discord-pause-seconds", count = seconds),
     }
 }

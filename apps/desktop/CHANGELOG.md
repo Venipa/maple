@@ -9,6 +9,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Settings > Discord > Disconnect when paused clears the status and disconnects from Discord once a track has stayed paused for the time you pick.
+- The Discord status shows a play or pause image in its corner when the provider badge is off.
 - Subscribe to artists from their page, from artist results in search and from the page of an album or song by a single artist. Artist menus show Subscribe in place of the heart.
 
 ### Changed

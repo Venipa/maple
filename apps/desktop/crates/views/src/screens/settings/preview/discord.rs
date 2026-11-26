@@ -9,8 +9,7 @@ use std::time::{Duration, Instant};
 use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, Hsla, Pixels, SharedString, Window, div, px, relative,
-    rgb, svg,
+    AnyElement, Context, Div, FontWeight, Pixels, SharedString, Window, div, px, relative, rgb, svg,
 };
 use i18n::t;
 use state::DiscordName;
@@ -47,6 +46,8 @@ const APP_ICON: u32 = 0xffffff;
 const APP_MARK: u32 = 0x000000;
 /// The badge's disc is the provider's own colour with its mark in white on it.
 const BADGE_MARK: u32 = 0xffffff;
+/// The disc of the play or pause image that stands in for the badge when it is off.
+const STATE_DISC: u32 = 0x000000;
 /// How wide the card stands and how far its content sits from its edge.
 const CARD_WIDTH: Pixels = px(372.);
 const CARD_PAD: Pixels = px(12.);
@@ -237,7 +238,7 @@ pub(in crate::screens::settings) fn preview(
                 .flex()
                 .items_center()
                 .gap(ART_GAP)
-                .child(image(art, badge, cx))
+                .child(image(art, badge, paused, cx))
                 .child(details(title, artist, album, timing)),
         )
         .when(!buttons.is_empty(), |card| {
@@ -281,7 +282,13 @@ pub(in crate::screens::settings) fn preview(
 /// The large image with the provider's badge at its bottom right, or Maple's application
 /// icon when the status carries no art, as Discord falls back to it. The badge, given as the
 /// provider's slug and name, reads to screen readers as an image named after the provider.
-fn image(art: Option<String>, badge: Option<(&'static str, &'static str)>, cx: &gpui::App) -> Div {
+/// Without it the play or pause image for `paused` takes its place, as on the status.
+fn image(
+    art: Option<String>,
+    badge: Option<(&'static str, &'static str)>,
+    paused: bool,
+    cx: &gpui::App,
+) -> Div {
     let picture = match art {
         Some(url) => Artwork::new(Some(url))
             .size(ART)
@@ -308,37 +315,52 @@ fn image(art: Option<String>, badge: Option<(&'static str, &'static str)>, cx: &
         .flex_none()
         .size(ART)
         .child(picture)
-        .when_some(badge, |this, (slug, name)| {
-            let brand: Hsla = provider_brand(slug, cx);
+        .child({
+            let (label, disc, mark) = match badge {
+                Some((slug, name)) => (
+                    SharedString::from(name),
+                    provider_brand(slug, cx),
+                    provider_logo(slug),
+                ),
+                None => (
+                    match paused {
+                        true => t!("settings-discord-preview-paused"),
+                        false => t!("settings-discord-preview-playing"),
+                    },
+                    rgb(STATE_DISC).into(),
+                    match paused {
+                        true => "icons/pause.svg",
+                        false => "icons/play.svg",
+                    },
+                ),
+            };
             let outer = BADGE_SIZE + BADGE_RING * 2.;
-            this.child(
-                div()
-                    .id("discord-preview-badge")
-                    .role(Role::Image)
-                    .aria_label(name)
-                    .absolute()
-                    .right(-BADGE_OVERHANG)
-                    .bottom(-BADGE_OVERHANG)
-                    .size(outer)
-                    .p(BADGE_RING)
-                    .rounded_full()
-                    .bg(rgb(CARD))
-                    .child(
-                        div()
-                            .size(BADGE_SIZE)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded_full()
-                            .bg(brand)
-                            .child(
-                                svg()
-                                    .path(icons::path(provider_logo(slug)))
-                                    .size(BADGE_SIZE * BADGE_MARK_SHARE)
-                                    .text_color(rgb(BADGE_MARK)),
-                            ),
-                    ),
-            )
+            div()
+                .id("discord-preview-badge")
+                .role(Role::Image)
+                .aria_label(label)
+                .absolute()
+                .right(-BADGE_OVERHANG)
+                .bottom(-BADGE_OVERHANG)
+                .size(outer)
+                .p(BADGE_RING)
+                .rounded_full()
+                .bg(rgb(CARD))
+                .child(
+                    div()
+                        .size(BADGE_SIZE)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .bg(disc)
+                        .child(
+                            svg()
+                                .path(icons::path(mark))
+                                .size(BADGE_SIZE * BADGE_MARK_SHARE)
+                                .text_color(rgb(BADGE_MARK)),
+                        ),
+                )
         })
 }
 
