@@ -30,6 +30,7 @@ use crate::shared::cards;
 use crate::shared::cells;
 use crate::shared::pins::Pinned as _;
 use crate::shared::shelves;
+use crate::shared::subscribe::subscribe_button;
 use crate::shared::trouble;
 
 const RAIL: Pixels = gpui::px(12.);
@@ -843,6 +844,19 @@ impl SearchView {
                 card.play(playing, play)
             })
             .when_some(HitMenu::of(hit), |card, target| card.menu(menu(target, me)))
+            .when_some(
+                match hit {
+                    Hit::Artist(artist) if artist.id.is_some() => subscribe_button(
+                        ("search-subscribe", place),
+                        artist_of(artist, cx),
+                        None,
+                        cx,
+                    )
+                    .map(Button::small),
+                    _ => None,
+                },
+                |card, pill| card.trailing(pill),
+            )
             .chosen(chosen)
             // The keyboard cursor stays on the container, so the chosen card claims
             // the active descendant while every card reports its seat in the list.

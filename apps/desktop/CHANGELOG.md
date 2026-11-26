@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Subscribe to artists from their page, from artist results in search and from the page of an album or song by a single artist. Artist menus show Subscribe in place of the heart.
+
 ### Changed
 
 - Save in the expanded player's Up next opens the Add to playlist menu, so the queue can go into a playlist you have or a new one.
