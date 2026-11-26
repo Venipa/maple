@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- Sessions and their settings are hidden unless the build or the environment turns them on with `MAPLE_SESSIONS`.
 - The Discord provider badge setting, since every track comes from YouTube Music.
 
 ### Added

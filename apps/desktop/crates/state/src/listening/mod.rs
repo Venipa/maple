@@ -24,6 +24,23 @@ use wire::{Reason, Reply, Request, Shared, VERSION};
 
 /// How many digits a session code has.
 pub const CODE_LENGTH: usize = 6;
+
+/// Turns Maple Sessions on, at build time or in the environment the app runs in. Any value but
+/// empty, `0` or `false` counts.
+const ENABLED: &str = "MAPLE_SESSIONS";
+
+/// Whether this build offers Maple Sessions: `MAPLE_SESSIONS` was set when it compiled or is set
+/// now, or `MAPLE_SESSION_SERVER` points it at a server. Without it the app shows nothing of
+/// Sessions, its settings included.
+pub fn sessions_enabled() -> bool {
+    static ENABLED_NOW: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED_NOW.get_or_init(|| {
+        let on = |value: &str| !matches!(value.trim(), "" | "0" | "false");
+        option_env!("MAPLE_SESSIONS").is_some_and(on)
+            || std::env::var(ENABLED).is_ok_and(|value| on(&value))
+            || std::env::var(server::VARIABLE).is_ok_and(|value| !value.trim().is_empty())
+    })
+}
 /// How many upcoming tracks are shared. The server keeps no more than this either.
 const UPCOMING: usize = 100;
 /// How far playback here may stray from the session's before it is moved back in step.
@@ -179,9 +196,10 @@ impl Listening {
         }
     }
 
-    /// Whether a session can be started or joined: a streaming provider is signed in.
+    /// Whether a session can be started or joined: Sessions is enabled and a streaming
+    /// provider is signed in.
     pub fn available(&self, cx: &App) -> bool {
-        self.session.read(cx).client().is_some()
+        sessions_enabled() && self.session.read(cx).client().is_some()
     }
 
     /// The session the listener is in.
@@ -201,7 +219,7 @@ impl Listening {
 
     /// Starts a session on the current provider. Its code shows once the server hands it out.
     pub fn start(&mut self, cx: &mut Context<Self>) {
-        if self.room.is_some() || self.asking {
+        if !sessions_enabled() || self.room.is_some() || self.asking {
             return;
         }
         let session = self.session.read(cx);
@@ -228,7 +246,7 @@ impl Listening {
     /// provider, and the app switches to it when another one is current.
     pub fn join(&mut self, code: &str, cx: &mut Context<Self>) {
         let code: String = code.chars().filter(char::is_ascii_digit).collect();
-        if code.len() != CODE_LENGTH || self.asking {
+        if !sessions_enabled() || code.len() != CODE_LENGTH || self.asking {
             return;
         }
         if self.room.as_ref().is_some_and(|room| room.code == code) {
@@ -287,7 +305,7 @@ impl Listening {
     }
 
     pub fn show_join(&mut self, shown: bool, cx: &mut Context<Self>) {
-        self.join_shown = shown;
+        self.join_shown = shown && sessions_enabled();
         cx.notify();
     }
 
