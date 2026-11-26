@@ -27,11 +27,7 @@ impl SettingsView {
                     [Slot::DiscordName, Slot::DiscordShowPaused]
                         .into_iter()
                         .chain(timeout)
-                        .chain([
-                            Slot::DiscordBadge,
-                            Slot::DiscordUploadCovers,
-                            Slot::DiscordAnonymous,
-                        ]),
+                        .chain([Slot::DiscordUploadCovers, Slot::DiscordAnonymous]),
                 ),
             );
             groups.push(
@@ -127,17 +123,6 @@ impl SettingsView {
                 .name(t!("settings-discord-pause-timeout"))
                 .into_any_element(),
         )
-    }
-
-    pub(super) fn discord_badge_row(&self, cx: &mut Context<Self>) -> AnyElement {
-        let on = self.settings.read(cx).discord_badge();
-
-        super::rows::switch_row("discord-badge", t!("settings-discord-badge"), on, cx)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.settings
-                    .update(cx, |settings, cx| settings.set_discord_badge(!on, cx));
-            }))
-            .into_any_element()
     }
 
     pub(super) fn artwork_for_local_files_row(&self, cx: &mut Context<Self>) -> AnyElement {

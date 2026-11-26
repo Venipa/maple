@@ -133,7 +133,6 @@ enum Slot {
     DiscordName,
     DiscordShowPaused,
     DiscordPauseTimeout,
-    DiscordBadge,
     DiscordUploadCovers,
     DiscordAnonymous,
     DiscordButtons,
@@ -987,10 +986,6 @@ impl SettingsView {
                 t!("settings-discord-pause-timeout"),
                 t!("settings-discord-pause-timeout-detail"),
             ),
-            Slot::DiscordBadge => (
-                t!("settings-discord-badge"),
-                t!("settings-discord-badge-detail"),
-            ),
             Slot::DiscordUploadCovers => (
                 t!("settings-discord-upload-covers"),
                 t!("settings-discord-upload-covers-detail"),
@@ -1122,7 +1117,6 @@ impl SettingsView {
             Slot::DiscordName => self.discord_name_row(cx),
             Slot::DiscordShowPaused => self.discord_show_paused_row(cx),
             Slot::DiscordPauseTimeout => self.discord_pause_timeout_row(cx),
-            Slot::DiscordBadge => self.discord_badge_row(cx),
             Slot::DiscordUploadCovers => self.discord_upload_covers_row(cx),
             Slot::ArtworkForLocal => self.artwork_for_local_files_row(cx),
             Slot::DiscordAnonymous => self.discord_anonymous_row(cx),

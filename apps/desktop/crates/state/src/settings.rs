@@ -399,7 +399,6 @@ struct Values {
     /// How many seconds a paused status stays up before Maple disconnects from Discord, 0 for
     /// as long as the track stays paused.
     discord_pause_timeout: u32,
-    discord_badge: bool,
     discord_without_details: bool,
     discord_maple_button: bool,
     discord_provider_button: bool,
@@ -720,7 +719,6 @@ impl Default for Values {
             discord_name: DiscordName::Maple,
             discord_show_paused: false,
             discord_pause_timeout: 0,
-            discord_badge: false,
             discord_without_details: false,
             discord_maple_button: true,
             discord_provider_button: true,
@@ -1137,11 +1135,6 @@ impl AppSettings {
     pub fn discord_pause_timeout(&self) -> Option<Duration> {
         (self.values.discord_pause_timeout > 0)
             .then(|| Duration::from_secs(self.values.discord_pause_timeout.into()))
-    }
-
-    /// Whether the Discord status carries the badge of the provider the track came from.
-    pub fn discord_badge(&self) -> bool {
-        self.values.discord_badge
     }
 
     /// Whether the Discord status leaves the track out and only says that music is playing.
@@ -1825,11 +1818,6 @@ impl AppSettings {
     /// Sets how many seconds a paused status stays up, 0 for no limit.
     pub fn set_discord_pause_timeout(&mut self, seconds: u32, cx: &mut Context<Self>) {
         self.values.discord_pause_timeout = seconds;
-        self.schedule_save(cx);
-    }
-
-    pub fn set_discord_badge(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        self.values.discord_badge = enabled;
         self.schedule_save(cx);
     }
 

@@ -227,8 +227,6 @@ settings-discord-pause-minutes = { $count ->
     [one] { $count } minute
    *[other] { $count } minutes
 }
-settings-discord-badge = Show the provider badge
-settings-discord-badge-detail = Mark the status with a small icon of the service the track came from
 settings-discord-anonymous = Hide details
 settings-discord-anonymous-detail = Say only that music is playing, without the title, artist or artwork
 settings-discord-buttons = Buttons
