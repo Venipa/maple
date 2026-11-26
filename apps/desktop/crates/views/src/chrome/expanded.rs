@@ -30,6 +30,8 @@ const STACKED_SHARE: f32 = 0.4;
 const RISE: f32 = 0.12;
 /// How far the fullscreen button sits in from the cover's bottom right corner.
 const BUTTON_INSET: f32 = 8.;
+/// How long the fullscreen button takes to fade in and out as the pointer meets the cover.
+const BUTTON_FADE: std::time::Duration = std::time::Duration::from_millis(140);
 /// The steps a cover larger than `COVER_MAX` is fetched in, in device pixels.
 const EDGE_STEP: u32 = 256;
 
@@ -255,6 +257,10 @@ impl ExpandedPlayer {
             }
         };
         let pictured = showing;
+        let fade = window.use_keyed_state("expanded-cover-hover", cx, |_, _| {
+            ui::HoverFade::new(BUTTON_FADE)
+        });
+        let lit = fade.update(cx, |fade, cx| fade.level(window, cx));
 
         div()
             .flex()
@@ -267,9 +273,11 @@ impl ExpandedPlayer {
             .children(video::switch(cx))
             .child(
                 div()
+                    .id("expanded-cover")
                     .relative()
                     .w(slot.0)
                     .h(slot.1)
+                    .on_hover(move |hovered, _, cx| fade.update(cx, |fade, _| fade.set(*hovered)))
                     .when(!pictured, |this| {
                         this.child(
                             div()
@@ -288,26 +296,33 @@ impl ExpandedPlayer {
                                 })
                                 .child(Artwork::new(cover).size(side).corner_radius(theme.radius)),
                         )
-                        .child(
-                            div()
-                                .absolute()
-                                .right(px(BUTTON_INSET))
-                                .bottom(px(BUTTON_INSET))
-                                .rounded((theme.radius - px(BUTTON_INSET)).max(gpui::Pixels::ZERO))
-                                .bg(theme.overlay)
-                                .text_color(theme.overlay_foreground)
-                                .child(
-                                    Button::new("expanded-fullscreen")
-                                        .ghost()
-                                        .small()
-                                        .icon("icons/maximize.svg")
-                                        .tooltip_above("player-fullscreen")
-                                        .on_click(|_, window, cx| {
-                                            cx.stop_propagation();
-                                            window.dispatch_action(Box::new(ToggleFullscreen), cx)
-                                        }),
-                                ),
-                        )
+                        // The button shows only while the pointer is over the cover.
+                        .when(lit > 0., |this| {
+                            this.child(
+                                div()
+                                    .absolute()
+                                    .opacity(lit)
+                                    .right(px(BUTTON_INSET))
+                                    .bottom(px(BUTTON_INSET))
+                                    .rounded(
+                                        (theme.radius - px(BUTTON_INSET)).max(gpui::Pixels::ZERO),
+                                    )
+                                    .bg(theme.overlay)
+                                    .text_color(theme.overlay_foreground)
+                                    .child(
+                                        Button::new("expanded-fullscreen")
+                                            .ghost()
+                                            .small()
+                                            .icon("icons/maximize.svg")
+                                            .tooltip_above("player-open-fullscreen")
+                                            .on_click(|_, window, cx| {
+                                                cx.stop_propagation();
+                                                window
+                                                    .dispatch_action(Box::new(ToggleFullscreen), cx)
+                                            }),
+                                    ),
+                            )
+                        })
                     })
                     .when(showing, |this| this.child(self.picture.clone())),
             )

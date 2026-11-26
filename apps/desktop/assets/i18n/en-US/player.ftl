@@ -28,6 +28,7 @@ player-previous = Previous track
 player-next = Next track
 player-fullscreen = Now playing
 player-fullscreen-leave = Leave Now playing
+player-open-fullscreen = Fullscreen
 player-time-left = -{ $time }
 player-time-left-spoken = { $time } left
 devices-jam-host = Host
