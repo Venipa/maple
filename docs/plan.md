@@ -251,6 +251,6 @@ Built on branch `feat/fumadocs-site`, merged to master when the whole site is po
 | Phase | Status |
 |---|---|
 | S. Scaffold: TanStack Start + Fumadocs in `apps/web`, Cloudflare Worker target, Maple tokens light/dark, header/footer | done | `4f894db` `b5d3c76` |
-| D. Port: 16 docs pages to MDX, changelog from `apps/desktop/CHANGELOG.md`, FAQ, themes gallery + submit + durable objects, search | open |
+| D. Port: 16 docs pages to MDX, changelog from `apps/desktop/CHANGELOG.md`, FAQ, themes gallery + submit + durable objects, search | done (docs, changelog, faq, themes, submit, worker paths, theme workflows). Open: `/themes/shot` and the theme preview render a stand-in window, so `theme-shots.yml` is disabled until the landing app mock is wired in | `905a2ce` `1011712` `8068001` `31486bd` `3aa11a7` |
 | L. Landing 1A + release fetcher 2A (dev: GitHub answers cached on disk ~1 h via a dev-only server route, owner request; prod: browser → api.github.com) (taste-skill gate: lint + inspect at 1440/768/390) | open |
 | M. Merge: delete the Svelte site, CI web job, deploy check | open |
