@@ -314,3 +314,13 @@ Picked **1A 2A**.
 |---|---|---|
 | 1 Hero | A: the page is the player. The mark as the cover, the headline as the title, a full-width seek bar on the page's scroll timeline (elapsed time kept by a small rAF script), Download as the play button. The mockup's "Now playing" label was left out (no eyebrows) | done `9dfc318` |
 | 2 Navbar | A: floating #171717 island, 64rem wide, 8px from the top, 14px corners concentric with 8px controls; search as an icon; Download at its end on every page (latest release off the landing). Docs island reordered to match | done `7a06a6f` |
+
+### Landing flow round 6 (owner picks 2026-12-05, mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-landing-flow.html`)
+
+Owner: round 5 "looks bad, player doesn't look like a player, navbar not animated". Picked **1A 2A+2C 3B**.
+
+| Row | Pick | Status |
+|---|---|---|
+| 1 First screen | A: the page is a queue. Maple's real player bar docked at the bottom of the landing; each section is a track (title, "n of 7"), seek = place in the page, previous/next jump sections, Download on the right. Hero = big headline + sentence + Download over the app window | done |
+| 2 Navbar motion | A: plain bar at the top that settles into the island once scrolled (background layer, transform/opacity), plus C: a chip that follows the pointer over the links and rests on the current page | done |
+| 3 Between sections | B: alternating full-bleed #0a0a0a / #171717 fields, 19px running text in full ink, one section rhythm, pictures revealed with a clip as they arrive | done |

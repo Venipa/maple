@@ -93,21 +93,83 @@ body {
 /* The header is a floating island: a #171717 bar inset from the page edges, 14px corners
    concentric with the 8px controls 6px inside it. Sticky, so it rides along as you scroll. */
 #nd-nav {
-	padding: 8px var(--gutter) 0;
+	/* The island overhangs the page column by its own 14px padding, so the wordmark lines up with the page's text. */
+	padding: 8px max(8px, calc(var(--gutter) - 14px)) 0;
+	overflow-x: clip;
 	pointer-events: none;
 }
 
 #nd-nav > div {
+	position: relative;
+	isolation: isolate;
 	pointer-events: auto;
-	max-width: 64rem;
+	max-width: calc(var(--page-width) - 2 * var(--gutter) + 28px);
 	margin-inline: auto;
 	border: 0;
 	border-radius: 14px;
 	backdrop-filter: none;
+	background: none;
+}
+
+/* The island's fill is its own layer: at the top of a page it is spread wide and see-through, so the bar
+   reads as a plain bar on the page; once scrolled it draws in to the #171717 island (transform and opacity only). */
+#nd-nav > div::before,
+#nd-subnav > div::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: 0;
+	border-radius: 14px;
 	background: var(--color-fd-card);
+	opacity: 0;
+	transform: scale(1.06, 1.25);
+	transition:
+		opacity 240ms var(--ease-out),
+		transform 320ms var(--ease-out);
+}
+
+html[data-scrolled] #nd-nav > div::before,
+html[data-scrolled] #nd-subnav > div::before {
+	opacity: 1;
+	transform: none;
+}
+
+/* The chip under the current link, sliding to the one you point at. 32px tall in the 48px island: an 8px
+   inset, so 14px - 8px = 6px corners. */
+.nav-chip {
+	position: absolute;
+	z-index: 0;
+	top: 0;
+	left: 0;
+	height: 2rem;
+	border-radius: 6px;
+	background: var(--color-fd-secondary);
+	pointer-events: none;
+	opacity: 0;
+	transition:
+		transform 220ms var(--ease-out),
+		width 220ms var(--ease-out),
+		opacity 160ms ease;
+}
+
+.nav-chip[data-instant] {
+	transition: opacity 160ms ease;
+}
+
+/* Styled by selector, not by the class NavMotion adds, so the server-rendered header already has its final layout. */
+#nd-nav nav a[href^='/']:not(.nav-dl):not([href='/']),
+#nd-subnav > div a[href^='/']:not(.nav-dl):not([href='/']) {
+	position: relative;
+	z-index: 1;
+	display: inline-flex;
+	align-items: center;
+	height: 2rem;
+	padding-inline: 0.625rem;
+	border-radius: 6px;
 }
 
 #nd-nav nav {
+	position: relative;
 	height: 3rem;
 	padding-inline: 14px 6px;
 }
@@ -155,12 +217,14 @@ body {
 }
 
 #nd-subnav > div {
+	position: relative;
+	isolation: isolate;
 	height: 3rem;
 	align-items: center;
 	border: 0;
 	border-radius: 14px;
 	padding-inline: 14px 6px;
-	background: var(--color-fd-card);
+	background: none;
 }
 
 #nd-subnav > div > button:has(kbd) {
@@ -501,19 +565,18 @@ html {
 
 /* Same order in the docs island as on every other page: links after the name, then search, the switch and Download on the right. */
 @media (min-width: 64rem) {
-	#nd-subnav > div > div:first-child {
+	#nd-subnav > div > div:first-of-type {
 		flex: none;
 		margin-right: 1rem;
 	}
 
-	#nd-subnav > div > div:last-child,
-	#nd-subnav > div > div:last-child > div:first-child {
+	#nd-subnav > div > div:last-of-type,
+	#nd-subnav > div > div:last-of-type > div:first-of-type {
 		display: contents;
 	}
 
-	#nd-subnav > div > div:last-child > div:first-child > a {
+	#nd-subnav > div > div:last-of-type > div:first-of-type > a {
 		order: 1;
-		margin-inline: 0.5rem;
 	}
 
 	#nd-subnav > div > button:has(kbd) {
@@ -521,12 +584,24 @@ html {
 		margin-left: auto;
 	}
 
-	#nd-subnav > div > div:last-child > div:last-child {
+	#nd-subnav > div > div:last-of-type > div:last-of-type {
 		order: 3;
 	}
 
-	#nd-subnav > div > div:last-child > div:first-child > a.nav-dl {
+	#nd-subnav > div > div:last-of-type > div:first-of-type > a.nav-dl {
 		order: 4;
 		margin-inline: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#nd-nav > div::before,
+	#nd-subnav > div::before {
+		transform: none;
+		transition: opacity 160ms ease;
+	}
+
+	.nav-chip {
+		transition: opacity 160ms ease;
 	}
 }

@@ -1,6 +1,7 @@
 import '@/components/landing/landing.css';
 import { AppWindow } from '@/components/app-mock/AppWindow';
 import { FilesCrop, LibraryCrop, SessionCrop, ThemeCrop, VideoCrop } from '@/components/app-mock/Crops';
+import { Icon } from '@/components/app-mock/icons';
 import { THEMES, type ThemeId } from '@/components/app-mock/palettes';
 import { SHOT_SIZE, SHOTS } from '@/components/landing/shots';
 import { useDownload, type DownloadState } from '@/lib/releases-hook';
@@ -8,7 +9,7 @@ import { osLabel, kindLabel, megabytes } from '@/lib/releases';
 import { baseOptions } from '@/lib/layout.shared';
 import { Link } from '@tanstack/react-router';
 import { HomeLayout } from 'fumadocs-ui/layouts/home';
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 const REPO = 'https://github.com/Venipa/maple';
 const DESKTOP = `${REPO}/blob/master/apps/desktop`;
@@ -64,14 +65,19 @@ export function Landing({ initial }: { initial?: DownloadState }) {
 		<div className="ml" ref={root}>
 			<div>
 				<Hero download={download} />
-				<Videos />
+				<div className="ml-tone">
+					<Videos />
+				</div>
 				<Library />
-				<Sessions />
+				<div className="ml-tone">
+					<Sessions />
+				</div>
 				<Themes />
 				<Steps download={download} />
 				<Faq />
 			</div>
 			<Footer />
+			<QueueBar download={download} />
 		</div>
 		</HomeLayout>
 	);
@@ -82,12 +88,9 @@ function DownloadButton({ download, id, hero }: { download: DownloadState; id?: 
 	const linux = download.visitor?.os === 'linux';
 	return (
 		<div className="ml-dl" id={id} data-h={hero ? 2 : undefined}>
-			<a className={hero ? 'ml-btn ml-play' : 'ml-btn'} href={download.href}>
-				{hero && <span className="ml-play-ico" aria-hidden="true" />}
-				<span className="ml-btn-text">
-					<span>{download.label}</span>
-					{download.detail && <small>{download.detail}</small>}
-				</span>
+			<a className="ml-btn" href={download.href}>
+				<span>{download.label}</span>
+				{download.detail && <small>{download.detail}</small>}
 			</a>
 			<p className="ml-quiet">
 				{download.others.length > 0 ? (
@@ -161,69 +164,148 @@ function Showcase() {
 function Hero({ download }: { download: DownloadState }) {
 	return (
 		<section className="ml-w ml-hero" aria-labelledby="top">
-			<div className="ml-np">
-				<div className="ml-cover" data-h="0" aria-hidden="true">
-					<img src="/maple-mark.svg" alt="" width={120} height={120} />
-				</div>
-				<div className="ml-np-text">
-					<h1 id="top" data-h="0">
-						YouTube Music and your files, together.
-					</h1>
-					<p className="ml-lead" data-h="1">
-						A free desktop player for Windows, macOS and Linux, written in Rust, with no browser inside.
-					</p>
-				</div>
-			</div>
-			<Seek />
+			<h1 id="top" data-h="0">
+				YouTube Music and your files, together.
+			</h1>
+			<p className="ml-lead" data-h="1">
+				A free desktop player for Windows, macOS and Linux, written in Rust, with no browser inside.
+			</p>
 			<DownloadButton download={download} id="download" hero />
 			<Showcase />
 		</section>
 	);
 }
 
-/** Length of the hero's "track"; the seek bar walks through it as the page scrolls. */
-const TRACK = 245;
+/** The landing's sections as the tracks of a queue, by the id of each heading. */
+const TRACKS = [
+	['top', 'YouTube Music and your files, together'],
+	['videos', 'Switch a song to its video'],
+	['library', 'One list for files and YouTube Music'],
+	['sessions', 'Listen together, in step'],
+	['themes', 'Themes are plain JSON files'],
+	['install', 'Three steps to a first song'],
+	['faq', 'Questions']
+] as const;
+/** The page as one 4:05 track; the seek bar walks through it as you scroll. */
+const LENGTH = 245;
+const ADVANCE = 7000;
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
-/** The player's seek bar across the hero. The fill and the handle follow the page's scroll through CSS
- *  (a scroll timeline, off the main thread); the script only keeps the elapsed time in step. Without either
- *  it simply rests at 1:48. */
-function Seek() {
+/** Maple's player bar, docked at the foot of the landing. The page is the queue: the bar names the section
+ *  you are in, previous and next jump between sections, play walks through them on its own until you
+ *  scroll, and the seek bar is your place in the page (click it to jump). */
+function QueueBar({ download }: { download: DownloadState }) {
+	const [at, setAt] = useState(0);
+	const [playing, setPlaying] = useState(false);
 	const elapsed = useRef<HTMLSpanElement>(null);
+	const fill = useRef<HTMLElement>(null);
+
 	useLayoutEffect(() => {
 		let frame = 0;
 		const tick = () => {
 			frame = 0;
 			const room = document.documentElement.scrollHeight - innerHeight;
-			const at = room > 0 ? scrollY / room : 0;
-			if (elapsed.current) elapsed.current.textContent = clock(TRACK * (0.06 + 0.94 * at));
+			const share = room > 0 ? Math.min(1, scrollY / room) : 0;
+			if (elapsed.current) elapsed.current.textContent = clock(LENGTH * share);
+			if (fill.current) fill.current.style.transform = `scaleX(${share})`;
+			let current = 0;
+			TRACKS.forEach(([id], index) => {
+				const heading = document.getElementById(id);
+				const top = heading?.closest('section')?.getBoundingClientRect().top ?? Infinity;
+				if (top <= innerHeight * 0.45) current = index;
+			});
+			if (share > 0.995) current = TRACKS.length - 1;
+			setAt(current);
 		};
 		const onScroll = () => {
 			if (!frame) frame = requestAnimationFrame(tick);
 		};
-		if (CSS.supports('animation-timeline: scroll()')) {
-			tick();
-			addEventListener('scroll', onScroll, { passive: true });
-		}
+		tick();
+		addEventListener('scroll', onScroll, { passive: true });
+		addEventListener('resize', onScroll);
 		return () => {
 			removeEventListener('scroll', onScroll);
+			removeEventListener('resize', onScroll);
 			cancelAnimationFrame(frame);
 		};
 	}, []);
+
+	const go = (index: number) => {
+		const target = Math.max(0, Math.min(TRACKS.length - 1, index));
+		const section = document.getElementById(TRACKS[target][0])?.closest('section');
+		const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+		if (target === 0) scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' });
+		else section?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+	};
+
+	// Play walks the queue; any scroll of your own, or the end of the page, stops it.
+	useEffect(() => {
+		if (!playing) return;
+		const stop = () => setPlaying(false);
+		const timer = setInterval(() => {
+			if (at >= TRACKS.length - 1) return stop();
+			go(at + 1);
+		}, ADVANCE);
+		addEventListener('wheel', stop, { passive: true });
+		addEventListener('touchstart', stop, { passive: true });
+		addEventListener('keydown', stop);
+		return () => {
+			clearInterval(timer);
+			removeEventListener('wheel', stop);
+			removeEventListener('touchstart', stop);
+			removeEventListener('keydown', stop);
+		};
+	}, [playing, at]);
+
+	const seek = (event: React.PointerEvent<HTMLDivElement>) => {
+		const box = event.currentTarget.getBoundingClientRect();
+		const share = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width));
+		setPlaying(false);
+		scrollTo({ top: share * (document.documentElement.scrollHeight - innerHeight), behavior: 'auto' });
+	};
+
 	return (
-		<div className="ml-seek-row" data-h="1" aria-hidden="true">
-			<span ref={elapsed}>1:48</span>
-			<div className="ml-seek">
-				<i />
-				<div className="ml-seek-rail">
-					<b />
+		<div className="ml-queue" role="region" aria-label="Page player" data-ui>
+			<div className="q-now">
+				<span className="q-art">
+					<img src="/maple-mark.svg" alt="" width={28} height={28} />
+				</span>
+				<span className="q-tt">
+					<b aria-live="polite">{TRACKS[at][1]}</b>
+					<span>
+						Maple · {at + 1} of {TRACKS.length}
+					</span>
+				</span>
+			</div>
+			<div className="q-mid">
+				<div className="q-ctl">
+					<button type="button" className="q-btn" aria-label="Previous section" disabled={at === 0} onClick={() => go(at - 1)}>
+						<Icon name="back" />
+					</button>
+					<button type="button" className="q-btn q-pp" aria-label={playing ? 'Stop walking through the page' : 'Walk through the page'} aria-pressed={playing} onClick={() => setPlaying(!playing)}>
+						<Icon name={playing ? 'pause' : 'play'} />
+					</button>
+					<button type="button" className="q-btn" aria-label="Next section" disabled={at === TRACKS.length - 1} onClick={() => go(at + 1)}>
+						<Icon name="next" />
+					</button>
+				</div>
+				<div className="q-seek" aria-hidden="true">
+					<span ref={elapsed}>0:00</span>
+					<div className="q-track" onPointerDown={seek}>
+						<i ref={fill} />
+					</div>
+					<span>{clock(LENGTH)}</span>
 				</div>
 			</div>
-			<span>{clock(TRACK)}</span>
+			<div className="q-end">
+				<a className="q-dl" href={download.href}>
+					Download
+				</a>
+			</div>
 		</div>
 	);
 }
-/** One part of a section; step 0 to 3 sets the stagger (0, 60, 130 and 210 ms). */
+
 function Reveal({ step = 0, children, className }: { step?: 0 | 1 | 2 | 3; children: ReactNode; className?: string }) {
 	return (
 		<div data-r={step} className={className}>

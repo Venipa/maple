@@ -30,9 +30,11 @@ html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
 /* One frame for every section: equal margins, the page width. */
 .ml-w { width: 100%; max-width: var(--page-width); margin-inline: auto; padding-inline: var(--gutter); }
 .ml-grid { display: grid; grid-template-columns: repeat(12, 1fr); column-gap: 1rem; }
-.ml-sec { padding-top: var(--gap); }
-.ml-band { --pad: calc(var(--gap) * 0.6); margin-top: var(--pad); padding-block: var(--pad); background: var(--surface); }
-.ml-band + .ml-sec { padding-top: calc(var(--gap) * 0.6); }
+.ml-sec { padding-block: calc(var(--gap) * 0.62); }
+/* Tone steps: every other section sits on a full-bleed #171717 field, so the page reads as one strip with a beat. */
+.ml-tone { background: var(--surface); }
+.ml-hero { padding-bottom: calc(var(--gap) * 0.62); }
+.ml-band { --pad: calc(var(--gap) * 0.62); padding-block: var(--pad); }
 
 /* Controls: square-ish corners to match the app, press scale 0.97 over 110ms. */
 .ml-btn, .ml-chip, .ml-copy-btn, .ml-link { transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out); }
@@ -56,38 +58,14 @@ html:has(.ml):not([data-hero-gone]) .nav-dl { opacity: 0; visibility: hidden; tr
 	.ml-steps.ml-coral .ml-copy-btn:hover { background: #3a3a3a; }
 }
 
-/* Nav */
-.ml-brand { display: flex; align-items: center; gap: 10px; font-size: 1.25rem; font-weight: 650; letter-spacing: -0.02em; min-height: 44px; }
-
 /* First screen: the headline, one sentence, one button, then the window itself. */
-.ml-hero { padding-top: clamp(1.5rem, 1rem + 3vw, 4rem); }
-/* The hero is the player's now-playing view: the mark as the cover, the headline as the title. */
-.ml-np { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: clamp(1.25rem, 0.5rem + 2.5vw, 2.5rem); }
-.ml-cover { width: clamp(6rem, 3rem + 12vw, 15rem); aspect-ratio: 1; border-radius: 14px; background: var(--surface); display: grid; place-items: center; }
-.ml-cover img { width: 62%; height: auto; }
-.ml-np-text h1 { max-width: 16ch; }
-.ml-np-text .ml-lead { margin-top: 1.25rem; }
-/* The seek bar: fill and handle ride the page's scroll timeline. */
-.ml-seek-row { display: flex; align-items: center; gap: 14px; margin-top: clamp(2rem, 1rem + 3vw, 3.5rem); font-size: var(--text-small); color: var(--muted); font-variant-numeric: tabular-nums; }
-.ml-seek { position: relative; flex: 1; height: 6px; border-radius: 999px; background: var(--chip); }
-.ml-seek > i { position: absolute; inset: 0; border-radius: inherit; background: var(--ink); transform-origin: left; transform: scaleX(0.44); }
-.ml-seek-rail { position: absolute; inset: 0; transform: translateX(-56%); pointer-events: none; }
-.ml-seek-rail b { position: absolute; right: -8px; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: var(--ink); }
-@supports (animation-timeline: scroll()) {
-	.ml-seek > i { animation: ml-fill linear both; animation-timeline: scroll(root); }
-	.ml-seek-rail { animation: ml-handle linear both; animation-timeline: scroll(root); }
-}
-@keyframes ml-fill { from { transform: scaleX(0.06); } to { transform: scaleX(1); } }
-@keyframes ml-handle { from { transform: translateX(-94%); } to { transform: translateX(0); } }
-.ml-hero .ml-dl { margin-top: 1.75rem; }
-/* Play is the Download: the round glyph on the coral button. */
-.ml-btn.ml-play { flex-direction: row; align-items: center; gap: 14px; padding-left: 12px; }
-.ml-btn-text { display: flex; flex-direction: column; gap: 2px; }
-.ml-play-ico { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #0a0a0a; display: grid; place-items: center; }
-.ml-play-ico::after { content: ""; width: 11px; height: 14px; margin-left: 3px; background: var(--coral); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.ml-hero { padding-top: clamp(2.5rem, 1rem + 5vw, 6rem); }
+.ml-hero h1 { max-width: 15ch; }
+.ml-hero .ml-lead { margin-top: 1.5rem; }
+.ml-hero .ml-dl { margin-top: 2rem; }
 .ml-lead { font-size: var(--text-lede); line-height: 1.45; max-width: 36rem; }
 /* The window sits on a #171717 field so it keeps an edge on the black page; 14px - 8px inset = the 6px window corner. */
-.ml-stage { position: relative; margin-top: clamp(2.5rem, 1.5rem + 3vw, 4rem); padding: 8px; border-radius: 14px; background: #171717; }
+.ml-stage { position: relative; margin-top: clamp(3rem, 2rem + 3vw, 5rem); padding: 8px; border-radius: 14px; background: #171717; }
 .ml-stage > .ml-shot { inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); }
 .ml-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 6px; opacity: 0; transition: opacity var(--dur-base) var(--ease-out); pointer-events: none; }
 .ml-shot[data-on='true'] { opacity: 1; }
@@ -201,6 +179,56 @@ html:has(.ml):not([data-hero-gone]) .nav-dl { opacity: 0; visibility: hidden; tr
 }
 @media (max-width: 600px) {
 	.ml-foot .cols > div { grid-column: 1 / -1; }
-	.ml-np { grid-template-columns: 1fr; }
-	.ml-cover { width: 5.5rem; border-radius: 10px; }
+}
+
+/* Running text in the sections: 19px, full ink. */
+.ml-sec p:not(.ml-note):not(.ml-quiet), .ml-themes p:not(.ml-note) { font-size: 1.1875rem; line-height: 1.55; }
+
+/* A section's picture opens from its top edge as the section arrives. */
+.ml-js [data-s]:not(.in) .pic[data-r] { clip-path: inset(0 0 35% 0 round 14px); }
+.pic[data-r] { clip-path: inset(0 0 0 0 round 14px); transition: opacity var(--dur-slow) var(--ease-quint) var(--d, 0ms), transform var(--dur-slow) var(--ease-quint) var(--d, 0ms), clip-path 640ms var(--ease-quint) var(--d, 0ms); }
+
+/* The page player: Maple's player bar docked at the foot of the landing. */
+.ml { padding-bottom: 76px; }
+.ml-queue { position: fixed; z-index: 30; inset: auto 0 0 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 24px; height: 76px; padding: 0 20px; background: #0a0a0a; border-top: 1px solid var(--chip); animation: q-in 420ms var(--ease-out) 240ms both; }
+@keyframes q-in { from { transform: translateY(100%); } }
+.q-now { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.q-art { flex: none; width: 48px; height: 48px; border-radius: 6px; background: var(--surface); display: grid; place-items: center; }
+.q-art img { width: 30px; height: 30px; }
+.q-tt { display: flex; flex-direction: column; min-width: 0; }
+.q-tt b { font-size: 0.9375rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-tt span { font-size: var(--text-small); color: var(--muted); }
+.q-mid { display: flex; flex-direction: column; align-items: center; gap: 6px; width: clamp(240px, 52vw - 160px, 560px); }
+.q-ctl { display: flex; align-items: center; gap: 18px; }
+.q-btn { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-base) ease, opacity var(--dur-base) ease; }
+.q-btn svg { width: 18px; height: 18px; }
+.q-btn:active { transform: scale(0.92); }
+.q-btn:disabled { opacity: 0.35; cursor: default; }
+.q-pp { width: 40px; height: 40px; background: var(--ink); color: #0a0a0a; }
+.q-pp svg { width: 16px; height: 16px; }
+.q-seek { display: flex; align-items: center; gap: 10px; width: 100%; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.q-track { position: relative; flex: 1; height: 16px; cursor: pointer; }
+.q-track::before, .q-track i { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 4px; border-radius: 999px; background: var(--chip); }
+.q-track i { background: var(--ink); transform-origin: left; transform: scaleX(0); }
+.q-end { justify-self: end; }
+.q-dl { display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 8px; background: var(--coral); color: #0a0a0a !important; font-size: var(--text-small); font-weight: 600; transition: transform var(--dur-press) var(--ease-out); }
+.q-dl:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+	.q-btn:not(.q-pp):not(:disabled):hover { background: var(--surface); }
+	.q-track:hover i { background: var(--coral); }
+}
+@media (max-width: 700px) {
+	.ml { padding-bottom: 68px; }
+	.ml-queue { grid-template-columns: minmax(0, 1fr) auto; height: 68px; padding: 0 12px; gap: 12px; }
+	.q-mid { width: auto; }
+	.q-seek { position: absolute; inset: -8px 0 auto 0; }
+	.q-seek span { display: none; }
+	.q-track { height: 16px; }
+	.q-end { display: none; }
+	.q-ctl { gap: 6px; }
+	.q-art { width: 40px; height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.ml-queue { animation: none; }
+	.ml-js [data-s]:not(.in) .pic[data-r] { clip-path: inset(0 0 0 0 round 14px); }
 }
