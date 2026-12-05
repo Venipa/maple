@@ -1,0 +1,32 @@
+{
+	"name": "Nordic Dusk Light",
+	"author": "kncepth",
+	"version": 1,
+	"theme": {
+		"background": "#ECEFF4",
+		"foreground": "#2E3440",
+		"sidebar": "#E5E9F0",
+		"popover": "#D8DEE9",
+		"popover_foreground": "#2E3440",
+		"secondary": "#E5E9F0",
+		"muted": "#D8DEE9",
+		"muted_foreground": "#4C566A",
+		"border": "#B8C0CE",
+		"primary": "#C1623E",
+		"primary_foreground": "#ECEFF4",
+		"primary_hover": "#A04E2C",
+		"progress_bar": "#C1623E",
+		"selection": "#B8C0CE",
+		"table_active": "#D8DEE9",
+		"table_head": "#ECEFF4",
+		"table_head_foreground": "#C1623E",
+		"table_active_border": "#C1623E",
+		"table_row_border": "#B8C0CE",
+		"sidebar_border": "#B8C0CE",
+		"sidebar_accent": "#D8DEE9",
+		"title_bar_border": "#B8C0CE",
+		"table_hover": "#E5E9F0",
+		"secondary_hover": "#C5CDDA",
+		"secondary_active": "#B8C0CE"
+	}
+}

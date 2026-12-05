@@ -12,9 +12,11 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as FaqRouteImport } from './routes/faq'
-import { Route as ThemesRouteImport } from './routes/themes'
 import { Route as ApiSearchRouteImport } from './routes/api/search'
 import { Route as DocsSplatRouteImport } from './routes/docs/$'
+import { Route as ThemesIndexRouteImport } from './routes/themes.index'
+import { Route as ThemesShotRouteImport } from './routes/themes.shot'
+import { Route as ThemesSubmitRouteImport } from './routes/themes.submit'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -31,11 +33,6 @@ const FaqRoute = FaqRouteImport.update({
   path: '/faq',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ThemesRoute = ThemesRouteImport.update({
-  id: '/themes',
-  path: '/themes',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiSearchRoute = ApiSearchRouteImport.update({
   id: '/api/search',
   path: '/api/search',
@@ -46,54 +43,95 @@ const DocsSplatRoute = DocsSplatRouteImport.update({
   path: '/docs/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ThemesIndexRoute = ThemesIndexRouteImport.update({
+  id: '/themes/',
+  path: '/themes/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ThemesShotRoute = ThemesShotRouteImport.update({
+  id: '/themes/shot',
+  path: '/themes/shot',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ThemesSubmitRoute = ThemesSubmitRouteImport.update({
+  id: '/themes/submit',
+  path: '/themes/submit',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/changelog': typeof ChangelogRoute
   '/faq': typeof FaqRoute
-  '/themes': typeof ThemesRoute
   '/api/search': typeof ApiSearchRoute
   '/docs/$': typeof DocsSplatRoute
+  '/themes/shot': typeof ThemesShotRoute
+  '/themes/submit': typeof ThemesSubmitRoute
+  '/themes/': typeof ThemesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/changelog': typeof ChangelogRoute
   '/faq': typeof FaqRoute
-  '/themes': typeof ThemesRoute
   '/api/search': typeof ApiSearchRoute
   '/docs/$': typeof DocsSplatRoute
+  '/themes/shot': typeof ThemesShotRoute
+  '/themes/submit': typeof ThemesSubmitRoute
+  '/themes': typeof ThemesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/changelog': typeof ChangelogRoute
   '/faq': typeof FaqRoute
-  '/themes': typeof ThemesRoute
   '/api/search': typeof ApiSearchRoute
   '/docs/$': typeof DocsSplatRoute
+  '/themes/shot': typeof ThemesShotRoute
+  '/themes/submit': typeof ThemesSubmitRoute
+  '/themes/': typeof ThemesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/changelog' | '/faq' | '/themes' | '/api/search' | '/docs/$'
+  fullPaths:
+    | '/'
+    | '/changelog'
+    | '/faq'
+    | '/api/search'
+    | '/docs/$'
+    | '/themes/shot'
+    | '/themes/submit'
+    | '/themes/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/changelog' | '/faq' | '/themes' | '/api/search' | '/docs/$'
+  to:
+    | '/'
+    | '/changelog'
+    | '/faq'
+    | '/api/search'
+    | '/docs/$'
+    | '/themes/shot'
+    | '/themes/submit'
+    | '/themes'
   id:
     | '__root__'
     | '/'
     | '/changelog'
     | '/faq'
-    | '/themes'
     | '/api/search'
     | '/docs/$'
+    | '/themes/shot'
+    | '/themes/submit'
+    | '/themes/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ChangelogRoute: typeof ChangelogRoute
   FaqRoute: typeof FaqRoute
-  ThemesRoute: typeof ThemesRoute
   ApiSearchRoute: typeof ApiSearchRoute
   DocsSplatRoute: typeof DocsSplatRoute
+  ThemesShotRoute: typeof ThemesShotRoute
+  ThemesSubmitRoute: typeof ThemesSubmitRoute
+  ThemesIndexRoute: typeof ThemesIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -119,13 +157,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FaqRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/themes': {
-      id: '/themes'
-      path: '/themes'
-      fullPath: '/themes'
-      preLoaderRoute: typeof ThemesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/search': {
       id: '/api/search'
       path: '/api/search'
@@ -140,6 +171,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DocsSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/themes/': {
+      id: '/themes/'
+      path: '/themes'
+      fullPath: '/themes/'
+      preLoaderRoute: typeof ThemesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/themes/shot': {
+      id: '/themes/shot'
+      path: '/themes/shot'
+      fullPath: '/themes/shot'
+      preLoaderRoute: typeof ThemesShotRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/themes/submit': {
+      id: '/themes/submit'
+      path: '/themes/submit'
+      fullPath: '/themes/submit'
+      preLoaderRoute: typeof ThemesSubmitRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -147,9 +199,11 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ChangelogRoute: ChangelogRoute,
   FaqRoute: FaqRoute,
-  ThemesRoute: ThemesRoute,
   ApiSearchRoute: ApiSearchRoute,
   DocsSplatRoute: DocsSplatRoute,
+  ThemesShotRoute: ThemesShotRoute,
+  ThemesSubmitRoute: ThemesSubmitRoute,
+  ThemesIndexRoute: ThemesIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
