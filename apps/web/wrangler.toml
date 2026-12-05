@@ -10,7 +10,7 @@ not_found_handling = "404-page"
 run_worker_first = ["/api/*"]
 
 [[durable_objects.bindings]]
-name = "maple-website"
+name = "DOWNLOADS"
 class_name = "Downloads"
 
 [[migrations]]
@@ -18,7 +18,7 @@ tag = "v1"
 new_sqlite_classes = ["Downloads"]
 
 [[durable_objects.bindings]]
-name = "maple-website"
+name = "SUBMISSIONS"
 class_name = "Submissions"
 
 [[migrations]]
