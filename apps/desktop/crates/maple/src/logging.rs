@@ -46,14 +46,14 @@ pub fn init() {
 
 /// Writes a panic to the log before the default hook prints it. A Maple started from a
 /// desktop entry or a tray has no terminal to lose it to, so this is the only place a crash
-/// leaves a trace. `RUST_BACKTRACE` still decides whether there is a backtrace to write.
+/// leaves a trace. The backtrace is always taken, whatever `RUST_BACKTRACE` says.
 fn catch_panics() {
     let default = std::panic::take_hook();
 
     std::panic::set_hook(Box::new(move |panic| {
         let thread = std::thread::current();
         let name = thread.name().unwrap_or("unnamed");
-        let backtrace = std::backtrace::Backtrace::capture();
+        let backtrace = std::backtrace::Backtrace::force_capture();
         match backtrace.status() {
             std::backtrace::BacktraceStatus::Captured => {
                 log::error!("panic: {panic} on the {name} thread\n{backtrace}")

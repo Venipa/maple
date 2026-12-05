@@ -18,6 +18,10 @@ const USER_AGENT: &str = "maple";
 const CACHE_BYTES: u64 = 128 * 1024 * 1024;
 const CACHE_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 const CACHE_SWEEP: Duration = Duration::from_secs(60 * 60);
+/// The largest response body read. Covers and avatars stay far below it.
+const MAX_BODY: u64 = 8 * 1024 * 1024;
+/// How long one request may take, from connecting to the last byte.
+const TIMEOUT: Duration = Duration::from_secs(30);
 
 static TEMP_FILE: AtomicU64 = AtomicU64::new(0);
 
@@ -48,6 +52,7 @@ impl Client {
         Self {
             inner: reqwest::Client::builder()
                 .user_agent(USER_AGENT)
+                .timeout(TIMEOUT)
                 .build()
                 .unwrap_or_default(),
             handle: handle.clone(),
@@ -97,7 +102,7 @@ impl HttpClient for Client {
                     _ => None,
                 };
                 if let Some(bytes) = cached {
-                    return Ok::<_, anyhow::Error>((reqwest::StatusCode::OK, bytes.into()));
+                    return Ok::<_, anyhow::Error>((reqwest::StatusCode::OK, bytes));
                 }
 
                 let mut outgoing = client.request(parts.method, &uri).headers(parts.headers);
@@ -106,7 +111,7 @@ impl HttpClient for Client {
                     outgoing = outgoing.body(body);
                 }
 
-                let incoming = outgoing.send().await.map_err(reqwest::Error::without_url)?;
+                let mut incoming = outgoing.send().await.map_err(reqwest::Error::without_url)?;
                 let status = incoming.status();
                 let is_image = incoming
                     .headers()
@@ -123,7 +128,25 @@ impl HttpClient for Client {
                                 || value.eq_ignore_ascii_case("private")
                         })
                     });
-                let bytes = incoming.bytes().await?;
+                // a picture a session member names comes from anywhere, so its size is bounded
+                anyhow::ensure!(
+                    incoming
+                        .content_length()
+                        .is_none_or(|length| length <= MAX_BODY),
+                    "the response is too large"
+                );
+                let mut bytes = Vec::new();
+                while let Some(chunk) = incoming
+                    .chunk()
+                    .await
+                    .map_err(reqwest::Error::without_url)?
+                {
+                    anyhow::ensure!(
+                        bytes.len() + chunk.len() <= MAX_BODY as usize,
+                        "the response is too large"
+                    );
+                    bytes.extend_from_slice(&chunk);
+                }
                 if cacheable
                     && status == reqwest::StatusCode::OK
                     && is_image

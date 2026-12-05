@@ -152,7 +152,8 @@ fn serve(
     }
 
     let mut payload = String::new();
-    if reader.read_to_string(&mut payload).is_err() {
+    // a launch hands over a few paths, so anything past 1 MiB is cut off
+    if reader.take(1 << 20).read_to_string(&mut payload).is_err() {
         return;
     }
     let items: Vec<String> = payload

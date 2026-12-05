@@ -396,7 +396,8 @@ pub fn send<T: Serialize>(writer: &mut impl Write, body: &T) -> Result<(), Error
 /// Reads one line and decodes its body, refusing a line of another protocol version.
 pub fn receive<T: DeserializeOwned>(reader: &mut impl BufRead) -> Result<T, Error> {
     let mut line = String::new();
-    if reader.read_line(&mut line)? == 0 {
+    // a line past 1 MiB is cut off there and fails to decode, rather than filling memory
+    if reader.take(1 << 20).read_line(&mut line)? == 0 {
         return Err(Error::Closed);
     }
     let envelope: Envelope<Box<RawValue>> =
