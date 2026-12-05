@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -702,9 +702,14 @@ pub(crate) fn matching(
 
 fn songs(library: &[Track], catalog: &[Track], query: &Query, scope: Scope) -> Vec<Scored> {
     let mut scored: Vec<Scored> = Vec::new();
+    let saved: HashSet<&str> = library
+        .iter()
+        .filter_map(|track| track.id.as_deref())
+        .collect();
 
     for (track, rank) in sources(library, catalog).filter(|(track, _)| scope.keeps(track)) {
-        if rank.is_some() && kept(library, track) {
+        // a catalog hit the library already holds shows once, as the library's
+        if rank.is_some() && track.id.as_deref().is_some_and(|id| saved.contains(id)) {
             continue;
         }
 
@@ -984,13 +989,6 @@ fn salvaged<T>(found: Result<Vec<T>>, kept: Vec<T>, trouble: &mut Vec<String>) -
             kept
         }
     }
-}
-
-fn kept(library: &[Track], track: &Track) -> bool {
-    track
-        .id
-        .as_ref()
-        .is_some_and(|id| library.iter().any(|kept| kept.id.as_ref() == Some(id)))
 }
 
 fn score(value: &str, term: &str) -> u32 {

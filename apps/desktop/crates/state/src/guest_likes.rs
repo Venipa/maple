@@ -47,11 +47,16 @@ impl GuestLikes {
         let rows = query
             .query_map([], |row| row.get::<_, String>(0))
             .context("cannot read guest likes")?;
-        rows.map(|row| {
-            serde_json::from_str(&row.context("cannot read guest likes")?)
-                .context("cannot decode a liked track")
-        })
-        .collect()
+        let mut tracks = Vec::new();
+        for row in rows {
+            let encoded = row.context("cannot read guest likes")?;
+            // one row a newer or older build wrote differently must not hide every other like
+            match serde_json::from_str(&encoded) {
+                Ok(track) => tracks.push(track),
+                Err(error) => log::warn!("guest likes: skipping a liked track: {error}"),
+            }
+        }
+        Ok(tracks)
     }
 }
 

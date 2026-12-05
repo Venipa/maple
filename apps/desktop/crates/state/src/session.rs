@@ -1310,8 +1310,12 @@ impl Session {
             return;
         }
 
-        let provider = self.local_provider.clone();
+        // the wanted list is kept and saved now, so an edit made while this scan runs builds on it
+        self.local_folders = folders.clone();
         let chosen = folders.clone();
+        self.settings
+            .update(cx, |settings, cx| settings.set_local_folders(chosen, cx));
+        let provider = self.local_provider.clone();
         let paths: Vec<PathBuf> = folders
             .iter()
             .flat_map(|root| scan_paths(root, &self.selection_of(root)))
@@ -1336,9 +1340,6 @@ impl Session {
                 match signed_in {
                     Ok((session, songs, counts)) => {
                         this.local_counts = counts;
-                        this.local_folders = chosen.clone();
-                        this.settings
-                            .update(cx, |settings, cx| settings.set_local_folders(chosen, cx));
                         this.local_signed_in(session, cx);
                         if asked {
                             Scan::global(cx).update(cx, |scan, cx| scan.finished(songs, cx));

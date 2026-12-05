@@ -154,31 +154,40 @@ fn no_service(error: &anyhow::Error) -> bool {
     NO_SERVICE.iter().any(|sign| text.contains(sign))
 }
 
-/// The master key from the key file, or `None` when there is no file.
+/// The master key from the key file, or `None` when there is no file or it is not a whole key.
+/// A broken file counts as none, so `fresh` replaces it unless a download is sealed.
 fn from_file() -> Result<Option<Vec<u8>>> {
     let path = key_file().context("cannot find a folder for the vault key")?;
     match std::fs::read(&path) {
         Ok(master) if master.len() == MASTER => Ok(Some(master)),
-        Ok(_) => bail!("the vault key file has the wrong length"),
+        Ok(_) => {
+            log::warn!("vault: the key file has the wrong length, treating it as missing");
+            Ok(None)
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error).context("cannot read the vault key file"),
     }
 }
 
-/// Writes a new key file readable by the owner alone. It never replaces an existing file.
+/// Writes a new key file readable by the owner alone. It goes to a temporary file that is
+/// synced and then renamed over, so a crash never leaves a half-written key.
 fn write_file(master: &[u8]) -> Result<()> {
     let path = key_file().context("cannot find a folder for the vault key")?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).context("cannot create the vault key folder")?;
     }
+    let temporary = path.with_extension("key.tmp");
     let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
+    options.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let mut file = options
-        .open(&path)
+        .open(&temporary)
         .context("cannot create the vault key file")?;
-    std::io::Write::write_all(&mut file, master).context("cannot write the vault key file")
+    std::io::Write::write_all(&mut file, master).context("cannot write the vault key file")?;
+    file.sync_all().context("cannot flush the vault key file")?;
+    drop(file);
+    std::fs::rename(&temporary, &path).context("cannot put the vault key file in place")
 }
 
 /// The key file sits in the data folder rather than in the cache folder, so clearing or copying
