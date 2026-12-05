@@ -255,6 +255,7 @@ Built on branch `feat/fumadocs-site`, merged to master when the whole site is po
 | L. Landing 1A + release fetcher 2A (dev: GitHub answers cached on disk ~1 h via a dev-only server route, owner request; prod: browser → api.github.com) (taste-skill gate: lint + inspect at 1440/768/390) | done (code) | `3d1e9c2` `01d2dad`; lint 0 FAIL, inspect 0 FAIL at 1440/768/390 on the production build; open: play-while-listening and the live GitHub answer need a manual check (the repo returns 404 for releases/latest until a release is published) |
 | T. Type and frame pass on docs, changelog, FAQ, themes | done, superseded by O | `b60870e` |
 | O. Overhaul: drop every Sonora asset, Maple's own look (see below) | in progress | |
+| R2. Refine round 2 (see below) | in progress | |
 | M. Merge: delete the Svelte site, CI web job, deploy check | open |
 
 ### Overhaul (owner picks 2026-12-05, mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-overhaul.html`)
@@ -270,3 +271,15 @@ Owner: "dont reuse sonora assets, use ours". The site was rebranded from the Son
 | 3 Live thing | A: theme chips under the hero apply the bundled themes (real JSON values), crossfading the capture per theme in 200ms; replaces the Satie player | done `764256e` |
 | 4 Docs, changelog, FAQ | B: one centred reading column (about 68 characters), 48px title, small sticky index on the right | done `bde08bb` (themes gallery keeps the wide frame; dark code blocks use vesper instead of the violet default) |
 | 5 Motion | B: the app's timings: 110ms press at scale 0.97, 200ms colour and theme swaps, section parts rising 10px at 0/60/130/210ms with ease-out-quint once, reduced-motion fallback | done `764256e` |
+
+### Refine round 2 (owner picks 2026-12-05, mockup `F:	mp\ytm-maple-rs\.superpowersrainstorm9960-1796491149\content\site-overhaul-v2.html`)
+
+Picked **2A 3B 4B 5B**; row 1 (covers) not picked, so the empty-cover tiles stay. Owner also asked: theme installs open `maple://download/theme?url=<id>` so Maple downloads the theme itself.
+
+| Item | Pick | Status |
+|---|---|---|
+| Theme download link | `maple://download/theme?url=<id>`: the app fetches `https://v2.youtube-music.app/api/theme/<id>` (id checked, 256 KiB cap, 15 s timeout) and shows the install question; the site serves each theme's file or family JSON at `/api/theme/<id>`. Submissions keep the full `maple://theme/` link so reviewers can try a theme before it is merged | done `f5e792d` `b9a8c05` |
+| 2 Download on the first screen | A: the button sits under the sentence; the header's Download is hidden on the landing until the hero scrolls away (its space reserved, 200ms fade) | open |
+| 3 Section grounds | B: black throughout, themes band on #171717, "Three steps to a first song" on a full coral field with black ink and a black Download button | open |
+| 4 Themes gallery | B: two large previews per row, no card boxes, name and author under each; Install and Download in the preview dialog and on hover/focus | open |
+| 5 Footer | B: the mark beside the wordmark across the full width | open |
