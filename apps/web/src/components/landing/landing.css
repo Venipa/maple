@@ -43,7 +43,7 @@ html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
 /* The header's Download: its space is always kept; on the landing it fades in once the hero's own button is off screen. */
 html:has(.ml):not([data-hero-gone]) .nav-dl { opacity: 0; visibility: hidden; transition: opacity var(--dur-base) var(--ease-out), visibility 0s linear var(--dur-base); }
 .ml-link { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--text-body); font-weight: 600; color: var(--ink); cursor: pointer; background: none; border: 0; padding: 0; font-family: inherit; }
-.ml-quiet { margin-top: 20px; font-size: var(--text-small); color: var(--muted); max-width: 46ch; line-height: 1.6; min-height: 3.2em; /* two lines held, so sizes arriving cannot push the page */ }
+.ml .ml-quiet { margin-top: 20px; font-size: var(--text-small); color: var(--muted); max-width: 46ch; line-height: 1.6; min-height: 3.2em; /* two lines held, so sizes arriving cannot push the page */ }
 .ml-quiet a { text-decoration: underline; text-underline-offset: 3px; }
 .ml-note { font-size: var(--text-small); color: var(--muted); }
 @media (hover: hover) and (pointer: fine) {
@@ -61,11 +61,33 @@ html:has(.ml):not([data-hero-gone]) .nav-dl { opacity: 0; visibility: hidden; tr
 
 /* First screen: the headline, one sentence, one button, then the window itself. */
 .ml-hero { padding-top: clamp(1.5rem, 1rem + 3vw, 4rem); }
-.ml-hero h1 { max-width: 20ch; }
-.ml-hero-copy { margin-top: 2.25rem; display: flex; flex-direction: column; align-items: flex-start; gap: 1.75rem; }
+/* The hero is the player's now-playing view: the mark as the cover, the headline as the title. */
+.ml-np { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: clamp(1.25rem, 0.5rem + 2.5vw, 2.5rem); }
+.ml-cover { width: clamp(6rem, 3rem + 12vw, 15rem); aspect-ratio: 1; border-radius: 14px; background: var(--surface); display: grid; place-items: center; }
+.ml-cover img { width: 62%; height: auto; }
+.ml-np-text h1 { max-width: 16ch; }
+.ml-np-text .ml-lead { margin-top: 1.25rem; }
+/* The seek bar: fill and handle ride the page's scroll timeline. */
+.ml-seek-row { display: flex; align-items: center; gap: 14px; margin-top: clamp(2rem, 1rem + 3vw, 3.5rem); font-size: var(--text-small); color: var(--muted); font-variant-numeric: tabular-nums; }
+.ml-seek { position: relative; flex: 1; height: 6px; border-radius: 999px; background: var(--chip); }
+.ml-seek > i { position: absolute; inset: 0; border-radius: inherit; background: var(--ink); transform-origin: left; transform: scaleX(0.44); }
+.ml-seek-rail { position: absolute; inset: 0; transform: translateX(-56%); pointer-events: none; }
+.ml-seek-rail b { position: absolute; right: -8px; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: var(--ink); }
+@supports (animation-timeline: scroll()) {
+	.ml-seek > i { animation: ml-fill linear both; animation-timeline: scroll(root); }
+	.ml-seek-rail { animation: ml-handle linear both; animation-timeline: scroll(root); }
+}
+@keyframes ml-fill { from { transform: scaleX(0.06); } to { transform: scaleX(1); } }
+@keyframes ml-handle { from { transform: translateX(-94%); } to { transform: translateX(0); } }
+.ml-hero .ml-dl { margin-top: 1.75rem; }
+/* Play is the Download: the round glyph on the coral button. */
+.ml-btn.ml-play { flex-direction: row; align-items: center; gap: 14px; padding-left: 12px; }
+.ml-btn-text { display: flex; flex-direction: column; gap: 2px; }
+.ml-play-ico { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #0a0a0a; display: grid; place-items: center; }
+.ml-play-ico::after { content: ""; margin-left: 3px; border-left: 11px solid var(--coral); border-block: 7px solid transparent; }
 .ml-lead { font-size: var(--text-lede); line-height: 1.45; max-width: 36rem; }
 /* The window sits on a #171717 field so it keeps an edge on the black page; 14px - 8px inset = the 6px window corner. */
-.ml-stage { position: relative; margin-top: clamp(2rem, 1.5rem + 2vw, 3rem); padding: 8px; border-radius: 14px; background: #171717; }
+.ml-stage { position: relative; margin-top: clamp(2.5rem, 1.5rem + 3vw, 4rem); padding: 8px; border-radius: 14px; background: #171717; }
 .ml-stage > .ml-shot { inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); }
 .ml-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 6px; opacity: 0; transition: opacity var(--dur-base) var(--ease-out); pointer-events: none; }
 .ml-shot[data-on='true'] { opacity: 1; }
@@ -179,4 +201,6 @@ html:has(.ml):not([data-hero-gone]) .nav-dl { opacity: 0; visibility: hidden; tr
 }
 @media (max-width: 600px) {
 	.ml-foot .cols > div { grid-column: 1 / -1; }
+	.ml-np { grid-template-columns: 1fr; }
+	.ml-cover { width: 5.5rem; border-radius: 10px; }
 }

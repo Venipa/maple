@@ -82,9 +82,12 @@ function DownloadButton({ download, id, hero }: { download: DownloadState; id?: 
 	const linux = download.visitor?.os === 'linux';
 	return (
 		<div className="ml-dl" id={id} data-h={hero ? 2 : undefined}>
-			<a className="ml-btn" href={download.href}>
-				<span>{download.label}</span>
-				{download.detail && <small>{download.detail}</small>}
+			<a className={hero ? 'ml-btn ml-play' : 'ml-btn'} href={download.href}>
+				{hero && <span className="ml-play-ico" aria-hidden="true" />}
+				<span className="ml-btn-text">
+					<span>{download.label}</span>
+					{download.detail && <small>{download.detail}</small>}
+				</span>
 			</a>
 			<p className="ml-quiet">
 				{download.others.length > 0 ? (
@@ -158,20 +161,68 @@ function Showcase() {
 function Hero({ download }: { download: DownloadState }) {
 	return (
 		<section className="ml-w ml-hero" aria-labelledby="top">
-			<h1 id="top" data-h="0">
-				YouTube Music and your files, together.
-			</h1>
-			<div className="ml-hero-copy">
-				<p className="ml-lead" data-h="1">
-					A free desktop player for Windows, macOS and Linux, written in Rust, with no browser inside.
-				</p>
-				<DownloadButton download={download} id="download" hero />
+			<div className="ml-np">
+				<div className="ml-cover" data-h="0" aria-hidden="true">
+					<img src="/maple-mark.svg" alt="" width={120} height={120} />
+				</div>
+				<div className="ml-np-text">
+					<h1 id="top" data-h="0">
+						YouTube Music and your files, together.
+					</h1>
+					<p className="ml-lead" data-h="1">
+						A free desktop player for Windows, macOS and Linux, written in Rust, with no browser inside.
+					</p>
+				</div>
 			</div>
+			<Seek />
+			<DownloadButton download={download} id="download" hero />
 			<Showcase />
 		</section>
 	);
 }
 
+/** Length of the hero's "track"; the seek bar walks through it as the page scrolls. */
+const TRACK = 245;
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
+/** The player's seek bar across the hero. The fill and the handle follow the page's scroll through CSS
+ *  (a scroll timeline, off the main thread); the script only keeps the elapsed time in step. Without either
+ *  it simply rests at 1:48. */
+function Seek() {
+	const elapsed = useRef<HTMLSpanElement>(null);
+	useLayoutEffect(() => {
+		let frame = 0;
+		const tick = () => {
+			frame = 0;
+			const room = document.documentElement.scrollHeight - innerHeight;
+			const at = room > 0 ? scrollY / room : 0;
+			if (elapsed.current) elapsed.current.textContent = clock(TRACK * (0.06 + 0.94 * at));
+		};
+		const onScroll = () => {
+			if (!frame) frame = requestAnimationFrame(tick);
+		};
+		if (CSS.supports('animation-timeline: scroll()')) {
+			tick();
+			addEventListener('scroll', onScroll, { passive: true });
+		}
+		return () => {
+			removeEventListener('scroll', onScroll);
+			cancelAnimationFrame(frame);
+		};
+	}, []);
+	return (
+		<div className="ml-seek-row" data-h="1" aria-hidden="true">
+			<span ref={elapsed}>1:48</span>
+			<div className="ml-seek">
+				<i />
+				<div className="ml-seek-rail">
+					<b />
+				</div>
+			</div>
+			<span>{clock(TRACK)}</span>
+		</div>
+	);
+}
 /** One part of a section; step 0 to 3 sets the stagger (0, 60, 130 and 210 ms). */
 function Reveal({ step = 0, children, className }: { step?: 0 | 1 | 2 | 3; children: ReactNode; className?: string }) {
 	return (
