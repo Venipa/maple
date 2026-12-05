@@ -218,3 +218,26 @@ Mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\sea
 | `music::Track::video` from ytmusic `TrackKind::Video` | done (`music/src/models.rs`, `youtube/wire.rs`) |
 | Search scope in `state::Search` + saved setting | done (`state::Scope`, filtered before the 20-row cap; `StateValues::search_scope`; test `scope_keeps_songs_or_videos`) |
 | Chips + subtitle prefix in `views/src/screens/search.rs` | built, clippy + tests clean; not yet seen in the running app |
+
+## Like/dislike in the YouTube Music bar (owner picks 2026-12-05)
+
+Mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\like-dislike.html`. **Picked 1C 2B 3A**: the rating leaves the right group and sits right of the transport (after repeat) with a gap, as an M3 connected pair (two halves 2 px apart, round outer ends, small inner corners, the chosen half filled tonal); liking or disliking pops the icon (~180 ms scale + fading ring, static with reduced motion); below Roomy the rating hides with shuffle and repeat, as today.
+
+| Item | Status |
+|---|---|
+| Connected pair + move in `views/src/chrome/player_bar/ytm.rs` | done: `ui/src/connected.rs` (`ui::Connected`), a11y test in `ui/tests/a11y_tree.rs`; hides below Roomy (3A) |
+| Press pop (reduced motion aware) | done: in `ui::Connected`, gpui animation renders a static frame under reduced motion |
+| Visual check in a running app | open (not screenshotted) |
+
+## Whole-codebase review fixes (2026-12-05)
+
+Review findings 1-34 (must / should / nice) fixed in four lanes, pushed together. Checks: fmt, clippy `-D warnings`, all workspace tests, sessions server tests, web check.
+
+| Lane | Status | Commits |
+|---|---|---|
+| music + ytmusic-rs (mp4 bounds, timeouts, scan panic, stream ranges, atomic writes, FNV ids, solver renewal, dead download API) | done | `03285c8` `c579d9f` `1de92a2` `2ebc505` |
+| state (consent opt-in, folder race, scrobble retry queue, save on quit, guest likes, vault key, signed updates, mac asset, uninstall key, PRIVACY.md, dead editable path) | done | `137e6f5` `a3324fe` `58b1d21` `dd4b827` `0da4ba0` |
+| views/ui (masked copy, table prune, https release page, plain bios, video tick, dead keys) + like/dislike pair | done | `2489490` `2177004` `83f0a1c` `10702ae` `3ad51e3` |
+| release/sessions/web (wrangler bindings, root CI, X-Forwarded-For trust, rate limit, avatar hosts, http caps, socket caps, backtraces) | done | `b60c081` `3bfef82` `7756e56` `681c4c0` |
+
+Open (owner): update signing keypair → secret `MAPLE_UPDATE_SIGNING_KEY` + variable `MAPLE_UPDATE_PUBKEY` (release job fails until set); `TRUSTED_PROXIES` on the sessions host if its proxy is not loopback/private; leftover dead workflows in `apps/desktop/.github/workflows/` (announce, flatpak-bundles, nix, pr-labels, stale, triage) to move or delete; skipped: `origin_tag` per-row count cache (bounded cost, stale-risk), duration extent cache (sources are not reused). Not run in the app yet: search chips, like/dislike pair + pop. Release blockers still open: Linux builds, Windows signing, macOS notarization.
