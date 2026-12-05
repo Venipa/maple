@@ -17,6 +17,7 @@ import { Route as DocsSplatRouteImport } from './routes/docs/$'
 import { Route as ThemesIndexRouteImport } from './routes/themes.index'
 import { Route as ThemesShotRouteImport } from './routes/themes.shot'
 import { Route as ThemesSubmitRouteImport } from './routes/themes.submit'
+import { Route as ApiThemeIdRouteImport } from './routes/api/theme.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -58,6 +59,11 @@ const ThemesSubmitRoute = ThemesSubmitRouteImport.update({
   path: '/themes/submit',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiThemeIdRoute = ApiThemeIdRouteImport.update({
+  id: '/api/theme/$id',
+  path: '/api/theme/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -68,6 +74,7 @@ export interface FileRoutesByFullPath {
   '/themes/shot': typeof ThemesShotRoute
   '/themes/submit': typeof ThemesSubmitRoute
   '/themes/': typeof ThemesIndexRoute
+  '/api/theme/$id': typeof ApiThemeIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -78,6 +85,7 @@ export interface FileRoutesByTo {
   '/themes/shot': typeof ThemesShotRoute
   '/themes/submit': typeof ThemesSubmitRoute
   '/themes': typeof ThemesIndexRoute
+  '/api/theme/$id': typeof ApiThemeIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -89,6 +97,7 @@ export interface FileRoutesById {
   '/themes/shot': typeof ThemesShotRoute
   '/themes/submit': typeof ThemesSubmitRoute
   '/themes/': typeof ThemesIndexRoute
+  '/api/theme/$id': typeof ApiThemeIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -101,6 +110,7 @@ export interface FileRouteTypes {
     | '/themes/shot'
     | '/themes/submit'
     | '/themes/'
+    | '/api/theme/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -111,6 +121,7 @@ export interface FileRouteTypes {
     | '/themes/shot'
     | '/themes/submit'
     | '/themes'
+    | '/api/theme/$id'
   id:
     | '__root__'
     | '/'
@@ -121,6 +132,7 @@ export interface FileRouteTypes {
     | '/themes/shot'
     | '/themes/submit'
     | '/themes/'
+    | '/api/theme/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -132,6 +144,7 @@ export interface RootRouteChildren {
   ThemesShotRoute: typeof ThemesShotRoute
   ThemesSubmitRoute: typeof ThemesSubmitRoute
   ThemesIndexRoute: typeof ThemesIndexRoute
+  ApiThemeIdRoute: typeof ApiThemeIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -192,6 +205,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ThemesSubmitRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/theme/$id': {
+      id: '/api/theme/$id'
+      path: '/api/theme/$id'
+      fullPath: '/api/theme/$id'
+      preLoaderRoute: typeof ApiThemeIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -204,6 +224,7 @@ const rootRouteChildren: RootRouteChildren = {
   ThemesShotRoute: ThemesShotRoute,
   ThemesSubmitRoute: ThemesSubmitRoute,
   ThemesIndexRoute: ThemesIndexRoute,
+  ApiThemeIdRoute: ApiThemeIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

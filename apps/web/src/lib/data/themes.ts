@@ -1,6 +1,6 @@
 import { repo } from '@/lib/data/links';
 import { darkColors, FIELDS } from '@/lib/mock/theme';
-import { base64, bytes, check, family, link, type Canonical } from '@/lib/theme-file';
+import { base64, bytes, check, family, payload, type Canonical } from '@/lib/theme-file';
 import { githubProfile } from '@/lib/theme-submitter';
 
 /** One theme file of a community theme. */
@@ -29,7 +29,7 @@ export type CommunityTheme = {
 	github?: string;
 	/** Sorted by file name, the order Maple lists them in once installed. */
 	variants: ThemeVariant[];
-	/** The `maple://theme/` link that carries every file. */
+	/** The `maple://download/theme` link: Maple fetches the theme by its id from `/api/theme/<id>`. */
 	link: string;
 	/** The file to save: the theme file itself, or a zip of the folder for a family. */
 	download: { name: string; href: string };
@@ -111,7 +111,7 @@ function build(id: string, entries: [string | null, string][]): CommunityTheme {
 			authors: [file.author],
 			github,
 			variants: [variant(id, file)],
-			link: link(id, checked, fail),
+			link: download(id),
 			download: { name: `${id}.json`, href: `data:application/json;base64,${base64(bytes(text))}` }
 		};
 	}
@@ -128,9 +128,35 @@ function build(id: string, entries: [string | null, string][]): CommunityTheme {
 		authors: [...new Set(variants.map((variant) => variant.author))],
 		github,
 		variants,
-		link: link(id, checked, fail),
+		link: download(id),
 		download: { name: `${id}.zip`, href: `data:application/zip;base64,${base64(archive)}` }
 	};
+}
+
+/** The files of every community theme as a download link serves them, by id, built on first use. */
+let served: Map<string, string> | undefined;
+
+/** The JSON text Maple downloads for community theme `id`, or undefined for an unknown id. */
+export function themeFile(id: string): string | undefined {
+	served ??= new Map(
+		collect().map(([id, entries]) => [
+			id,
+			JSON.stringify(
+				payload(
+					id,
+					check(id, entries, (reason) => {
+						throw new Error(`src/lib/themes/${id}: ${reason}`);
+					})
+				)
+			)
+		])
+	);
+	return served.get(id);
+}
+
+/** The link that makes Maple fetch community theme `id` from this site and offer to install it. */
+function download(id: string): string {
+	return `maple://download/theme?url=${encodeURIComponent(id)}`;
 }
 
 /** The colours a theme file paints, every token it leaves out taken from the Dark theme. */
