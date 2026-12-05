@@ -10,7 +10,9 @@ mod themes;
 
 pub use self::equalizer::equalizer_profile_label;
 pub use self::themes::{ThemeFamily, ThemeOffer, ThemeVariant};
-pub(crate) use self::themes::{is_own_link, read_link as read_theme_link};
+pub(crate) use self::themes::{
+    download as download_theme, is_own_link, read_link as read_theme_link,
+};
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};

@@ -162,6 +162,7 @@ toast-link-sign-in = Sign in to { $name } to open this link
 toast-keybind-taken = { $name } no longer has that shortcut
 toast-link-unreadable = That link does not lead anywhere Maple can open
 toast-theme-link-unreadable = That theme link is damaged or holds something other than a theme
+toast-theme-download-failed = Maple couldn't download that theme. Check your connection and try again
 toast-theme-install-failed = Cannot install { $name }
 toast-theme-delete-failed = Cannot delete { $name }
 toast-code-copied = Code copied

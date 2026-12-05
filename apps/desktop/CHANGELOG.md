@@ -10,6 +10,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - Search has All, Songs and Videos chips, so results can list songs only, music videos only or both, and song rows say whether they are a song or a video.
+- Install on the website's theme gallery opens Maple and downloads the newest version of that theme, ready to install.
 
 ### Changed
 
