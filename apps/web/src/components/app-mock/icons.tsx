@@ -18,7 +18,25 @@ const paths = {
 	users: '<path d="M20.453 8.911a9 9 0 0 0-6.696-5.738"/><path d="M21 22a4 4 0 0 0-8 0"/><path d="M3 12a4 4 0 0 1 7.963-.543"/><path d="M3.889 15.9a9 9 0 0 0 5.247 4.632"/><circle cx="17" cy="15" r="3"/><circle cx="7" cy="5" r="3"/>',
 	video: '<path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
 	music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
-	check: '<path d="M20 6 9 17l-5-5"/>'
+	check: '<path d="M20 6 9 17l-5-5"/>',
+	panelLeft: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+	panelRight: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="M13.5 9H17"/><path d="M13.5 13.5H17"/>',
+	chevronLeft: '<path d="m15 18-6-6 6-6"/>',
+	chevronRight: '<path d="m9 18 6-6-6-6"/>',
+	chevronDown: '<path d="m6 9 6 6 6-6"/>',
+	chevronUp: '<path d="m18 15-6-6-6 6"/>',
+	refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+	search: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+	heart: '<path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/>',
+	monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/>',
+	history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+	filter: '<path d="M2 5h20"/><path d="M6 12h12"/><path d="M9 19h6"/>',
+	minus: '<path d="M5 12h14"/>',
+	square: '<rect width="18" height="18" x="3" y="3" rx="2"/>',
+	close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+	logout: '<path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>',
+	maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
+	copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>'
 } as const;
 
 export type IconName = keyof typeof paths;

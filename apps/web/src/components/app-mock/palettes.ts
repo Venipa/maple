@@ -16,6 +16,14 @@ export type Palette = {
 	popover: string;
 	progress_bar: string;
 	table_hover: string;
+	/** Tokens only a full theme file sets; the drawn window falls back to the ones above without them. */
+	sidebar_border?: string;
+	title_bar_border?: string;
+	table_head?: string;
+	table_head_foreground?: string;
+	table_row_border?: string;
+	table_active?: string;
+	table_active_border?: string;
 };
 
 export const THEME_IDS = ['maple-dark', 'nord', 'gruvbox', 'rose-pine', 'solarized', 'catppuccin'] as const;
@@ -148,7 +156,7 @@ export const THEMES: Theme[] = [
 
 /** The tokens as CSS variables for `.am`; the stylesheet only ever reads these. */
 export function paletteVars(colors: Palette): Record<string, string> {
-	return {
+	const vars: Record<string, string> = {
 		'--bg': colors.background,
 		'--ink': colors.foreground,
 		'--line': colors.border,
@@ -163,4 +171,15 @@ export function paletteVars(colors: Palette): Record<string, string> {
 		'--bar': colors.progress_bar,
 		'--hover': colors.table_hover
 	};
+	const optional: [keyof Palette, string][] = [
+		['sidebar_border', '--side-line'],
+		['title_bar_border', '--title-line'],
+		['table_head', '--head'],
+		['table_head_foreground', '--head-ink'],
+		['table_row_border', '--row-line'],
+		['table_active', '--active'],
+		['table_active_border', '--active-line']
+	];
+	for (const [token, name] of optional) if (colors[token]) vars[name] = colors[token];
+	return vars;
 }
