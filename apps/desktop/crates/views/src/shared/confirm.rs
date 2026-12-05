@@ -1,7 +1,7 @@
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, FocusHandle, Global, Render, SharedString, Window, div};
 use i18n::t;
-use state::{Io, Maple, Outcome, Toasts, equalizer_profile_label};
+use state::{Io, Maple, Outcome, Toast, Toasts, equalizer_profile_label};
 use ui::{Button, Dismiss, FORM_CONTEXT, Modal, Submit};
 
 /// An action that cannot be taken back, which is why it asks first. A removal that its toast
@@ -15,6 +15,10 @@ pub(crate) enum Kind {
     EqualizerProfile(SharedString),
     /// The active account, which has to be signed in again.
     SignOut,
+    /// A local music folder, by its path. Its songs leave the library, the files stay.
+    RemoveLocalFolder(SharedString),
+    /// Every changed shortcut, back to its default.
+    ResetKeybinds,
 }
 
 impl Kind {
@@ -24,6 +28,8 @@ impl Kind {
             Self::Downloads => t!("confirm-remove-downloads-title"),
             Self::EqualizerProfile(_) => t!("equalizer-delete"),
             Self::SignOut => t!("confirm-sign-out-title"),
+            Self::RemoveLocalFolder(_) => t!("confirm-remove-local-folder-title"),
+            Self::ResetKeybinds => t!("confirm-reset-keybinds-title"),
         }
     }
 
@@ -32,6 +38,8 @@ impl Kind {
             Self::DeleteTrackFiles(count) => t!("confirm-delete-track-files", count = count),
             Self::Downloads => t!("confirm-remove-downloads"),
             Self::SignOut => t!("confirm-sign-out"),
+            Self::RemoveLocalFolder(ref path) => t!("confirm-remove-local-folder", path = path),
+            Self::ResetKeybinds => t!("confirm-reset-keybinds"),
             Self::EqualizerProfile(ref name) => {
                 let name = equalizer_profile_label(name);
                 t!("confirm-delete-named", name = &name)
@@ -43,9 +51,20 @@ impl Kind {
         match self {
             Self::Downloads => t!("settings-downloads-remove"),
             Self::SignOut => t!("settings-sign-out"),
+            Self::RemoveLocalFolder(_) => t!("settings-remove-folder"),
+            Self::ResetKeybinds => t!("keybinds-reset-all-button"),
             Self::DeleteTrackFiles(_) | Self::EqualizerProfile(_) => t!("common-delete"),
         }
     }
+}
+
+/// Says how many of `total` track files could not be deleted. The toast takes the failed count
+/// as `$count` for its plural and the total as `$name`.
+fn delete_failed(failed: usize, total: usize, cx: &mut App) {
+    let toast = Toast::new(Outcome::Failed, "toast-local-delete-failed")
+        .count(failed)
+        .name(total.to_string());
+    Toasts::post(toast, cx);
 }
 
 type Apply = Box<dyn FnOnce(&mut App)>;
@@ -98,8 +117,9 @@ impl Confirm {
         if ids.is_empty() {
             return;
         }
+        let total = ids.len();
         Self::ask(
-            Kind::DeleteTrackFiles(ids.len()),
+            Kind::DeleteTrackFiles(total),
             move |cx| {
                 let maple = Maple::global(cx);
                 let Some(provider) = maple.session.read(cx).local_client() else {
@@ -134,15 +154,11 @@ impl Confirm {
                     }
                     match result {
                         Ok((failed, _)) if failed > 0 => {
-                            cx.update(|cx| {
-                                Toasts::show(Outcome::Failed, "toast-local-delete-failed", cx);
-                            });
+                            cx.update(|cx| delete_failed(failed, total, cx));
                         }
                         Err(error) => {
                             log::warn!("local: deletion task failed: {error}");
-                            cx.update(|cx| {
-                                Toasts::show(Outcome::Failed, "toast-local-delete-failed", cx);
-                            });
+                            cx.update(|cx| delete_failed(total, total, cx));
                         }
                         Ok(_) => {}
                     }

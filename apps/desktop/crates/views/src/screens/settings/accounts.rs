@@ -6,12 +6,13 @@ use gpui::{AnyElement, Context, FontWeight, SharedString, div, px};
 use i18n::t;
 use music::folders::FolderSelection;
 use music::{AccountChoices, SignIn, StoredAccount};
-use state::{LocalFolder, Maple, Scan, SessionState};
+use state::{LocalFolder, Maple, Outcome, Scan, SessionState, Toasts};
 use ui::{
     ActiveTheme as _, Avatar, Button, Initials, Menu, MenuItem, Modal, Popover, Skeleton, Text,
 };
 
 use super::{Group, SettingsView, Slot};
+use crate::shared::confirm::{Confirm, Kind};
 use crate::shared::device_code::device_code;
 use crate::shared::popups::{AccountPicker, CookiePrompt};
 use crate::shared::text;
@@ -511,9 +512,15 @@ impl SettingsView {
                             .tint(theme.muted_foreground)
                             .on_click({
                                 let path = path.clone();
-                                move |_, _, _| {
+                                move |_, _, cx| {
                                     if let Err(error) = open::that_detached(&path) {
                                         log::warn!("settings: cannot open {path}: {error}");
+                                        Toasts::about(
+                                            Outcome::Failed,
+                                            "toast-open-failed",
+                                            path.clone(),
+                                            cx,
+                                        );
                                     }
                                 }
                             }),
@@ -555,7 +562,19 @@ impl SettingsView {
                     .tint(theme.muted_foreground)
                     .on_click({
                         let root = folder.path;
-                        cx.listener(move |this, _, _, cx| this.remove_local_folder(&root, cx))
+                        move |_, _, cx| {
+                            let root = root.clone();
+                            let name = root.display().to_string();
+                            Confirm::ask(
+                                Kind::RemoveLocalFolder(name.into()),
+                                move |cx| {
+                                    Maple::global(cx).library.clone().update(cx, |library, cx| {
+                                        library.remove_local_folder(root, cx)
+                                    })
+                                },
+                                cx,
+                            );
+                        }
                     }),
             )
             .into_any_element()
@@ -565,14 +584,6 @@ impl SettingsView {
         Scan::global(cx).update(cx, |scan, _| scan.asked());
         self.session
             .update(cx, |session, cx| session.rescan_local_folder(root, cx));
-    }
-
-    pub(super) fn remove_local_folder(&mut self, root: &Path, cx: &mut Context<Self>) {
-        let root = root.to_path_buf();
-        Maple::global(cx)
-            .library
-            .clone()
-            .update(cx, |library, cx| library.remove_local_folder(root, cx));
     }
 
     /// The button that stops a sign-in in flight.

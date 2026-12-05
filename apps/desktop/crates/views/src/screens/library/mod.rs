@@ -854,8 +854,20 @@ impl LibraryView {
         let pad = theme.metrics.inset;
         let width = cells::content_width(window, pad * 2., cx);
         let loading = self.uploads.read(cx).is_loading();
+        let failure = self.uploads.read(cx).error().map(str::to_owned);
         let sections = self.upload_sections.clone();
         let empty = !loading && sections.is_empty();
+        let lost = failure.filter(|_| empty).map(|reason| {
+            let uploads = self.uploads.clone();
+            trouble::lost(
+                "library-uploads-lost",
+                t!("trouble-not-loaded"),
+                Some(&reason),
+                move |_, _, cx| uploads.update(cx, |uploads, cx| uploads.load(cx)),
+                cx,
+            )
+        });
+        let failed = lost.is_some();
         let shelves =
             self.upload_shelves
                 .update(cx, |shelves, cx| match loading && sections.is_empty() {
@@ -873,7 +885,8 @@ impl LibraryView {
                     .flex()
                     .flex_col()
                     .gap_8()
-                    .when(empty, |this| {
+                    .when_some(lost, |this, lost| this.child(lost))
+                    .when(empty && !failed, |this| {
                         let label = t!("library-no-uploads");
                         this.child(
                             div()

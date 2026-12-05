@@ -130,12 +130,18 @@ impl SettingsView {
 
         outward("open-log", t!("settings-log-open"), None, cx)
             .disabled(path.is_none())
-            .on_click(move |_, _, _| {
+            .on_click(move |_, _, cx| {
                 let Some(path) = &path else { return };
                 if let Err(error) = snapshot(path).and_then(open::that_detached) {
                     log::warn!(
                         "settings: cannot open a copy of {}: {error}",
                         path.display()
+                    );
+                    state::Toasts::about(
+                        state::Outcome::Failed,
+                        "toast-open-failed",
+                        t!("settings-log-open"),
+                        cx,
                     );
                 }
             })

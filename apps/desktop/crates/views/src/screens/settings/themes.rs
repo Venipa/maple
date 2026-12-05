@@ -108,6 +108,12 @@ impl SettingsView {
                         settings.update(cx, |settings, _| settings.ensure_themes_directory());
                     if let Err(error) = open::that_detached(&path) {
                         log::warn!("settings: cannot open {}: {error}", path.display());
+                        state::Toasts::about(
+                            state::Outcome::Failed,
+                            "toast-open-failed",
+                            path.display().to_string(),
+                            cx,
+                        );
                     }
                 })
                 .into_any_element(),

@@ -59,7 +59,8 @@ impl Explore {
     /// Fetches the shelves unless they are loaded or loading.
     pub fn load(&mut self, cx: &mut Context<Self>) {
         self.wanted = true;
-        if self.loading || !self.sections.is_empty() {
+        // A partial result with an error is fetched again on the next visit.
+        if self.loading || (!self.sections.is_empty() && self.error.is_none()) {
             return;
         }
         self.fetch(cx);
@@ -88,21 +89,26 @@ impl Explore {
 
         let request = self.io.spawn(async move {
             let (releases, charts) = futures::join!(client.new_releases(), client.charts());
-            match (releases, charts) {
-                (Err(error), Err(_)) => Err(error),
-                (releases, charts) => Ok(releases
-                    .unwrap_or_default()
-                    .into_iter()
-                    .chain(charts.unwrap_or_default())
-                    .collect::<Vec<_>>()),
+            // Whatever part arrived is kept for display; a failed part is reported beside it.
+            let mut failed = None;
+            let mut sections = Vec::new();
+            for part in [releases, charts] {
+                match part {
+                    Ok(part) => sections.extend(part),
+                    Err(error) => failed = Some(error),
+                }
             }
+            Ok((sections, failed))
         });
         self.task = Some(cx.spawn(async move |this, cx| {
             let loaded = join(request).await;
             this.update(cx, |this, cx| {
                 this.loading = false;
                 match crate::settled(loaded, cx) {
-                    Ok(sections) => this.sections = Rc::new(sections),
+                    Ok((sections, failed)) => {
+                        this.sections = Rc::new(sections);
+                        this.error = failed.map(|error| crate::blamed(&error, cx));
+                    }
                     Err(reason) => this.error = Some(reason),
                 }
                 cx.notify();
@@ -218,25 +224,25 @@ impl Uploads {
                 client.uploaded_albums(),
                 client.uploaded_artists()
             );
-            match (tracks, albums, artists) {
-                (Err(error), Err(_), Err(_)) => Err(error),
-                (tracks, albums, artists) => Ok((
-                    tracks.unwrap_or_default(),
-                    albums.unwrap_or_default(),
-                    artists.unwrap_or_default(),
-                )),
-            }
+            // Whatever part arrived is kept for display; a failed part is reported beside it.
+            let mut failed = None;
+            let mut keep = |error| failed = Some(error);
+            let tracks = tracks.map_err(&mut keep).unwrap_or_default();
+            let albums = albums.map_err(&mut keep).unwrap_or_default();
+            let artists = artists.map_err(&mut keep).unwrap_or_default();
+            Ok((tracks, albums, artists, failed))
         });
         self.task = Some(cx.spawn(async move |this, cx| {
             let loaded = join(request).await;
             this.update(cx, |this, cx| {
                 this.loading = false;
                 match crate::settled(loaded, cx) {
-                    Ok((tracks, albums, artists)) => {
+                    Ok((tracks, albums, artists, failed)) => {
                         this.tracks = Rc::new(tracks);
                         this.albums = Rc::new(albums);
                         this.artists = Rc::new(artists);
-                        this.loaded = true;
+                        this.loaded = failed.is_none();
+                        this.error = failed.map(|error| crate::blamed(&error, cx));
                     }
                     Err(reason) => this.error = Some(reason),
                 }

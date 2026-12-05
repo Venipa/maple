@@ -348,3 +348,15 @@ since it is then the only way back.
 | 3B settings mode: Done + "Settings", settings search, nothing else; rail's "Back to music" row removed | done |
 | 4B controls fade in from 4px below, 200ms ease-out, per mode; reduced motion skips it | done, without the outgoing fade and blur (GPUI draws one mode at a time) |
 | Manual checks (owner): player mode, settings mode, narrow window toggle, macOS traffic lights over the sidebar top | open |
+
+## UX review fixes (owner 2026-12-05: fix all 31 except 17, page cache)
+
+Debug builds no longer ask GitHub for updates (`7cdf286`).
+
+| Lane | Findings | Status |
+|------|----------|--------|
+| chrome/router/keys (Sonnet) | 1 bar overflow, 2 right panel in settings, 5 ToggleSidebar action, 6 stale "Playing from", 7 fade only on tabs, 8 leave_settings loop, 13 Escape with open menu, 23 seek in tables, 28 downloads in all modes, 31a session join toast | done |
+| ui primitives (Sonnet) | 14 modal focus, 15 button focus, 16 cover retry, 21 input undo, 22 primary selection, 24 reduced-motion scroll, 26 modal scroll reset, 29 scrollbar NaN, 30 IME keys | done (lead: mouse press keeps focus, menu Escape slot cleared on close) |
+| playback (Opus) | 3 radio top-up retry, 9 cut stream retry, 10 resume on reconnect, 11 adopt preload, 12 stall cancel, 27 preload retry + state save retry | done (lead: no retry for a track joined but not yet heard); open: pause during a stall still waits up to 20s, a cut song reuses the "limiting playback" toast |
+| screens (Sonnet) | 4 empty playlist name, 18 partial loads + error states, 19 history retry, 20 open-folder toasts, 25 confirms, 31b delete counts | done; other locales keep the old one-line delete toast |
+| 17 page cache expiry | dropped by owner (app not open for days) | won't do |

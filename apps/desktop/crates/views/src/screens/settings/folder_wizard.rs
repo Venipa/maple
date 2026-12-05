@@ -41,8 +41,16 @@ impl SettingsView {
             prompt: None,
         });
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = receiver.await else {
-                return;
+            let paths = match receiver.await {
+                Ok(Ok(Some(paths))) => paths,
+                Ok(Err(error)) => {
+                    log::warn!("settings: cannot open the file dialog: {error:#}");
+                    cx.update(|cx| {
+                        state::Toasts::show(state::Outcome::Failed, "toast-file-dialog-failed", cx)
+                    });
+                    return;
+                }
+                _ => return,
             };
             let Some(root) = paths.into_iter().next() else {
                 return;

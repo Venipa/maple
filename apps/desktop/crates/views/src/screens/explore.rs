@@ -90,7 +90,7 @@ impl ExploreView {
     /// The page a load that failed shows instead of its shelves, with a button that tries again.
     fn failure(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let explore = self.explore.read(cx);
-        if !self.sections.is_empty() {
+        if !explore.sections().is_empty() {
             return None;
         }
         let reason = match trouble::unreachable("explore", cx) {

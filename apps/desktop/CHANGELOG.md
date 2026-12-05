@@ -19,6 +19,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A song whose download breaks halfway is picked up again from where it stopped, instead of being skipped.
+- Playback waits for the network and carries on when it comes back, instead of stopping at the next song.
+- Radio tries again when it cannot find more songs, and says so if it still cannot.
+- Skipping and stopping respond at once while a song is still downloading.
+- Dialogs take the keyboard, so Enter and Delete no longer act on the page behind them, and buttons can be reached with Tab.
+- Escape closes an open menu without also leaving the page or the player.
+- Text fields can undo and redo with Ctrl+Z and Ctrl+Y.
+- Covers that failed to load try again by themselves.
+- Uploads, Explore and History show what went wrong with a Retry button instead of looking empty.
+- Opening a folder that cannot be opened now says so.
+- Removing a music folder and resetting all shortcuts ask first.
+- The sidebar can be shown and hidden with Ctrl+B.
+- Seeking with the arrow keys works after clicking a song in a list.
 - Scrobbles that fail while offline are kept and sent again with the next one, instead of being lost.
 - Adding or removing a local folder while another is still being scanned no longer drops the first one.
 - The install report is now opt-in: it is sent only when you tick its box, and cancelling a sign-in no longer sends it.
