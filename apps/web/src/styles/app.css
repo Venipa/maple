@@ -90,18 +90,98 @@ body {
 }
 
 /* The header is a plain bar: flat ground, no blur, no hairline. */
+/* The header is a floating island: a #171717 bar inset from the page edges, 14px corners
+   concentric with the 8px controls 6px inside it. Sticky, so it rides along as you scroll. */
+#nd-nav {
+	padding: 8px var(--gutter) 0;
+	pointer-events: none;
+}
+
 #nd-nav > div {
-	border-color: transparent;
+	pointer-events: auto;
+	max-width: 64rem;
+	margin-inline: auto;
+	border: 0;
+	border-radius: 14px;
+	backdrop-filter: none;
+	background: var(--color-fd-card);
+}
+
+#nd-nav nav {
+	height: 3rem;
+	padding-inline: 14px 6px;
+}
+
+/* Search and the theme switch become quiet square controls; Ctrl K and / still open search. */
+#nd-nav nav > div > button {
+	height: 2.25rem;
+	border: 0;
+	border-radius: 8px;
+	background: var(--color-fd-secondary);
+}
+
+#nd-nav nav > div > button:first-child:has(kbd) {
+	width: 2.25rem;
+	justify-content: center;
+	padding: 0;
+	font-size: 0;
+}
+
+#nd-nav nav > div > button:first-child:has(kbd) > :not(svg) {
+	display: none;
+}
+
+#nd-nav nav > div > button:first-child svg {
+	width: 1rem;
+	height: 1rem;
+}
+
+.nav-dl {
+	transition:
+		transform var(--dur-press) var(--ease-out),
+		opacity var(--dur-base) var(--ease-out),
+		visibility 0s;
+}
+
+.nav-dl:active {
+	transform: scale(0.97);
+}
+
+/* The docs get the same island over their sidebar and page. */
+#nd-subnav {
+	padding: 8px 8px 0;
 	backdrop-filter: none;
 	background: var(--color-fd-background);
 }
 
-#nd-notebook-layout header,
-#nd-notebook-layout #nd-subnav,
-#nd-docs-layout header {
-	border-color: transparent;
-	backdrop-filter: none;
-	background: var(--color-fd-background);
+#nd-subnav > div {
+	height: 3rem;
+	align-items: center;
+	border: 0;
+	border-radius: 14px;
+	padding-inline: 14px 6px;
+	background: var(--color-fd-card);
+}
+
+#nd-subnav > div > button:has(kbd) {
+	flex: none;
+	width: 2.25rem;
+	height: 2.25rem;
+	justify-content: center;
+	padding: 0;
+	border: 0;
+	border-radius: 8px;
+	font-size: 0;
+	background: var(--color-fd-secondary);
+}
+
+#nd-subnav > div > button:has(kbd) > :not(svg) {
+	display: none;
+}
+
+#nd-subnav > div > button:has(kbd) svg {
+	width: 1rem;
+	height: 1rem;
 }
 
 /* FAQ questions sit on a tone step instead of outlined rows. */
@@ -417,4 +497,36 @@ html {
 
 .submit-chip:active {
 	transform: scale(0.97);
+}
+
+/* Same order in the docs island as on every other page: links after the name, then search, the switch and Download on the right. */
+@media (min-width: 64rem) {
+	#nd-subnav > div > div:first-child {
+		flex: none;
+		margin-right: 1rem;
+	}
+
+	#nd-subnav > div > div:last-child,
+	#nd-subnav > div > div:last-child > div:first-child {
+		display: contents;
+	}
+
+	#nd-subnav > div > div:last-child > div:first-child > a {
+		order: 1;
+		margin-inline: 0.5rem;
+	}
+
+	#nd-subnav > div > button:has(kbd) {
+		order: 2;
+		margin-left: auto;
+	}
+
+	#nd-subnav > div > div:last-child > div:last-child {
+		order: 3;
+	}
+
+	#nd-subnav > div > div:last-child > div:first-child > a.nav-dl {
+		order: 4;
+		margin-inline: 0;
+	}
 }

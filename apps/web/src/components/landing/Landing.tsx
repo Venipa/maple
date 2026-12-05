@@ -5,7 +5,7 @@ import { THEMES, type ThemeId } from '@/components/app-mock/palettes';
 import { SHOT_SIZE, SHOTS } from '@/components/landing/shots';
 import { useDownload, type DownloadState } from '@/lib/releases-hook';
 import { osLabel, kindLabel, megabytes } from '@/lib/releases';
-import { baseOptions, links } from '@/lib/layout.shared';
+import { baseOptions } from '@/lib/layout.shared';
 import { Link } from '@tanstack/react-router';
 import { HomeLayout } from 'fumadocs-ui/layouts/home';
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -60,7 +60,7 @@ export function Landing({ initial }: { initial?: DownloadState }) {
 	}, []);
 
 	return (
-		<HomeLayout {...baseOptions()} links={[...links, { type: 'custom', secondary: true, on: 'nav', children: <HeaderDownload href={download.href} /> }]}>
+		<HomeLayout {...baseOptions(download.href)}>
 		<div className="ml" ref={root}>
 			<div>
 				<Hero download={download} />
@@ -74,15 +74,6 @@ export function Landing({ initial }: { initial?: DownloadState }) {
 			<Footer />
 		</div>
 		</HomeLayout>
-	);
-}
-
-/** The header's Download, shown once the hero's own button has scrolled away. */
-function HeaderDownload({ href }: { href: string }) {
-	return (
-		<a className="ml-nav-dl inline-flex h-9 items-center rounded-lg bg-fd-primary px-3.5 text-sm font-semibold text-fd-primary-foreground" href={href}>
-			Download
-		</a>
 	);
 }
 
