@@ -292,5 +292,5 @@ Picked **1B 2B 3B 4B**.
 |---|---|---|
 | 1 Docs frame | B: the site header over the docs (fumadocs notebook layout, nav on top), the sidebar holds only the docs tree | done `226cf01` |
 | 2 End of a docs page | B: previous and next on a tone step, page names at heading size with their description | done `226cf01` (`src/components/docs/page-footer.tsx`) |
-| 3 Submitting a theme | B: tone-step fields, no dashed lines; live preview of the Maple window beside the form, faded Maple dark until a file drops, one chip per variant | open (after round 2, it reuses the theme window) |
+| 3 Submitting a theme | B: tone-step fields, no dashed lines; live preview of the Maple window beside the form, faded Maple dark until a file drops, one chip per variant | done `5e84650` |
 | 4 Page not found | B: "This page isn't in your library." with the empty-cover tile, a focused search that opens the docs search, Docs / Themes / Home | done `226cf01` |
