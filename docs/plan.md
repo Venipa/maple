@@ -283,3 +283,14 @@ Picked **2A 3B 4B 5B**; row 1 (covers) not picked, so the empty-cover tiles stay
 | 3 Section grounds | B: black throughout, themes band on #171717, "Three steps to a first song" on a full coral field with black ink and a black Download button | open |
 | 4 Themes gallery | B: two large previews per row, no card boxes, name and author under each; Install and Download in the preview dialog and on hover/focus | open |
 | 5 Footer | B: the mark beside the wordmark across the full width | open |
+
+### Refine round 3 (owner picks 2026-12-05, mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-overhaul-v3.html`)
+
+Picked **1B 2B 3B 4B**.
+
+| Row | Pick | Status |
+|---|---|---|
+| 1 Docs frame | B: the site header over the docs (fumadocs notebook layout, nav on top), the sidebar holds only the docs tree | done `226cf01` |
+| 2 End of a docs page | B: previous and next on a tone step, page names at heading size with their description | done `226cf01` (`src/components/docs/page-footer.tsx`) |
+| 3 Submitting a theme | B: tone-step fields, no dashed lines; live preview of the Maple window beside the form, faded Maple dark until a file drops, one chip per variant | open (after round 2, it reuses the theme window) |
+| 4 Page not found | B: "This page isn't in your library." with the empty-cover tile, a focused search that opens the docs search, Docs / Themes / Home | done `226cf01` |
