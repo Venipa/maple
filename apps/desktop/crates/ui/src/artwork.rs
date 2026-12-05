@@ -72,6 +72,9 @@ const DECODERS: usize = 2;
 /// is all it takes for anything still on screen to ask for its cover again, and that
 /// redraw is already on its way when the batch is condemned.
 const REPRIEVE: Duration = Duration::from_millis(250);
+/// How long a failed cover load is believed. After it the next request loads the cover again, so
+/// covers come back once the network does.
+const RETRY: Duration = Duration::from_secs(10);
 /// How many cover palettes are kept. Each one is two colours, so the map costs
 /// nothing beside the frames, and holding them past an eviction is what keeps a
 /// button its colour while its cover is decoded again.
@@ -329,6 +332,8 @@ struct Cached {
     value: Result<Arc<RenderImage>, ImageCacheError>,
     bytes: usize,
     used: Instant,
+    /// When the load failed, so a later request can try again once `RETRY` has passed.
+    failed: Option<Instant>,
 }
 
 struct ArtworkCache {
@@ -391,6 +396,7 @@ impl ArtworkCache {
         self.items.insert(
             resource,
             Cached {
+                failed: value.is_err().then(Instant::now),
                 value,
                 bytes,
                 used: Instant::now(),
@@ -651,6 +657,18 @@ impl ArtworkCache {
         cx: &mut App,
     ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
         let key = (resource.clone(), edge);
+        let retry = self
+            .items
+            .get(&key)
+            .is_some_and(|cached| cached.failed.is_some_and(|at| at.elapsed() > RETRY));
+        if retry {
+            // An error holds no image, so it goes without a reprieve.
+            self.items.remove(&key);
+            cx.remove_asset::<ArtworkResourceLoader>(&ArtworkSource {
+                resource: resource.clone(),
+                edge,
+            });
+        }
         if let Some(cached) = self.items.get_mut(&key) {
             cached.used = Instant::now();
             return Some(cached.value.clone());

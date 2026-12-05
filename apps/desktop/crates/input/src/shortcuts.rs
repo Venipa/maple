@@ -11,8 +11,8 @@ use crate::{
     DecreaseFontSize, IncreaseFontSize, NavigateBack, NavigateForward, OpenFilter, OpenSearch,
     OpenSettings, POWERBAR_CONTEXT, Refresh, ResetFontSize, SEARCH_CONTEXT, SeekBack, SeekForward,
     SongNext, SongPrevious, ToggleFullscreen, ToggleLyrics, TogglePlayback, TogglePowerbar,
-    ToggleQueue, ToggleRepeat, ToggleShuffle, ToggleVideoFullscreen, ToggleWindowFullscreen,
-    VolumeDown, VolumeUp, WORKSPACE_CONTEXT,
+    ToggleQueue, ToggleRepeat, ToggleShuffle, ToggleSidebar, ToggleVideoFullscreen,
+    ToggleWindowFullscreen, VolumeDown, VolumeUp, WORKSPACE_CONTEXT,
 };
 
 /// The modifiers that make a keystroke a command rather than typing. A key pressed without any
@@ -62,6 +62,8 @@ enum Scope {
     /// Only where no text field, list, menu, form, search or powerbar has the keys, so the page
     /// keeps its own use of arrow keys. Keys a list takes for moving through rows stay with it.
     Browsing,
+    /// Like `Browsing`, but a list does not stop it, since lists bind no Left or Right.
+    Seeking,
 }
 
 /// One action the user can bind to keys of their own.
@@ -111,6 +113,9 @@ impl Shortcut {
         match (self.scope, plain) {
             (Scope::Anywhere, false) => None,
             (Scope::Browsing, _) => Some(browsing_context()),
+            (Scope::Seeking, _) => {
+                Some(browsing_context().replace(&format!(" && !{TABLE_CONTEXT}"), ""))
+            }
             _ => Some(format!("{WORKSPACE_CONTEXT} && !{INPUT_CONTEXT}")),
         }
     }
@@ -166,7 +171,7 @@ const SHORTCUTS: &[Shortcut] = &[
         id: "seek-back",
         key: "keybind-seek-back",
         section: Section::Playback,
-        scope: Scope::Browsing,
+        scope: Scope::Seeking,
         bind: bind::<SeekBack>,
         defaults: &["left"],
         mac: &[],
@@ -175,7 +180,7 @@ const SHORTCUTS: &[Shortcut] = &[
         id: "seek-forward",
         key: "keybind-seek-forward",
         section: Section::Playback,
-        scope: Scope::Browsing,
+        scope: Scope::Seeking,
         bind: bind::<SeekForward>,
         defaults: &["right"],
         mac: &[],
@@ -277,6 +282,15 @@ const SHORTCUTS: &[Shortcut] = &[
         scope: Scope::AwayFromText,
         bind: bind::<ToggleVideoFullscreen>,
         defaults: &["v"],
+        mac: &[],
+    },
+    Shortcut {
+        id: "toggle-sidebar",
+        key: "keybind-toggle-sidebar",
+        section: Section::View,
+        scope: Scope::Anywhere,
+        bind: bind::<ToggleSidebar>,
+        defaults: &["cmd-b", "ctrl-b"],
         mac: &[],
     },
     Shortcut {
@@ -584,6 +598,12 @@ mod tests {
         for binding in &predicates {
             let predicate = binding.predicate().expect("bound in a context");
             for owner in owners {
+                // Lists bind no Left or Right, so seeking stays live there.
+                let seeks = binding.action().as_any().is::<SeekBack>()
+                    || binding.action().as_any().is::<SeekForward>();
+                if owner == TABLE_CONTEXT && seeks {
+                    continue;
+                }
                 assert!(!predicate.eval(&stack(&["Workspace", owner])));
             }
         }

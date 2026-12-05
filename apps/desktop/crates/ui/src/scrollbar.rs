@@ -666,6 +666,9 @@ impl Render for Scrollbar {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                    if travel <= Pixels::ZERO {
+                        return;
+                    }
                     let local = event.position.y
                         - jump.top()
                         - this.track_inset
@@ -730,6 +733,9 @@ impl Render for Scrollbar {
                                 }
                                 (grab.start.get(), grab.offset.get())
                             };
+                            if travel <= Pixels::ZERO {
+                                return;
+                            }
                             let moved = event.event.position.y - start;
                             let scrolled = base + moved * (hidden / travel);
                             let clamped = scrolled.clamp(Pixels::ZERO, hidden);

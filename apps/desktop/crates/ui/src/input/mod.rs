@@ -38,11 +38,19 @@ actions!(
         Cut,
         Copy,
         Space,
+        UndoEdit,
+        RedoEdit,
         ShowCharacterPalette
     ]
 );
 
 pub const INPUT_CONTEXT: &str = "Input";
+
+/// How many edits a field remembers for undo.
+const UNDO_DEPTH: usize = 100;
+
+/// What a field held at one point: its text and which part of it was selected.
+type Snapshot = (SharedString, Range<usize>);
 
 const CARET: Pixels = px(2.);
 const CARET_LINES: f32 = 1.25;
@@ -292,6 +300,11 @@ pub struct Input {
     selected_range: Range<usize>,
     selection_reversed: bool,
     marked_range: Option<Range<usize>>,
+    /// The states before each edit, newest last, and the ones undone since, for redo.
+    undo: Vec<Snapshot>,
+    redo: Vec<Snapshot>,
+    /// Where the caret stood after the last typed character, so the next one joins its undo step.
+    typing_at: Option<usize>,
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
     /// How far the text is scrolled left under the field, so the caret stays in sight when the
@@ -329,6 +342,9 @@ impl Input {
             selected_range: 0..0,
             selection_reversed: false,
             marked_range: None,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            typing_at: None,
             last_layout: None,
             last_bounds: None,
             scroll: Pixels::ZERO,
@@ -461,6 +477,9 @@ impl Input {
         self.selected_range = self.content.len()..self.content.len();
         self.selection_reversed = false;
         self.marked_range = None;
+        self.undo.clear();
+        self.redo.clear();
+        self.typing_at = None;
         cx.notify();
     }
 
@@ -494,8 +513,13 @@ impl Input {
     }
 
     fn erase(&mut self, motion: Motion, window: &mut Window, cx: &mut Context<Self>) {
+        // The range is set without `select_to`, which would offer the doomed text as the primary
+        // selection.
         if self.selected_range.is_empty() {
-            self.extend(motion, cx);
+            let from = self.cursor();
+            let to = clamp_offset(&self.content, motion(&self.content, from));
+            self.selected_range = from.min(to)..from.max(to);
+            self.selection_reversed = false;
         }
         self.replace_text_in_range(None, "", window, cx);
     }
@@ -616,10 +640,18 @@ impl Input {
     }
 
     fn space(&mut self, _: &Space, window: &mut Window, cx: &mut Context<Self>) {
+        if self.marked_range.is_some() {
+            cx.propagate();
+            return;
+        }
         self.replace_text_in_range(None, " ", window, cx);
     }
 
     fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
+        if self.marked_range.is_some() {
+            cx.propagate();
+            return;
+        }
         if self.selected_range.is_empty() {
             let prev = previous_boundary(&self.content, self.cursor());
             if prev == self.cursor() {
@@ -631,6 +663,10 @@ impl Input {
     }
 
     fn delete(&mut self, _: &Delete, window: &mut Window, cx: &mut Context<Self>) {
+        if self.marked_range.is_some() {
+            cx.propagate();
+            return;
+        }
         if self.selected_range.is_empty() {
             let next = next_boundary(&self.content, self.cursor());
             if next == self.cursor() {
@@ -859,12 +895,14 @@ impl Input {
 
     fn move_to(&mut self, offset: usize, cx: &mut Context<Self>) {
         let offset = clamp_offset(&self.content, offset);
+        self.typing_at = None;
         self.selected_range = offset..offset;
         self.selection_reversed = false;
         cx.notify();
     }
 
     fn select_to(&mut self, offset: usize, cx: &mut Context<Self>) {
+        self.typing_at = None;
         let offset = clamp_offset(&self.content, offset);
         match self.selection_reversed {
             true => self.selected_range.start = offset,
@@ -906,6 +944,57 @@ impl Input {
             .or_else(|| self.marked_range.clone())
             .unwrap_or_else(|| self.selected_range.clone());
         clamp_range(&self.content, &range)
+    }
+
+    /// Remembers the state before an edit of `range` to `text` for undo. Typing that carries on from
+    /// where the last typed character ended joins its step, and an edit inside a composition
+    /// leaves the one step the composition began with.
+    fn record(&mut self, range: &Range<usize>, text: &str) {
+        if range.is_empty() && text.is_empty() {
+            return;
+        }
+        let typing = range.is_empty() && !text.is_empty();
+        let joins = typing && self.typing_at == Some(range.start);
+        self.typing_at = typing.then_some(range.start + text.len());
+        if joins || self.marked_range.is_some() {
+            return;
+        }
+        if self.undo.len() == UNDO_DEPTH {
+            self.undo.remove(0);
+        }
+        self.undo
+            .push((self.content.clone(), self.selected_range.clone()));
+        self.redo.clear();
+    }
+
+    /// Swaps the field to the state `from` ends on, leaving the current one on `to`.
+    fn travel(&mut self, from: bool, cx: &mut Context<Self>) {
+        let stack = match from {
+            true => &mut self.undo,
+            false => &mut self.redo,
+        };
+        let Some((content, range)) = stack.pop() else {
+            return;
+        };
+        let now = (self.content.clone(), self.selected_range.clone());
+        match from {
+            true => self.redo.push(now),
+            false => self.undo.push(now),
+        }
+        self.content = content;
+        self.selected_range = clamp_range(&self.content, &range);
+        self.selection_reversed = false;
+        self.marked_range = None;
+        self.typing_at = None;
+        cx.notify();
+    }
+
+    fn undo_edit(&mut self, _: &UndoEdit, _: &mut Window, cx: &mut Context<Self>) {
+        self.travel(true, cx);
+    }
+
+    fn redo_edit(&mut self, _: &RedoEdit, _: &mut Window, cx: &mut Context<Self>) {
+        self.travel(false, cx);
     }
 
     fn splice(&mut self, range: &Range<usize>, text: &str) {
@@ -963,6 +1052,7 @@ impl EntityInputHandler for Input {
         cx: &mut Context<Self>,
     ) {
         let range = self.edited_range(range_utf16.as_ref());
+        self.record(&range, text);
         self.splice(&range, text);
 
         let caret = range.start + text.len();
@@ -981,6 +1071,8 @@ impl EntityInputHandler for Input {
         cx: &mut Context<Self>,
     ) {
         let range = self.edited_range(range_utf16.as_ref());
+        self.record(&range, text);
+        self.typing_at = None;
         self.splice(&range, text);
 
         let caret = range.start + text.len();

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, ClickEvent, Div, ElementId, FontWeight, HoverListenerMode, Hsla,
+    AnyElement, App, BoxShadow, ClickEvent, Div, ElementId, FontWeight, HoverListenerMode, Hsla,
     Interactivity, MouseButton, Pixels, SharedString, Stateful, StyleRefinement, Svg,
     TextStyleRefinement, Transformation, Window, canvas, div, point, px, relative, size, svg,
 };
@@ -50,6 +50,10 @@ const POP_REST: f32 = 1e-3;
 /// How far the drawn width may sit from the width the content asks for, borders included, and
 /// still count as the content's. Further off, something else sizes the button.
 const FIT_SLACK: f32 = 3.;
+/// The ring a button wears while the keyboard has the focus: its share of the muted foreground
+/// and how far it reaches past the edge.
+const FOCUS_RING: f32 = 0.7;
+const FOCUS_RING_WIDTH: Pixels = px(2.);
 
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 type Hover = Box<dyn Fn(&bool, &mut Window, &mut App) + 'static>;
@@ -614,6 +618,13 @@ impl RenderOnce for Button {
         }
 
         let selected_background = theme.secondary_active;
+        let ring = BoxShadow {
+            color: theme.muted_foreground.opacity(FOCUS_RING),
+            offset: point(Pixels::ZERO, Pixels::ZERO),
+            blur_radius: Pixels::ZERO,
+            spread_radius: FOCUS_RING_WIDTH,
+            inset: false,
+        };
         let radius = theme.radius;
         let interactive = !disabled;
         // The white hover tint follows `frosted` whatever the setting says, since it is
@@ -1009,7 +1020,16 @@ impl RenderOnce for Button {
             .when(interactive, |this| {
                 this.when_some(on_click, |this, handler| {
                     let shape = shape.clone();
-                    this.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    // A tab stop: gpui turns Enter and Space on the focused element into a
+                    // click, and the ring shows only while the keyboard moved the focus. A
+                    // mouse press leaves the focus where it was, so Space after clicking
+                    // Shuffle still plays or pauses instead of pressing Shuffle again.
+                    this.tab_index(0)
+                        .focus_visible(move |style| style.shadow(vec![ring]))
+                        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                            window.prevent_default();
+                            cx.stop_propagation()
+                        })
                         .on_click(move |event, window, cx| {
                             if belt.is_some() {
                                 shape.update(cx, |shape, cx| {
