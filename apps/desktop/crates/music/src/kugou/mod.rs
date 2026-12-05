@@ -36,7 +36,7 @@ pub struct Kugou {
 impl Kugou {
     pub fn new() -> Self {
         Self {
-            http: reqwest::Client::new(),
+            http: crate::lyrics::http(),
         }
     }
 
@@ -71,7 +71,7 @@ impl Kugou {
                 ("man", "yes"),
                 ("client", "mobi"),
                 ("hash", song.hash.as_str()),
-                ("duration", &(song.duration * 1000).to_string()),
+                ("duration", &song.duration.saturating_mul(1000).to_string()),
             ])
             .header("User-Agent", AGENT)
             .send()

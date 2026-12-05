@@ -6,6 +6,10 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
 
+/// The most samples one `trun` that relies on default sizes may list. A real fragment holds a
+/// few seconds of frames, far below this.
+const MAX_SAMPLES: usize = 1 << 16;
+
 /// What the `moov` says about the video track.
 #[derive(Clone, Debug)]
 pub struct Track {
@@ -116,23 +120,24 @@ fn sidx(body: &[u8], end: u64, track: &Track) -> Option<Vec<Segment>> {
     };
     let count = usize::from(u16_at(body, at + 2)?);
     at += 4;
-    let mut offset = end + first;
+    let mut offset = end.checked_add(first)?;
     let mut time = earliest;
-    let shift = track.shift * timescale / u64::from(track.timescale);
+    let shift = track.shift.saturating_mul(timescale) / u64::from(track.timescale);
     let mut segments = Vec::with_capacity(count);
     for _ in 0..count {
         let size = u64::from(u32_at(body, at)? & 0x7fff_ffff);
         let duration = u64::from(u32_at(body, at + 4)?);
+        let next = offset.checked_add(size)?;
         segments.push(Segment {
             start: offset,
-            end: offset + size - 1,
+            end: next.checked_sub(1)?,
             time: Duration::from_nanos(
                 (u128::from(time.saturating_sub(shift)) * 1_000_000_000 / u128::from(timescale))
                     as u64,
             ),
         });
-        offset += size;
-        time += duration;
+        offset = next;
+        time = time.saturating_add(duration);
         at += 12;
     }
     Some(segments)
@@ -359,6 +364,14 @@ fn trun_samples(
         }
         false => None,
     };
+    // The count comes off the network: a run that lists fields per sample must hold them all.
+    let room = match 4 * (flags & 0xf00).count_ones() as usize {
+        0 => MAX_SAMPLES,
+        per_sample => trun.len().saturating_sub(at) / per_sample,
+    };
+    if count > room {
+        return None;
+    }
     let mut runs = Vec::with_capacity(count);
     for index in 0..count {
         let mut next = |present: bool| -> Option<Option<u32>> {
@@ -380,7 +393,10 @@ fn trun_samples(
             Some(raw) => i64::from(raw),
             None => 0,
         };
-        let shown = (*dts as i64 + composition - track.shift as i64).max(0) as u64;
+        let shown = (*dts as i64)
+            .saturating_add(composition)
+            .saturating_sub(track.shift as i64)
+            .max(0) as u64;
         runs.push(Run {
             offset: *offset,
             size: this_size,
@@ -389,8 +405,8 @@ fn trun_samples(
             ),
             keyframe: this_flags & 0x1_0000 == 0,
         });
-        *offset += u64::from(this_size);
-        *dts += u64::from(this_duration);
+        *offset = offset.checked_add(u64::from(this_size))?;
+        *dts = dts.saturating_add(u64::from(this_duration));
     }
     Some(runs)
 }
@@ -467,5 +483,15 @@ mod tests {
         shown.sort();
         assert_eq!(shown[0], Duration::from_millis(200));
         assert_eq!(shown[19], Duration::from_millis(2100));
+    }
+
+    #[test]
+    fn a_trun_with_a_huge_count_gives_up_without_allocating() {
+        let track = Track::read(TINY).unwrap();
+        for flags in [0x00, 0x02] {
+            let trun = [0, 0, flags, 0, 0xff, 0xff, 0xff, 0xff];
+            let runs = trun_samples(&trun, 0, &mut 0, &mut 0, (1, 1, 0), &track);
+            assert!(runs.is_none());
+        }
     }
 }

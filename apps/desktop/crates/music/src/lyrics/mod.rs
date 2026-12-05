@@ -28,6 +28,16 @@ const TRUSTED: u32 = 25;
 const SYNCED_GRADE: u8 = 2;
 const WORDED_GRADE: u8 = 3;
 
+/// The HTTP client of a lyrics provider. A host that hangs gives up after a while instead of
+/// holding the lookup forever.
+pub(crate) fn http() -> reqwest::Client {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .connect_timeout(Duration::from_secs(10))
+        .build()
+        .unwrap_or_default()
+}
+
 pub fn rank(query: &LyricsQuery, hits: Vec<LyricsHit>) -> Vec<LyricsHit> {
     rank_with_priority(query, hits, &[], false)
 }

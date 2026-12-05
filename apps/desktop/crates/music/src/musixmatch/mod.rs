@@ -33,7 +33,7 @@ struct Gate {
 impl Musixmatch {
     pub fn new() -> Self {
         Self {
-            http: reqwest::Client::new(),
+            http: crate::lyrics::http(),
             gate: Mutex::new(Gate::default()),
         }
     }
