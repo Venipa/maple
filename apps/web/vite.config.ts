@@ -1,8 +1,17 @@
-import { sveltekit } from '@sveltejs/kit/vite';
+import { cloudflare } from '@cloudflare/vite-plugin';
+import { tanstackStart } from '@tanstack/react-start/plugin/vite';
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { fumadocsMdx } from 'fumadocs-mdx/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-	plugins: [sveltekit()],
-	// in development `/api` goes to `wrangler dev`, which runs the worker on its default port
-	server: { proxy: { '/api': 'http://localhost:8787' } }
+	plugins: [
+		fumadocsMdx(),
+		tailwindcss(),
+		cloudflare({ viteEnvironment: { name: 'ssr' } }),
+		tanstackStart(),
+		react()
+	],
+	resolve: { tsconfigPaths: true }
 });

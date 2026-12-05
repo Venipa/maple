@@ -1,0 +1,57 @@
+@import 'tailwindcss';
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+
+/* Maple colours on fumadocs' tokens, light first and the dark class after. */
+:root {
+	--color-fd-background: #fff8f2;
+	--color-fd-foreground: #2b1b1d;
+	--color-fd-muted: #ffeadc;
+	--color-fd-muted-foreground: #8a6a62;
+	--color-fd-popover: #fff8f2;
+	--color-fd-popover-foreground: #2b1b1d;
+	--color-fd-card: #ffeadc;
+	--color-fd-card-foreground: #2b1b1d;
+	--color-fd-border: rgb(43 27 29 / 0.14);
+	--color-fd-primary: #e2483f;
+	--color-fd-primary-foreground: #fff8f2;
+	--color-fd-secondary: #ffeadc;
+	--color-fd-secondary-foreground: #2b1b1d;
+	--color-fd-accent: rgb(255 138 101 / 0.22);
+	--color-fd-accent-foreground: #2b1b1d;
+	--color-fd-ring: #ff8a65;
+}
+
+.dark {
+	--color-fd-background: #140d0f;
+	--color-fd-foreground: #fbefe9;
+	--color-fd-muted: #221719;
+	--color-fd-muted-foreground: #b9a19a;
+	--color-fd-popover: #221719;
+	--color-fd-popover-foreground: #fbefe9;
+	--color-fd-card: #221719;
+	--color-fd-card-foreground: #fbefe9;
+	--color-fd-border: rgb(251 239 233 / 0.12);
+	--color-fd-primary: #e2483f;
+	--color-fd-primary-foreground: #fff8f2;
+	--color-fd-secondary: #221719;
+	--color-fd-secondary-foreground: #fbefe9;
+	--color-fd-accent: rgb(255 138 101 / 0.2);
+	--color-fd-accent-foreground: #fbefe9;
+	--color-fd-ring: #ff8a65;
+}
+
+/* The sidebar overrides in neutral.css would otherwise win in dark. */
+.dark #nd-sidebar {
+	--color-fd-muted: #221719;
+	--color-fd-secondary: #2b1d20;
+	--color-fd-muted-foreground: #b9a19a;
+}
+
+body {
+	font-family: Inter, system-ui, -apple-system, sans-serif;
+}
+
+html {
+	scrollbar-gutter: stable;
+}

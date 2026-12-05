@@ -375,7 +375,7 @@ async function sign(app: string, pem: string): Promise<string> {
 	const unsigned = `${encode({ alg: 'RS256', typ: 'JWT' })}.${encode({ iat: now - 60, exp: now + 540, iss: app })}`;
 	const key = await crypto.subtle.importKey(
 		'pkcs8',
-		pkcs8(pem),
+		pkcs8(pem) as BufferSource,
 		{ name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
 		false,
 		['sign']
