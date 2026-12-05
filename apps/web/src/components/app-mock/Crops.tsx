@@ -68,7 +68,7 @@ export function SessionCrop() {
 
 const themes = [
 	{ name: 'Maple dark', bg: '#2a1d20', side: '#1d1315', ink: '#fbefe9', soft: '#b9a19a', accent: '#e2483f' },
-	{ name: 'Maple light', bg: '#fff8f2', side: '#ffeadc', ink: '#2b1b1d', soft: '#8a6a62', accent: '#e2483f' },
+	{ name: 'Maple light', bg: '#fff8f2', side: '#ffeadc', ink: '#2b1b1d', soft: '#6b4e47', accent: '#e2483f' },
 	{ name: 'Fjord', bg: '#2e3440', side: '#272c36', ink: '#eceff4', soft: '#a7b0c0', accent: '#88c0d0' },
 	{ name: 'Catppuccin Mocha', bg: '#1e1e2e', side: '#181825', ink: '#cdd6f4', soft: '#a6adc8', accent: '#fab387' }
 ];

@@ -3,5 +3,5 @@ import { createFileRoute } from '@tanstack/react-router';
 
 export const Route = createFileRoute('/')({
 	component: Landing,
-	head: () => ({ meta: [{ title: 'Maple: YouTube Music and your own files, in one native app' }] })
+	head: () => ({ meta: [{ title: 'Maple: YouTube Music and your files, together' }] })
 });

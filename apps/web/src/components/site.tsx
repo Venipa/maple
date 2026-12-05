@@ -8,8 +8,8 @@ export function SiteLayout({ children }: { children: ReactNode }) {
 	return (
 		<HomeLayout {...baseOptions()}>
 			{children}
-			<footer className="mt-auto border-t border-fd-border px-6 py-8 text-sm text-fd-muted-foreground">
-				<div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
+			<footer className="small mt-auto bg-fd-card py-10 text-fd-muted-foreground">
+				<div className="mx-auto flex w-full max-w-(--page-width) flex-wrap items-center justify-between gap-3 px-(--gutter)">
 					<span>Maple, a native client for YouTube Music and your local files.</span>
 					<span>GPL-3.0-or-later</span>
 				</div>
@@ -30,9 +30,9 @@ export function NotFound() {
 export function Stub({ title }: { title: string }) {
 	return (
 		<SiteLayout>
-			<main className="mx-auto w-full max-w-5xl px-6 py-16">
-				<h1 className="text-3xl font-semibold">{title}</h1>
-				<p className="mt-3 text-fd-muted-foreground">Coming soon.</p>
+			<main className="page">
+				<h1 className="page-title">{title}</h1>
+				<p className="page-lede">Coming soon.</p>
 			</main>
 		</SiteLayout>
 	);

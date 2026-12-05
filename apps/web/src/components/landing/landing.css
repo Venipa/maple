@@ -167,14 +167,14 @@ html:has(.ml) { background: #140d0f; scrollbar-gutter: auto; }
 .ml-faq p { font-size: 17px; line-height: 1.55; max-width: 40ch; }
 
 /* Footer */
-.ml-foot { padding: var(--gap) var(--m) 20px; }
+.ml-foot { padding: clamp(72px, 8vw, 120px) var(--m) 20px; }
 .ml-foot .cols { display: grid; grid-template-columns: repeat(12, 1fr); column-gap: 16px; row-gap: 40px; font-size: 14px; }
 .ml-foot .cols > div { display: flex; flex-direction: column; gap: 6px; grid-column: span 3; color: var(--muted); }
 .ml-foot .cols b { color: var(--ink); font-weight: 500; }
 .ml-foot .cols a { transition: color 180ms; }
 .ml-foot .cols a:hover { color: var(--ink); }
 .ml-foot .cols div:last-child { grid-column: span 3; }
-.ml-word { display: block; width: 100%; height: auto; margin: clamp(56px, 8vw, 120px) 0 0; fill: var(--ink); font-family: Inter, system-ui, sans-serif; font-weight: 300; }
+.ml-word { display: block; width: 100%; height: auto; margin: clamp(48px, 6vw, 96px) 0 0; fill: var(--ink); font-family: Inter, system-ui, sans-serif; font-weight: 300; }
 .ml-foot .legal { margin-top: 12px; color: var(--muted); font-size: 13px; max-width: none; }
 
 /* Motion: entrances once as a section scrolls in; nothing is hidden without script or with reduced motion. */

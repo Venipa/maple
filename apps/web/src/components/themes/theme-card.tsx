@@ -5,8 +5,8 @@ import { ThemeMiniature } from './theme-miniature';
 
 export const button =
 	'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-40';
-export const primary = `${button} border-transparent bg-fd-primary text-fd-primary-foreground hover:opacity-90`;
-export const secondary = `${button} border-fd-border bg-fd-secondary hover:bg-fd-accent`;
+export const primary = `${button} border-transparent bg-(--color-maple-action) text-fd-primary-foreground hover:opacity-90`;
+export const secondary = `${button} border-transparent bg-fd-accent hover:opacity-90`;
 
 /** The page colour at the top left and the accent at the bottom right, a hard split rather than a blend. */
 export function Swatch({ variant, size = 14 }: { variant: ThemeVariant; size?: number }) {
@@ -50,8 +50,8 @@ export function ThemeCard({
 	);
 
 	return (
-		<li className="flex list-none flex-col overflow-hidden rounded-xl border border-fd-border bg-fd-card">
-			<div className="border-b border-fd-border p-4">
+		<li className="flex list-none flex-col overflow-hidden rounded-xl bg-fd-card">
+			<div className="p-4 pb-0">
 				{onPreview ? (
 					<button type="button" aria-label={`Preview ${name} in Maple`} onClick={() => onPreview(shown.id)} className="block w-full cursor-default border-0 bg-transparent p-0 [@media(hover:hover)_and_(pointer:fine)_and_(min-width:900px)]:cursor-zoom-in">
 						{mini}
@@ -63,7 +63,7 @@ export function ThemeCard({
 			<div className="flex flex-1 flex-col gap-3.5 p-4">
 				<div className="flex min-w-0 flex-col gap-1">
 					<div className="flex min-w-0 items-center gap-3">
-						<h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{name}</h2>
+						<h2 className="min-w-0 flex-1 truncate font-semibold">{name}</h2>
 						{variants.length > 1 && (
 							<ul aria-label="Variants" className="-mx-0.5 flex flex-none" onPointerLeave={() => setHovered(null)}>
 								{variants.map((v) => (
@@ -75,7 +75,7 @@ export function ThemeCard({
 						)}
 					</div>
 					<div className="flex min-w-0 items-center gap-3">
-						<span className="min-w-0 flex-1 truncate text-[13px] text-fd-muted-foreground">
+						<span className="small min-w-0 flex-1 truncate text-fd-muted-foreground">
 							by {profile ? <a href={profile} className="hover:text-fd-foreground hover:underline">{credit}</a> : credit}
 						</span>
 						{meta}

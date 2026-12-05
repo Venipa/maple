@@ -476,8 +476,8 @@ function Footer() {
 					</span>
 				</div>
 			</div>
-			<svg className="ml-word" viewBox="0 0 1000 250" role="img" aria-label="Maple">
-				<text x="0" y="205" fontSize="290" textLength="1000" lengthAdjust="spacingAndGlyphs">Maple</text>
+			<svg className="ml-word" viewBox="0 0 1000 350" role="img" aria-label="Maple">
+				<text x="-6" y="262" fontSize="360" textLength="1004" lengthAdjust="spacingAndGlyphs">Maple</text>
 			</svg>
 			<p className="legal">Maple is an unofficial client and is not affiliated with, endorsed by or sponsored by Google or YouTube.</p>
 		</footer>
