@@ -594,11 +594,12 @@ impl<S: TableSource> TableDelegate<S> {
     }
 
     fn prune_selection(&mut self) {
+        let shown: HashSet<usize> = self.order.iter().copied().collect();
         let visible: HashSet<usize> = self
             .marked
             .iter()
             .copied()
-            .filter(|row| self.display_of(*row).is_some())
+            .filter(|row| shown.contains(row))
             .collect();
         self.marked = visible;
         if self.selected.is_some_and(|row| !self.marked.contains(&row)) {

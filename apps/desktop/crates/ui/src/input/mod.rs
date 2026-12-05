@@ -666,7 +666,7 @@ impl Input {
 
     fn write_selection(&self, cx: &mut Context<Self>) -> bool {
         let range = clamp_range(&self.content, &self.selected_range);
-        if range.is_empty() {
+        if self.masked || range.is_empty() {
             return false;
         }
         cx.write_to_clipboard(ClipboardItem::new_string(self.content[range].to_owned()));
