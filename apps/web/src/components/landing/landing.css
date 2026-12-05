@@ -41,16 +41,16 @@ html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
 .ml-btn small { font-size: var(--text-small); font-weight: 500; }
 .ml-btn.small { flex-direction: row; align-items: center; min-height: 44px; padding: 8px 18px; font-size: var(--text-small); }
 /* The header's Download: its space is always kept; on the landing it fades in once the hero's own button is off screen. */
-.ml-btn.ml-nav-dl { transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out), visibility 0s; }
-.ml[data-hero-dl] .ml-btn.ml-nav-dl { opacity: 0; visibility: hidden; transition: opacity var(--dur-base) var(--ease-out), visibility 0s linear var(--dur-base); }
+.ml-nav-dl { transition: transform var(--dur-press) var(--ease-out), opacity var(--dur-base) var(--ease-out), visibility 0s; }
+.ml-nav-dl:active { transform: scale(0.97); }
+html[data-hero-dl] .ml-nav-dl { opacity: 0; visibility: hidden; transition: opacity var(--dur-base) var(--ease-out), visibility 0s linear var(--dur-base); }
 .ml-link { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--text-body); font-weight: 600; color: var(--ink); cursor: pointer; background: none; border: 0; padding: 0; font-family: inherit; }
 .ml-quiet { margin-top: 14px; font-size: var(--text-small); color: var(--muted); max-width: 46ch; line-height: 1.6; }
 .ml-quiet a { text-decoration: underline; text-underline-offset: 3px; }
 .ml-note { font-size: var(--text-small); color: var(--muted); }
 @media (hover: hover) and (pointer: fine) {
 	.ml-btn:hover { background: #ffa07f; }
-	.ml-link:hover, .ml-quiet a:hover, .ml-nav nav a:hover { color: var(--coral); }
-	.ml-foot a:hover { color: var(--ink); }
+	.ml-link:hover, .ml-quiet a:hover, 	.ml-foot a:hover { color: var(--ink); }
 	.ml-chip:hover:not([aria-pressed='true']) { background: var(--chip); }
 	.ml-copy-btn:hover { background: #333; }
 	.ml-steps.ml-coral .ml-btn:hover { background: #262626; }
@@ -59,10 +59,7 @@ html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
 }
 
 /* Nav */
-.ml-nav { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-block: 12px; }
 .ml-brand { display: flex; align-items: center; gap: 10px; font-size: 1.25rem; font-weight: 650; letter-spacing: -0.02em; min-height: 44px; }
-.ml-nav nav { display: flex; gap: clamp(14px, 2.2vw, 36px); font-size: var(--text-small); color: var(--muted); }
-.ml-nav nav a { display: inline-flex; align-items: center; min-height: 44px; transition: color var(--dur-base) var(--ease-out); }
 
 /* First screen: the headline, one sentence, one button, then the window itself. */
 .ml-hero { padding-top: clamp(1.5rem, 1rem + 3vw, 4rem); }
@@ -97,8 +94,6 @@ html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
 /* Sessions: words left, the dialog on its own field right. */
 .ml-sessions .ml-copy { grid-column: 1 / 6; align-self: center; }
 .ml-sessions .pic { grid-column: 7 / -1; }
-.ml-field { background: var(--surface); padding: clamp(1.5rem, 1rem + 3vw, 4rem); display: grid; place-items: center; }
-.ml-field .am-box { max-width: 28rem; }
 
 /* Themes: a band; heading and words above, the file and its six windows below. */
 .ml-themes .head { grid-column: 1 / 8; }
@@ -168,13 +163,12 @@ html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
 	@keyframes ml-rise { from { opacity: 0; } }
 	.ml-js [data-s]:not(.in) [data-r] { transform: none; }
 	.ml-btn:active, .ml-chip:active, .ml-copy-btn:active, .ml-link:active { transform: none; }
-	.ml-btn.ml-nav-dl, .ml[data-hero-dl] .ml-btn.ml-nav-dl { transition: none; }
+	.ml-nav-dl, html[data-hero-dl] .ml-nav-dl { transition: none; }
 }
 
 /* Tablet and phone */
 @media (max-width: 1000px) {
-	.ml-nav nav { display: none; }
-	.ml-videos .pic, .ml-videos .ml-copy,
+		.ml-videos .pic, .ml-videos .ml-copy,
 	.ml-library .head, .ml-library .body,
 	.ml-sessions .ml-copy, .ml-sessions .pic,
 	.ml-themes .head, .ml-themes .body, .ml-themes .file, .ml-themes .pic,

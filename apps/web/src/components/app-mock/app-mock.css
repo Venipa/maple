@@ -86,6 +86,12 @@
 .am-row b { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 1.1em; }
 .am-row em { font-style: normal; }
 .am-row .len { text-align: right; font-variant-numeric: tabular-nums; }
+/* The library section: a music folder beside the list, sources as chips. */
+.am-sources { display: grid; grid-template-columns: 16em 1fr; }
+.am-folders { display: flex; flex-direction: column; gap: 0.7em; padding: 1.6em; background: var(--surface); color: var(--soft); }
+.am-folders b { color: var(--ink); font-size: 1.1em; }
+.am-folders > span:not(.am-sub) { padding-left: 1.2em; }
+.am-sources .am-row .src { justify-self: start; padding: 0.25em 0.8em; border-radius: 999px; background: var(--chip); color: var(--ink); font-size: 0.85em; }
 
 /* Crops */
 .am-video { display: grid; grid-template-columns: 1fr 14em; gap: 1.2em; padding: 1.4em; }
@@ -152,6 +158,11 @@
 }
 @container (max-width: 520px) {
 	.am-lib .am, .am-vid .am { --w: 32 !important; }
-	.am-crop:not(.am-themes) .am-row em, .am-crop:not(.am-themes) .am-row .src { display: none; }
-	.am-crop:not(.am-themes) .am-row { grid-template-columns: 3em 1fr 3em; }
+	.am-crop:not(.am-themes):not(.am-lib) .am-row em, .am-crop:not(.am-themes):not(.am-lib) .am-row .src { display: none; }
+	.am-crop:not(.am-themes):not(.am-lib) .am-row { grid-template-columns: 3em 1fr 3em; }
+	.am-lib .am-row em, .am-lib .am-row .len { display: none; }
+	.am-lib .am-row { grid-template-columns: 3em 1fr auto; }
+	.am-sources { grid-template-columns: 1fr; }
+	.am-folders { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0.4em 1em; }
+	.am-folders > span:not(.am-sub) { padding-left: 0; }
 }

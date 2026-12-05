@@ -5,7 +5,9 @@ import { THEMES, type ThemeId } from '@/components/app-mock/palettes';
 import { SHOT_SIZE, SHOTS } from '@/components/landing/shots';
 import { useDownload, type DownloadState } from '@/lib/releases-hook';
 import { osLabel, kindLabel, megabytes } from '@/lib/releases';
+import { baseOptions, links } from '@/lib/layout.shared';
 import { Link } from '@tanstack/react-router';
+import { HomeLayout } from 'fumadocs-ui/layouts/home';
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 const REPO = 'https://github.com/Venipa/maple';
@@ -46,18 +48,21 @@ export function Landing() {
 		const host = root.current;
 		const button = host?.querySelector('.ml-hero .ml-dl .ml-btn');
 		if (!host || !button) return;
-		const set = (on: boolean) => host.toggleAttribute('data-hero-dl', on);
+		const set = (on: boolean) => document.documentElement.toggleAttribute('data-hero-dl', on);
 		const box = button.getBoundingClientRect();
 		set(box.bottom > 0 && box.top < innerHeight);
 		const seen = new IntersectionObserver(([entry]) => set(entry.isIntersecting));
 		seen.observe(button);
-		return () => seen.disconnect();
+		return () => {
+			seen.disconnect();
+			set(false);
+		};
 	}, []);
 
 	return (
+		<HomeLayout {...baseOptions()} links={[...links, { type: 'custom', secondary: true, on: 'nav', children: <HeaderDownload href={download.href} /> }]}>
 		<div className="ml" ref={root}>
-			<Nav download={download} />
-			<main>
+			<div>
 				<Hero download={download} />
 				<Videos />
 				<Library />
@@ -65,30 +70,19 @@ export function Landing() {
 				<Themes />
 				<Steps download={download} />
 				<Faq />
-			</main>
+			</div>
 			<Footer />
 		</div>
+		</HomeLayout>
 	);
 }
 
-function Nav({ download }: { download: DownloadState }) {
+/** The header's Download, shown once the hero's own button has scrolled away. */
+function HeaderDownload({ href }: { href: string }) {
 	return (
-		<header className="ml-w ml-nav">
-			<a href="/" className="ml-brand">
-				<img src="/maple-mark.svg" alt="" width={28} height={28} />
-				Maple
-			</a>
-			<nav aria-label="Main">
-				<a href="/docs">Docs</a>
-				<Link to="/themes">Themes</Link>
-				<Link to="/changelog">Changelog</Link>
-				<Link to="/faq">FAQ</Link>
-				<a href={REPO}>GitHub</a>
-			</nav>
-			<a className="ml-btn small ml-nav-dl" href={download.href}>
-				Download
-			</a>
-		</header>
+		<a className="ml-nav-dl inline-flex h-9 items-center rounded-lg bg-fd-primary px-3.5 text-sm font-semibold text-fd-primary-foreground" href={href}>
+			Download
+		</a>
 	);
 }
 
@@ -253,9 +247,7 @@ function Sessions() {
 				</Reveal>
 			</div>
 			<Reveal step={2} className="pic">
-				<div className="ml-field">
-					<SessionCrop />
-				</div>
+				<SessionCrop />
 			</Reveal>
 		</section>
 	);

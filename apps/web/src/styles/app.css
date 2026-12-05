@@ -27,7 +27,8 @@
 	--color-maple-red: #e2483f;
 }
 
-.dark {
+.dark,
+html:has(.ml) #nd-nav {
 	--color-fd-background: #0a0a0a;
 	--color-fd-foreground: #fafafa;
 	--color-fd-muted: #171717;

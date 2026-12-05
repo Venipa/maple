@@ -34,10 +34,19 @@ export function VideoCrop() {
 	);
 }
 
+/** The music folder beside the library, each song marked with where it comes from. */
 export function LibraryCrop() {
+	const folders = [...new Set(rows.filter((row) => row.source === 'local').map((row) => row.artist))];
 	return (
-		<Frame width={64} className="am-crop am-lib" label="The Maple library with the All, Songs and Videos chips, listing songs from YouTube Music and from your own files side by side.">
-			<LibraryList now="Paper Boats" />
+		<Frame width={64} className="am-crop am-lib" label="A music folder on disk beside the Maple library, where songs from your files and from YouTube Music sit in one list, each marked with its source.">
+			<div className="am-sources">
+				<div className="am-folders">
+					<span className="am-sub">Music folders</span>
+					<b>D:\Music</b>
+					{folders.map((name) => <span key={name}>{name}</span>)}
+				</div>
+				<LibraryList list={rows.slice(0, 6)} chips={false} now="Paper Boats" />
+			</div>
 		</Frame>
 	);
 }
