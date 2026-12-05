@@ -305,3 +305,12 @@ Picked **1B 2B 3B**.
 | 2 Library section | B: a music-folder pane (`D:\Music`) beside the list, every song chipped Your files / YouTube Music | done `42b7ef0` |
 | 3 Sessions panel | B: the panel straight on the page ground, no outer box | done `42b7ef0` |
 | Fonts | Self-host Inter: `@fontsource-variable/inter` 5.3.0 on the web (owner approved); the desktop keeps its own `.ttf` files | done `4013865` |
+
+### Refine round 5 (owner picks 2026-12-05, mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-overhaul-v6.html`; the first draft `site-overhaul-v5.html` was rejected as too close to the old design)
+
+Picked **1A 2A**.
+
+| Row | Pick | Status |
+|---|---|---|
+| 1 Hero | A: the page is the player. The mark as the cover, the headline as the title, a full-width seek bar on the page's scroll timeline (elapsed time kept by a small rAF script), Download as the play button. The mockup's "Now playing" label was left out (no eyebrows) | done `9dfc318` |
+| 2 Navbar | A: floating #171717 island, 64rem wide, 8px from the top, 14px corners concentric with 8px controls; search as an icon; Download at its end on every page (latest release off the landing). Docs island reordered to match | done `7a06a6f` |
