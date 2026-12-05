@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::io::Read as _;
+use std::io::{Read as _, Write as _};
 use std::path::Path;
 use std::time::Duration;
 
@@ -339,11 +339,22 @@ fn drop_stacked_id3v2(path: &Path) -> Result<()> {
     if end == first {
         return Ok(());
     }
-    let mut kept = Vec::with_capacity(bytes.len() - (end - first));
-    kept.extend_from_slice(&bytes[..first]);
-    kept.extend_from_slice(&bytes[end..]);
-    std::fs::write(path, kept)
-        .with_context(|| format!("cannot drop the stacked tags in {}", path.display()))
+    // Written beside the file and renamed over it, so a failed write never truncates the track.
+    let folder = path.parent().unwrap_or_else(|| Path::new("."));
+    let mut temp = tempfile::NamedTempFile::new_in(folder)
+        .with_context(|| format!("cannot write beside {}", path.display()))?;
+    temp.write_all(&bytes[..first])
+        .and_then(|()| temp.write_all(&bytes[end..]))
+        // tempfile creates the file private; the track keeps the permissions it had
+        .and_then(|()| {
+            temp.as_file()
+                .set_permissions(std::fs::metadata(path)?.permissions())
+        })
+        .and_then(|()| temp.as_file().sync_all())
+        .with_context(|| format!("cannot drop the stacked tags in {}", path.display()))?;
+    temp.persist(path)
+        .with_context(|| format!("cannot replace {}", path.display()))?;
+    Ok(())
 }
 
 /// Writes the year, leaving the date alone while its year reads the same, so a month and day

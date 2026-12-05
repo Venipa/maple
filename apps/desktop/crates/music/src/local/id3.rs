@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::Read as _;
 use std::path::Path;
 
 /// The handful of ID3v2 fields worth recovering when neither `lofty` nor `symphonia` could open
@@ -26,10 +27,15 @@ pub struct Lenient {
 /// unsynchronisation — none of which showed up in the files this was written for. A tag using
 /// any of them is left exactly as `lofty`/`symphonia` already leave it.
 pub fn read(path: &Path) -> Option<Lenient> {
-    let data = fs::read(path).ok()?;
-    if data.len() < 10 || &data[0..3] != b"ID3" {
+    let mut file = fs::File::open(path).ok()?;
+    let mut data = vec![0; 10];
+    file.read_exact(&mut data).ok()?;
+    if &data[0..3] != b"ID3" {
         return None;
     }
+    // Only the tag is read, never the audio behind it.
+    let declared = u64::from(syncsafe(&data[6..10]));
+    file.take(declared).read_to_end(&mut data).ok()?;
 
     let major = data[3];
     if major != 3 && major != 4 {

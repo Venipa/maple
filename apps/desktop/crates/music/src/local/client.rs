@@ -75,14 +75,14 @@ impl LocalClient {
 
     fn listed(&self, ids: &[String]) -> Vec<Track> {
         let scanned = self.scanned.read().unwrap();
+        let mut by_id: HashMap<&str, &Track> = HashMap::new();
+        for track in &scanned.tracks {
+            if let Some(id) = track.id.as_deref() {
+                by_id.entry(id).or_insert(track);
+            }
+        }
         ids.iter()
-            .filter_map(|id| {
-                scanned
-                    .tracks
-                    .iter()
-                    .find(|track| track.id.as_deref() == Some(id.as_str()))
-                    .cloned()
-            })
+            .filter_map(|id| by_id.get(id.as_str()).map(|track| (*track).clone()))
             .collect()
     }
 

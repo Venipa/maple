@@ -1,8 +1,7 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
-use std::collections::hash_map::DefaultHasher;
 use std::ffi::OsStr;
-use std::hash::{Hash, Hasher};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use lofty::file::{AudioFile, TaggedFileExt};
@@ -104,8 +103,8 @@ pub fn id3v2_end(path: &Path) -> u64 {
     let footer = header[5] & 0x10 != 0;
 
     let skip = u64::from(size) + 10 + if footer { 10 } else { 0 };
-    log::warn!(
-        "[local_music] file {} id3v2 bytes skiped: {}",
+    log::debug!(
+        "[local_music] file {} id3v2 bytes skipped: {}",
         path.display(),
         skip
     );
@@ -149,16 +148,29 @@ pub fn normalize(value: &str) -> String {
 }
 
 pub fn album_id(artist: &str, name: &str) -> String {
-    let mut hasher = DefaultHasher::new();
-    normalize(artist).hash(&mut hasher);
-    normalize(name).hash(&mut hasher);
-    format!("{LOCAL_ALBUM_PREFIX}{:016x}", hasher.finish())
+    let hash = fnv1a(&[normalize(artist).as_bytes(), normalize(name).as_bytes()]);
+    format!("{LOCAL_ALBUM_PREFIX}{hash:016x}")
 }
 
 pub fn artist_id(name: &str) -> String {
-    let mut hasher = DefaultHasher::new();
-    normalize(name).hash(&mut hasher);
-    format!("{LOCAL_ARTIST_PREFIX}{:016x}", hasher.finish())
+    let hash = fnv1a(&[normalize(name).as_bytes()]);
+    format!("{LOCAL_ARTIST_PREFIX}{hash:016x}")
+}
+
+/// 64-bit FNV-1a over `parts`, split by a byte UTF-8 never holds. Unlike `DefaultHasher` it
+/// stays the same across Rust versions, so stored ids and cover names keep matching.
+fn fnv1a(parts: &[&[u8]]) -> u64 {
+    const PRIME: u64 = 0x0100_0000_01b3;
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for (index, part) in parts.iter().enumerate() {
+        if index > 0 {
+            hash = (hash ^ 0xff).wrapping_mul(PRIME);
+        }
+        for &byte in *part {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(PRIME);
+        }
+    }
+    hash
 }
 
 /// A navigable local artist, keyed without regard to capitalization.
@@ -885,15 +897,18 @@ fn cache_image_data(data: &[u8], media_type_or_ext: &str, cache_dir: &Path) -> O
         "jpg"
     };
 
-    let mut hasher = DefaultHasher::new();
-    data.hash(&mut hasher);
-    let hash = hasher.finish();
+    let hash = fnv1a(&[data]);
 
     let dir = cache_dir.join(EMBEDDED_COVERS);
     std::fs::create_dir_all(&dir).ok()?;
     let dest = dir.join(format!("{hash:016x}.{extension}"));
     if !dest.exists() {
-        std::fs::write(&dest, data).ok()?;
+        // Renamed into place whole, so a write cut short never leaves a broken cover behind.
+        let mut temp = tempfile::NamedTempFile::new_in(&dir).ok()?;
+        temp.write_all(data).ok()?;
+        if temp.persist(&dest).is_err() && !dest.exists() {
+            return None;
+        }
     }
     Some(format!("file://{}", dest.display()))
 }
@@ -942,6 +957,13 @@ fn language_code(code: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_ids_hash_with_fnv1a() {
+        assert_eq!(fnv1a(&[b""]), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(fnv1a(&[b"a"]), 0xaf63_dc4c_8601_ec8c);
+        assert_ne!(album_id("ab", "c"), album_id("a", "bc"));
+    }
 
     #[test]
     fn a_row_stored_before_the_track_named_its_album_artist_names_it_once_restored() {

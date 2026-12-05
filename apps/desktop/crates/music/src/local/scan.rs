@@ -95,7 +95,11 @@ pub fn scan(roots: &[PathBuf], cache_dir: &Path, index: &Index) -> Scanned {
         return scanned;
     }
 
-    let readings = read_tags(&files, &remembered, roots, cache_dir, &progress);
+    let (readings, complete) = read_tags(&files, &remembered, roots, cache_dir, &progress);
+    if !complete {
+        log::warn!("local: a tag reader died, so no file counts as gone this scan");
+        reached.clear();
+    }
     let read = started.elapsed();
     if !progress.live() {
         return scanned;
@@ -134,13 +138,14 @@ pub fn scan(roots: &[PathBuf], cache_dir: &Path, index: &Index) -> Scanned {
 
 /// Reads the tags of every file the index does not already hold. Each one is a file open and a
 /// tag parse, as much waiting on the disk as parsing, which is why it is spread over threads.
+/// The flag is false when some files were never read, so none of them may count as gone.
 fn read_tags(
     files: &[Found],
     remembered: &Remembered,
     roots: &[PathBuf],
     cache_dir: &Path,
     progress: &progress::Scan,
-) -> Vec<Reading> {
+) -> (Vec<Reading>, bool) {
     spread(files, progress, |found| {
         let reading = match found.known {
             true => remembered.files.get(&found.path).map(|known| Reading {
@@ -150,7 +155,15 @@ fn read_tags(
                 tagged: known.tagged.clone(),
                 fresh: false,
             }),
-            false => read_one(&found.path, roots, cache_dir).map(|tagged| Reading {
+            // A tag parser that panics on one odd file loses that file, not its thread's chunk.
+            false => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                read_one(&found.path, roots, cache_dir)
+            }))
+            .unwrap_or_else(|_| {
+                log::warn!("local: reading {} panicked", found.path.display());
+                None
+            })
+            .map(|tagged| Reading {
                 path: found.path.clone(),
                 mtime: found.mtime,
                 size: found.size,
@@ -186,12 +199,13 @@ fn read_one(path: &Path, roots: &[PathBuf], cache_dir: &Path) -> Option<Tagged> 
 
 /// Runs `work` over every item, a contiguous chunk to a thread, and returns what it kept in the
 /// order it was given. Order is what the album grouping, the songs list and the first portrait
-/// found all go by, so the chunks are joined in turn rather than raced together.
+/// found all go by, so the chunks are joined in turn rather than raced together. The flag is
+/// false when a thread died and its whole chunk is missing.
 fn spread<T, R>(
     items: &[T],
     progress: &progress::Scan,
     work: impl Fn(&T) -> Option<R> + Sync,
-) -> Vec<R>
+) -> (Vec<R>, bool)
 where
     T: Sync,
     R: Send,
@@ -215,11 +229,17 @@ where
             })
             .collect();
 
-        workers
+        let mut complete = true;
+        let kept = workers
             .into_iter()
-            .filter_map(|worker| worker.join().ok())
+            .filter_map(|worker| {
+                let joined = worker.join().ok();
+                complete &= joined.is_some();
+                joined
+            })
             .flatten()
-            .collect()
+            .collect();
+        (kept, complete)
     })
 }
 
