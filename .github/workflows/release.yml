@@ -17,7 +17,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  CARGO_PROFILE_RELEASE_STRIP: symbols
+  CARGO_PROFILE_RELEASE_STRIP: debuginfo
   RUST_BACKTRACE: 1
   TAG: ${{ inputs.tag || github.ref_name }}
 
