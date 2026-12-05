@@ -241,3 +241,7 @@ Review findings 1-34 (must / should / nice) fixed in four lanes, pushed together
 | release/sessions/web (wrangler bindings, root CI, X-Forwarded-For trust, rate limit, avatar hosts, http caps, socket caps, backtraces) | done | `b60c081` `3bfef82` `7756e56` `681c4c0` |
 
 Open (owner): update signing keypair → secret `MAPLE_UPDATE_SIGNING_KEY` + variable `MAPLE_UPDATE_PUBKEY` (release job fails until set); `TRUSTED_PROXIES` on the sessions host if its proxy is not loopback/private; leftover dead workflows in `apps/desktop/.github/workflows/` (announce, flatpak-bundles, nix, pr-labels, stale, triage) to move or delete; skipped: `origin_tag` per-row count cache (bounded cost, stale-risk), duration extent cache (sources are not reused). Not run in the app yet: search chips, like/dislike pair + pop. Release blockers still open: Linux builds, Windows signing, macOS notarization.
+
+## Website: Fumadocs on TanStack Start (owner 2026-12-05)
+
+Owner picks: **replace apps/web** (landing, docs, changelog, FAQ, themes gallery + worker ported), **TanStack Start**, release fetcher: **browser → GitHub API directly**, picking the right file for the visitor's OS and CPU, falling back to the releases page. Landing preview round: `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-landing.html` (design-taste-frontend draw: dark-room / loud-flat-poster / pinned-poster / dense-tiles, palette kept from `ui::Brand`). Status: waiting on picks.
