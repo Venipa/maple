@@ -31,8 +31,9 @@ struct Server {
 
 /// The port the server listens on when `PORT` names none.
 const PORT: u16 = 8080;
-/// The largest frame a client may send. A state with a full queue of tracks stays well under it.
-const MAX_MESSAGE: usize = 512 << 10;
+/// The largest frame a client may send. A state with a full queue of 100 long YouTube tracks
+/// takes about 90 KiB, as the test below checks.
+const MAX_MESSAGE: usize = 128 << 10;
 /// How much a connection reads from its socket at a time. Messages are small, and the default of
 /// 128 KiB held for every open connection was most of the memory the server used.
 const READ_BUFFER: usize = 4 << 10;
@@ -181,4 +182,59 @@ fn health(port: u16) -> Result<()> {
         "unhealthy"
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A state with a full queue of rich tracks, shaped as Maple's `Track` serializes, fits in
+    /// one frame.
+    #[test]
+    fn a_full_queue_fits_in_one_message() {
+        let track = serde_json::json!({
+            "id": "dQw4w9WgXcQ",
+            "name": "A fairly long song title (Remastered 2024) [Deluxe Edition]",
+            "playable": true,
+            "artists": "First Artist, Second Artist & The Third Band",
+            "artist_refs": [
+                { "name": "First Artist", "id": "UCxxxxxxxxxxxxxxxxxxxxxx" },
+                { "name": "Second Artist", "id": "UCyyyyyyyyyyyyyyyyyyyyyy" },
+                { "name": "The Third Band", "id": "UCzzzzzzzzzzzzzzzzzzzzzz" }
+            ],
+            "album": "An album with a long name too (Original Motion Picture Soundtrack)",
+            "album_artist": "",
+            "album_id": "MPREb_xxxxxxxxxxx",
+            "cover": format!("https://lh3.googleusercontent.com/{}=w544-h544-l90-rj", "x".repeat(170)),
+            "duration": { "secs": 215, "nanos": 0 },
+            "added_at": null,
+            "added_by": null,
+            "playcount": null,
+            "popularity": 0,
+            "explicit": false,
+            "track_number": 100,
+            "disc_number": 1,
+            "tags": [],
+            "languages": [],
+            "credits": [],
+            "video": false
+        });
+        let message = serde_json::json!({
+            "type": "state",
+            "seq": 1,
+            "state": {
+                "track": track,
+                "upcoming": vec![track.clone(); 100],
+                "playing": true,
+                "position": 123_456,
+                "at": 0
+            }
+        })
+        .to_string();
+        assert!(
+            message.len() < MAX_MESSAGE * 3 / 4,
+            "{} bytes",
+            message.len()
+        );
+    }
 }

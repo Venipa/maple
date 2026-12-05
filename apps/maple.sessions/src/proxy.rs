@@ -59,11 +59,15 @@ impl Trusted {
     }
 
     /// The client's address. The proxy in front of the server says in `X-Forwarded-For` where it
-    /// was reached from, or `peer` is it when no proxy is in front. Only when that is a trusted
-    /// proxy is its `CF-Connecting-IP` taken over it.
+    /// was reached from, which is believed only when `peer` is that proxy: on this machine, on a
+    /// private network or a trusted range. Otherwise `peer` is the client. Only when the address
+    /// reached from is a trusted proxy is its `CF-Connecting-IP` taken over it.
     pub fn client(&self, headers: &HeaderMap, peer: IpAddr) -> IpAddr {
         let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+        let peer = peer.to_canonical();
+        let proxied = local(peer) || self.contains(peer);
         let reached = header("x-forwarded-for")
+            .filter(|_| proxied)
             .and_then(|forwarded| forwarded.rsplit(',').next()?.trim().parse().ok())
             .unwrap_or(peer)
             .to_canonical();
@@ -95,6 +99,16 @@ fn range(written: &str) -> Result<(IpAddr, u8)> {
     Ok((base, bits))
 }
 
+/// Whether `ip` is on this machine or a private network, where a reverse proxy in front of the
+/// server sits.
+fn local(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private(),
+        // unique local addresses are fc00::/7
+        IpAddr::V6(v6) => v6.is_loopback() || v6.segments()[0] & 0xfe00 == 0xfc00,
+    }
+}
+
 /// Whether `ip` lies in the range `base/bits`. Addresses of the other family never do.
 fn within(ip: IpAddr, base: IpAddr, bits: u8) -> bool {
     match (ip, base) {
@@ -107,5 +121,96 @@ fn within(ip: IpAddr, base: IpAddr, bits: u8) -> bool {
             u128::from(ip) & mask == u128::from(base) & mask
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ip(written: &str) -> IpAddr {
+        written.parse().unwrap()
+    }
+
+    #[test]
+    fn within_matches_ranges_of_its_own_family() {
+        let cases = [
+            ("10.1.2.3", "10.0.0.0", 8, true),
+            ("11.0.0.1", "10.0.0.0", 8, false),
+            ("1.2.3.4", "0.0.0.0", 0, true),
+            ("1.2.3.4", "1.2.3.4", 32, true),
+            ("1.2.3.5", "1.2.3.4", 32, false),
+            ("2606:4700::1", "2606:4700::", 32, true),
+            ("2606:4701::1", "2606:4700::", 32, false),
+            ("::1", "::", 0, true),
+            ("10.0.0.1", "::", 0, false),
+        ];
+        for (address, base, bits, expected) in cases {
+            assert_eq!(
+                within(ip(address), ip(base), bits),
+                expected,
+                "{address} in {base}/{bits}"
+            );
+        }
+    }
+
+    #[test]
+    fn client_believes_headers_only_from_a_proxy() {
+        let trusted = Trusted(vec![range("203.0.113.0/24").unwrap()]);
+        let cases = [
+            // no proxy: the peer is the client
+            ("198.51.100.7", None, None, "198.51.100.7"),
+            // a forged header from a public peer is ignored
+            ("198.51.100.7", Some("1.1.1.1"), None, "198.51.100.7"),
+            (
+                "198.51.100.7",
+                Some("203.0.113.5"),
+                Some("1.1.1.1"),
+                "198.51.100.7",
+            ),
+            // a local proxy's word is taken, rightmost entry first
+            (
+                "127.0.0.1",
+                Some("9.9.9.9, 198.51.100.7"),
+                None,
+                "198.51.100.7",
+            ),
+            (
+                "172.17.0.1",
+                Some("198.51.100.7"),
+                Some("1.1.1.1"),
+                "198.51.100.7",
+            ),
+            (
+                "::ffff:127.0.0.1",
+                Some("198.51.100.7"),
+                None,
+                "198.51.100.7",
+            ),
+            // a local proxy reached through a trusted one passes its CF-Connecting-IP on
+            (
+                "127.0.0.1",
+                Some("203.0.113.5"),
+                Some("198.51.100.7"),
+                "198.51.100.7",
+            ),
+            // a trusted peer without a local proxy in front
+            ("203.0.113.5", Some("198.51.100.7"), None, "198.51.100.7"),
+            ("203.0.113.5", None, Some("198.51.100.7"), "198.51.100.7"),
+        ];
+        for (peer, forwarded, connecting, expected) in cases {
+            let mut headers = HeaderMap::new();
+            if let Some(forwarded) = forwarded {
+                headers.insert("x-forwarded-for", forwarded.parse().unwrap());
+            }
+            if let Some(connecting) = connecting {
+                headers.insert("cf-connecting-ip", connecting.parse().unwrap());
+            }
+            assert_eq!(
+                trusted.client(&headers, ip(peer)),
+                ip(expected),
+                "{peer} {forwarded:?} {connecting:?}"
+            );
+        }
     }
 }

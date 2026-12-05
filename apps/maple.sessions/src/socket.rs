@@ -3,7 +3,7 @@
 
 use std::net::IpAddr;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::extract::ws::{Message, WebSocket};
 use futures_util::{SinkExt as _, StreamExt as _};
@@ -22,6 +22,39 @@ const NAME: usize = 64;
 const SLUG: usize = 32;
 /// The longest picture address accepted, in bytes.
 const IMAGE: usize = 2048;
+/// The hosts a picture may come from: where YouTube and Google keep account pictures. Every
+/// member loads it, so any other host would learn their addresses.
+const IMAGE_HOSTS: [&str; 3] = [".googleusercontent.com", ".ggpht.com", ".ytimg.com"];
+/// How many messages a client may send per second on average, and in one burst.
+const RATE: f64 = 10.0;
+const BURST: f64 = 30.0;
+
+/// A token bucket bounding how fast one connection's messages are handled.
+struct Bucket {
+    tokens: f64,
+    last: Instant,
+}
+
+impl Bucket {
+    fn new(now: Instant) -> Self {
+        Self {
+            tokens: BURST,
+            last: now,
+        }
+    }
+
+    /// Whether a message arriving at `now` may be handled.
+    fn take(&mut self, now: Instant) -> bool {
+        let earned = now.saturating_duration_since(self.last).as_secs_f64() * RATE;
+        self.tokens = (self.tokens + earned).min(BURST);
+        self.last = now;
+        let allowed = self.tokens >= 1.0;
+        if allowed {
+            self.tokens -= 1.0;
+        }
+        allowed
+    }
+}
 
 /// Serves one client until it hangs up or goes quiet, then takes it out of its session.
 pub async fn serve(socket: WebSocket, hub: Arc<Hub>, from: IpAddr) {
@@ -41,12 +74,18 @@ pub async fn serve(socket: WebSocket, hub: Arc<Hub>, from: IpAddr) {
     });
 
     let mut place: Option<Place> = None;
+    let mut bucket = Bucket::new(Instant::now());
     while let Ok(Some(Ok(message))) = tokio::time::timeout(IDLE, stream.next()).await {
         let text = match message {
             Message::Text(text) => text,
             Message::Close(_) => break,
             Message::Binary(_) | Message::Ping(_) | Message::Pong(_) => continue,
         };
+        // a client flooding the server loses what it sends past the limit, unread
+        if !bucket.take(Instant::now()) {
+            tracing::debug!("a client is sending too fast, a message was dropped");
+            continue;
+        }
         let request = match serde_json::from_str::<Request>(&text) {
             Ok(request) => request,
             Err(error) => {
@@ -158,8 +197,67 @@ fn slug(provider: String) -> Option<String> {
     valid.then_some(provider)
 }
 
-/// A picture address, when it is a short https one. Anything else is dropped, since every member
-/// loads it.
+/// A picture address, when it is a short https one on one of `IMAGE_HOSTS`. Anything else is
+/// dropped, since every member loads it.
 fn picture(image: Option<String>) -> Option<String> {
-    image.filter(|image| image.starts_with("https://") && image.len() <= IMAGE)
+    image.filter(|image| {
+        let host = image
+            .strip_prefix("https://")
+            .and_then(|rest| rest.split(['/', '?', '#']).next())
+            .unwrap_or_default();
+        image.len() <= IMAGE
+            && host.bytes().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'.'
+            })
+            && IMAGE_HOSTS
+                .iter()
+                .any(|domain| host.strip_suffix(domain).is_some_and(|sub| !sub.is_empty()))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bucket_allows_a_burst_then_the_rate() {
+        let start = Instant::now();
+        let mut bucket = Bucket::new(start);
+        for _ in 0..30 {
+            assert!(bucket.take(start));
+        }
+        assert!(!bucket.take(start));
+        assert!(bucket.take(start + Duration::from_millis(100)));
+        assert!(!bucket.take(start + Duration::from_millis(100)));
+        // a long pause refills no more than one burst
+        let later = start + Duration::from_secs(60);
+        assert_eq!((0..40).filter(|_| bucket.take(later)).count(), 30);
+    }
+
+    #[test]
+    fn picture_keeps_only_avatar_hosts() {
+        let cases = [
+            ("https://lh3.googleusercontent.com/a/abc=s96-c", true),
+            ("https://yt3.ggpht.com/abc=s88-c-k", true),
+            ("https://i.ytimg.com/vi/abc/default.jpg", true),
+            ("https://yt3.ggpht.com", true),
+            ("http://yt3.ggpht.com/abc", false),
+            ("https://ggpht.com/abc", false),
+            ("https://evil.com/yt3.ggpht.com", false),
+            ("https://yt3.ggpht.com.evil.com/abc", false),
+            ("https://evilggpht.com/abc", false),
+            ("https://yt3.ggpht.com:8443/abc", false),
+            ("https://user@yt3.ggpht.com/abc", false),
+            ("https://YT3.GGPHT.COM/abc", false),
+        ];
+        for (address, kept) in cases {
+            assert_eq!(
+                picture(Some(address.to_owned())).is_some(),
+                kept,
+                "{address}"
+            );
+        }
+        let long = format!("https://yt3.ggpht.com/{}", "a".repeat(IMAGE));
+        assert_eq!(picture(Some(long)), None);
+    }
 }

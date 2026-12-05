@@ -210,6 +210,21 @@ impl Hub {
     /// sender included, so all of them see the states in one order. Local files are left out, and
     /// a local track playing stands for nothing shared.
     pub fn share(&self, place: &Place, mut state: Playback, seq: u64) {
+        if state.track.as_ref().is_some_and(local) {
+            state.track = None;
+        }
+        state.upcoming.retain(|track| !local(track));
+        state.upcoming.truncate(MAX_UPCOMING);
+        state.at = now();
+        // the reply is encoded before the lock is taken, since a long queue takes a while
+        let reply = Reply::State {
+            state,
+            by: place.member.clone(),
+            seq,
+        };
+        let (Some(text), Reply::State { state, .. }) = (encode(&reply), reply) else {
+            return;
+        };
         let mut inner = self.lock();
         let Some(session) = inner.sessions.get_mut(&place.code) else {
             return;
@@ -217,21 +232,8 @@ impl Hub {
         if !session.members.iter().any(|seat| seat.id == place.member) {
             return;
         }
-        if state.track.as_ref().is_some_and(local) {
-            state.track = None;
-        }
-        state.upcoming.retain(|track| !local(track));
-        state.upcoming.truncate(MAX_UPCOMING);
-        state.at = now();
-        session.state = Some(state.clone());
-        session.broadcast(
-            &Reply::State {
-                state,
-                by: place.member.clone(),
-                seq,
-            },
-            None,
-        );
+        session.state = Some(state);
+        session.deliver_all(text, None);
     }
 
     /// Takes the member at `place` out of its session. A host leaving on purpose ends the
@@ -399,9 +401,13 @@ impl Session {
 
     /// Sends `reply` to every member but `except`.
     fn broadcast(&self, reply: &Reply, except: Option<&str>) {
-        let Some(text) = encode(reply) else {
-            return;
-        };
+        if let Some(text) = encode(reply) {
+            self.deliver_all(text, except);
+        }
+    }
+
+    /// Queues an encoded reply for every member but `except`.
+    fn deliver_all(&self, text: Arc<str>, except: Option<&str>) {
         for seat in &self.members {
             if Some(seat.id.as_str()) != except {
                 deliver(&seat.outbox, text.clone());
