@@ -56,11 +56,39 @@ impl YtMusic {
         Ok(dedup::collapse(resolved))
     }
 
+    /// Keeps each music video but plays its matching song: the song's id, length and album.
     pub async fn swap_playable(self: &std::sync::Arc<Self>, tracks: Vec<Track>) -> Vec<Track> {
+        self.with_songs(tracks, |mut track, song| {
+            track.video_id = song.video_id;
+            if song.duration.is_some() {
+                track.duration = song.duration;
+            }
+            track.kind = TrackKind::Song;
+            if track.album.is_none() {
+                track.album = song.album;
+            }
+            track
+        })
+        .await
+    }
+
+    /// Replaces each music video with its matching song.
+    pub async fn resolve_videos(self: &std::sync::Arc<Self>, tracks: Vec<Track>) -> Vec<Track> {
+        self.with_songs(tracks, |_, song| song).await
+    }
+
+    /// Looks up the song matching each music video in `tracks`, through the resolve cache, and
+    /// hands both to `merge`. Other tracks and videos with no match come back as they were, in
+    /// order. A lookup that fails is not cached, so it is asked again next time.
+    async fn with_songs(
+        self: &std::sync::Arc<Self>,
+        tracks: Vec<Track>,
+        merge: fn(Track, Track) -> Track,
+    ) -> Vec<Track> {
         use tokio::sync::Semaphore;
         let limit = std::sync::Arc::new(Semaphore::new(RESOLVE_CONCURRENCY));
         let mut tasks = tokio::task::JoinSet::new();
-        for (index, mut track) in tracks.into_iter().enumerate() {
+        for (index, track) in tracks.into_iter().enumerate() {
             let api = self.clone();
             let limit = limit.clone();
             tasks.spawn(async move {
@@ -71,56 +99,19 @@ impl YtMusic {
                     Some(cached) => cached,
                     None => {
                         let _permit = limit.acquire().await;
-                        let resolved = api.resolve_song(&track).await.ok().flatten();
-                        api.resolve_cache.put(video_id, resolved.clone()).await;
-                        resolved
+                        match api.resolve_song(&track).await {
+                            Ok(resolved) => {
+                                api.resolve_cache.put(video_id, resolved.clone()).await;
+                                resolved
+                            }
+                            Err(_) => None,
+                        }
                     }
                 };
-                if let Some(song) = song {
-                    track.video_id = song.video_id;
-                    if song.duration.is_some() {
-                        track.duration = song.duration;
-                    }
-                    track.kind = TrackKind::Song;
-                    if track.album.is_none() {
-                        track.album = song.album;
-                    }
+                match song {
+                    Some(song) => (index, merge(track, song)),
+                    None => (index, track),
                 }
-                (index, track)
-            });
-        }
-        let mut resolved: Vec<(usize, Track)> = Vec::new();
-        while let Some(result) = tasks.join_next().await {
-            if let Ok(pair) = result {
-                resolved.push(pair);
-            }
-        }
-        self.resolve_cache.flush().await;
-        resolved.sort_by_key(|(index, _)| *index);
-        resolved.into_iter().map(|(_, track)| track).collect()
-    }
-
-    pub async fn resolve_videos(self: &std::sync::Arc<Self>, tracks: Vec<Track>) -> Vec<Track> {
-        use tokio::sync::Semaphore;
-        let limit = std::sync::Arc::new(Semaphore::new(RESOLVE_CONCURRENCY));
-        let mut tasks = tokio::task::JoinSet::new();
-        for (index, track) in tracks.into_iter().enumerate() {
-            let api = self.clone();
-            let limit = limit.clone();
-            tasks.spawn(async move {
-                if !track.is_video() {
-                    return (index, track);
-                }
-                let Some(video_id) = track.video_id.clone() else {
-                    return (index, track);
-                };
-                if let Some(cached) = api.resolve_cache.get(&video_id).await {
-                    return (index, cached.unwrap_or(track));
-                }
-                let _permit = limit.acquire().await;
-                let resolved = api.resolve_song(&track).await.ok().flatten();
-                api.resolve_cache.put(video_id, resolved.clone()).await;
-                (index, resolved.unwrap_or(track))
             });
         }
         let mut resolved: Vec<(usize, Track)> = Vec::new();
