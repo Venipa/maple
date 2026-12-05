@@ -25,7 +25,6 @@ common-show-less = 折りたたむ
 common-local-files = ローカルファイル
 common-server-address = サーバーアドレス
 common-api-key = API キー
-common-not-now = 後で
 common-not-connected = 未接続
 common-maple = Maple
 common-more-count = +{ $count }
@@ -48,7 +47,6 @@ runtime-hours = { $hours }時間{ $minutes }分
 # navigation
 nav-history = 履歴
 nav-home = ホーム
-nav-search = 検索
 nav-library = ライブラリ
 nav-settings = 設定
 nav-songs = 曲

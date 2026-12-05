@@ -49,10 +49,6 @@ key-tab = Tab
 key-backspace = Rücktaste
 key-delete = Entf
 settings-lyrics-sources = Songtext-Quellen
-settings-local-folder-count = { $count ->
-    [one] { $count } Ordner
-   *[other] { $count } Ordner
-    }
 settings-local-folder-none = Noch keine Ordner
 settings-license-short = GPL-3.0 oder später
 settings-theme = Design
@@ -286,7 +282,6 @@ settings-scrobble-request = API-Schlüssel holen
 settings-scrobble-token-request = Token holen
 settings-scrobble-secret = API-Secret
 settings-scrobble-token = Benutzer-Token
-settings-local-folder-empty = Nicht eingerichtet
 settings-choose-folder = Ordner wählen…
 settings-add-folder = Ordner hinzufügen
 settings-remove-folder = Ordner entfernen
@@ -345,8 +340,5 @@ settings-log-detail = Was Maple beim Laufen geschrieben hat. Häng sie an einen 
 settings-log-open = Protokoll öffnen
 
 settings-music-folders = Ordner mit importierter Musik
-settings-looking = Wird gesucht…
-settings-downloading = Wird heruntergeladen…
-settings-installing = Wird installiert…
 
 settings-space-used = Belegter Speicher

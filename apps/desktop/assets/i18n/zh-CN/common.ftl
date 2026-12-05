@@ -25,7 +25,6 @@ common-show-less = 收起
 common-local-files = 本地文件
 common-server-address = 服务器地址
 common-api-key = API 密钥
-common-not-now = 以后再说
 common-not-connected = 未连接
 common-maple = Maple
 common-more-count = +{ $count }
@@ -48,7 +47,6 @@ runtime-hours = { $hours } 小时 { $minutes } 分
 # navigation
 nav-history = 历史记录
 nav-home = 首页
-nav-search = 搜索
 nav-library = 你的音乐库
 nav-settings = 设置
 nav-songs = 歌曲

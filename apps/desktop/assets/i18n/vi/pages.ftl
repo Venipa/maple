@@ -63,7 +63,6 @@ user-playlists-empty = Chưa có danh sách phát công khai nào
 home-quick-picks = Lựa chọn nhanh
 home-quick-picks-empty = Hãy thích vài bài hát và chúng sẽ xuất hiện ở đây
 home-recently-added = Mới thêm gần đây
-home-recently-played = Mới phát gần đây
 home-favorite-albums = Album yêu thích
 home-artists = Nghệ sĩ
 home-collection-albums = Album từ bộ sưu tập của bạn

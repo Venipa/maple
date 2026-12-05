@@ -49,11 +49,6 @@ key-tab = Tab
 key-backspace = Backspace
 key-delete = Delete
 settings-lyrics-sources = Zdroje textů
-settings-local-folder-count = { $count ->
-    [one] { $count } složka
-    [few] { $count } složky
-   *[other] { $count } složek
-    }
 settings-local-folder-none = Zatím žádné složky
 settings-license-short = GPL-3.0 nebo novější
 settings-theme = Motiv
@@ -286,7 +281,6 @@ settings-scrobble-request = Získat API klíč
 settings-scrobble-token-request = Získat token
 settings-scrobble-secret = Tajný API klíč
 settings-scrobble-token = Uživatelský token
-settings-local-folder-empty = Nenastaveno
 settings-choose-folder = Vybrat složku…
 settings-add-folder = Přidat složku
 settings-remove-folder = Odebrat složku
@@ -345,8 +339,5 @@ settings-log-detail = Co Maple zapsala během běhu. Přilož to k hlášení ch
 settings-log-open = Otevřít protokol
 
 settings-music-folders = Hudební složky
-settings-looking = Hledá se…
-settings-downloading = Stahuje se…
-settings-installing = Instaluje se…
 
 settings-space-used = Využité místo

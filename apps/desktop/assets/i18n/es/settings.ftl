@@ -49,10 +49,6 @@ key-tab = Tab
 key-backspace = Retroceso
 key-delete = Supr
 settings-lyrics-sources = Fuentes de letras
-settings-local-folder-count = { $count ->
-    [one] { $count } carpeta
-   *[other] { $count } carpetas
-    }
 settings-local-folder-none = Todavía no hay carpetas
 settings-license-short = GPL-3.0 o posterior
 settings-theme = Tema
@@ -284,7 +280,6 @@ settings-scrobble-request = Obtener una clave de API
 settings-scrobble-token-request = Obtener un token
 settings-scrobble-secret = Secreto de API
 settings-scrobble-token = Token de usuario
-settings-local-folder-empty = Sin configurar
 settings-choose-folder = Elegir carpeta…
 settings-add-folder = Añadir carpeta
 settings-remove-folder = Quitar carpeta
@@ -343,8 +338,5 @@ settings-log-detail = Lo que Maple escribió mientras se ejecutaba. Adjúntalo a
 settings-log-open = Abrir el registro
 
 settings-music-folders = Carpeta de música importada
-settings-looking = Buscando…
-settings-downloading = Descargando…
-settings-installing = Instalando…
 
 settings-space-used = Espacio usado

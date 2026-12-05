@@ -25,7 +25,6 @@ common-show-less = Mostrar menos
 common-local-files = Ficheiros locais
 common-server-address = Endereço do servidor
 common-api-key = Chave de API
-common-not-now = Agora não
 common-not-connected = Não ligado
 common-maple = Maple
 common-more-count = +{ $count }
@@ -48,7 +47,6 @@ runtime-hours = { $hours }h { $minutes }min
 # navigation
 nav-history = Histórico
 nav-home = Início
-nav-search = Pesquisar
 nav-library = A sua biblioteca
 nav-settings = Definições
 nav-songs = Músicas

@@ -25,7 +25,6 @@ common-show-less = Ẩn bớt
 common-local-files = Tệp cục bộ
 common-server-address = Địa chỉ máy chủ
 common-api-key = Khóa API
-common-not-now = Để sau
 common-not-connected = Chưa kết nối
 common-maple = Maple
 common-more-count = +{ $count }
@@ -55,9 +54,7 @@ runtime-hours = { $hours } giờ { $minutes } phút
 # navigation
 nav-history = Gần đây
 nav-home = Trang chủ
-nav-search = Tìm kiếm
 nav-library = Thư viện
-sidebar-library = Thư viện
 nav-settings = Cài đặt
 account-manage = Quản lý tài khoản
 nav-songs = Bài hát

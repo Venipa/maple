@@ -56,7 +56,6 @@ user-playlists-empty = 公開プレイリストはまだありません
 home-quick-picks = クイックピック
 home-quick-picks-empty = 何曲かお気に入りに追加するとここに表示されます
 home-recently-added = 最近追加した項目
-home-recently-played = 最近再生した項目
 home-favorite-albums = お気に入りのアルバム
 home-artists = アーティスト
 home-collection-albums = コレクションのアルバム

@@ -25,7 +25,6 @@ common-show-less = Tampilkan lebih sedikit
 common-local-files = File lokal
 common-server-address = Alamat server
 common-api-key = Kunci API
-common-not-now = Nanti saja
 common-not-connected = Tidak terhubung
 common-maple = Maple
 common-more-count = +{ $count }
@@ -55,9 +54,7 @@ runtime-hours = { $hours }j { $minutes }m
 # navigation
 nav-history = Riwayat
 nav-home = Beranda
-nav-search = Cari
 nav-library = Koleksi Anda
-sidebar-library = Perpustakaan
 nav-settings = Pengaturan
 account-manage = Kelola akun
 nav-songs = Lagu

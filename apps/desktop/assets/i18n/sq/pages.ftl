@@ -58,7 +58,6 @@ user-playlists-empty = Ende asnjë listë publike luajtjeje
 home-quick-picks = Zgjedhje të shpejta
 home-quick-picks-empty = Pëlqe disa këngë dhe ato do të shfaqen këtu
 home-recently-added = Shtuar së fundi
-home-recently-played = Luajtur së fundi
 home-favorite-albums = Albumet e preferuara
 home-artists = Artistë
 home-collection-albums = Albume nga koleksioni yt

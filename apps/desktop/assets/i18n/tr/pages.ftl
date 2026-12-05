@@ -59,7 +59,6 @@ user-playlists-empty = Henüz herkese açık çalma listesi yok
 home-quick-picks = Hızlı seçimler
 home-quick-picks-empty = Birkaç şarkı beğen, burada görünsünler
 home-recently-added = Son eklenenler
-home-recently-played = Son çalınanlar
 home-favorite-albums = Favori albümler
 home-artists = Sanatçılar
 home-collection-albums = Koleksiyonundaki albümler
@@ -141,7 +140,6 @@ artist-favorite-songs-count = { $count ->
     [one] Favorilerinde { $count } şarkı
    *[other] Favorilerinde { $count } şarkı
 }
-home-most-played = En çok dinlenenler
 powerbar-title = Hızlı arama
 powerbar-open = Aç
 powerbar-song = Şarkıya git

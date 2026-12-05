@@ -49,9 +49,6 @@ key-tab = Tab
 key-backspace = Backspace
 key-delete = Delete
 settings-lyrics-sources = Şarkı sözü kaynakları
-settings-local-folder-count = { $count ->
-   *[other] { $count } klasör
-    }
 settings-local-folder-none = Henüz klasör yok
 settings-license-short = GPL-3.0 ya da sonrası
 settings-theme = Tema
@@ -282,7 +279,6 @@ settings-scrobble-request = API anahtarı al
 settings-scrobble-token-request = Jeton al
 settings-scrobble-secret = API gizli anahtarı
 settings-scrobble-token = Kullanıcı jetonu
-settings-local-folder-empty = Yapılandırılmadı
 settings-choose-folder = Klasör seç…
 settings-add-folder = Klasör ekle
 settings-remove-folder = Klasörü kaldır
@@ -436,8 +432,5 @@ update-channel-stable = Kararlı
 update-channel-nightly = Nightly
 
 settings-music-folders = Müzik klasörleri
-settings-looking = Aranıyor…
-settings-downloading = İndiriliyor…
-settings-installing = Kuruluyor…
 
 settings-space-used = Kullanılan alan

@@ -62,7 +62,6 @@ user-playlists-empty = Zatím žádné veřejné playlisty
 home-quick-picks = Rychlý výběr
 home-quick-picks-empty = Označ pár skladeb jako oblíbené a objeví se tady
 home-recently-added = Nedávno přidané
-home-recently-played = Nedávno přehrávané
 home-favorite-albums = Oblíbená alba
 home-artists = Interpreti
 home-collection-albums = Alba z tvé knihovny

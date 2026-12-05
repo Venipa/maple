@@ -84,8 +84,6 @@ key-tab = Tab
 key-backspace = Backspace
 key-delete = Delete
 settings-lyrics-sources = Sumber lirik
-settings-local-folder-count = { $count ->
-   *[other] { $count } folder
 }
 settings-local-folder-none = Belum ada folder
 settings-license-short = GPL-3.0 atau yang lebih baru
@@ -365,7 +363,6 @@ settings-scrobble-token-request = Dapatkan token
 settings-scrobble-secret = API secret
 settings-scrobble-token = Token pengguna
 settings-scrobble-server-optional = Alamat server (opsional)
-settings-local-folder-empty = Belum diatur
 settings-choose-folder = Pilih folder…
 settings-add-folder = Tambah folder
 settings-remove-folder = Hapus folder
@@ -434,8 +431,5 @@ settings-log-detail = Apa yang ditulis Maple saat berjalan. Lampirkan ke laporan
 settings-log-open = Buka log
 
 settings-music-folders = Folder musik lokal
-settings-looking = Mencari…
-settings-downloading = Mengunduh…
-settings-installing = Memasang…
 
 settings-space-used = Ruang terpakai

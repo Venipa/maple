@@ -49,10 +49,6 @@ key-tab = Tab
 key-backspace = Backspace
 key-delete = Delete
 settings-lyrics-sources = 歌词来源
-settings-local-folder-count = { $count ->
-    [one] { $count } 个文件夹
-   *[other] { $count } 个文件夹
-    }
 settings-local-folder-none = 还没有文件夹
 settings-license-short = GPL-3.0 或更高版本
 settings-theme = 主题
@@ -284,7 +280,6 @@ settings-scrobble-request = 获取 API 密钥
 settings-scrobble-token-request = 获取令牌
 settings-scrobble-secret = 共享密钥
 settings-scrobble-token = 用户令牌
-settings-local-folder-empty = 未配置
 settings-choose-folder = 选择文件夹…
 settings-add-folder = 添加文件夹
 settings-remove-folder = 移除文件夹
@@ -343,8 +338,5 @@ settings-log-detail = Maple 运行时写下的内容。请将其附在错误报�
 settings-log-open = 打开日志
 
 settings-music-folders = 音乐文件夹
-settings-looking = 正在查找…
-settings-downloading = 正在下载…
-settings-installing = 正在安装…
 
 settings-space-used = 已用空间

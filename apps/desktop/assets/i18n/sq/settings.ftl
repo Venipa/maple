@@ -49,10 +49,6 @@ key-tab = Tab
 key-backspace = Backspace
 key-delete = Delete
 settings-lyrics-sources = Burimet e teksteve
-settings-local-folder-count = { $count ->
-    [one] { $count } dosje
-   *[other] { $count } dosje
-    }
 settings-local-folder-none = Ende asnjë dosje
 settings-license-short = GPL-3.0 ose më vonë
 settings-theme = Tema
@@ -284,7 +280,6 @@ settings-scrobble-request = Merr një çelës API
 settings-scrobble-token-request = Merr një token
 settings-scrobble-secret = Sekreta API
 settings-scrobble-token = Tokeni i përdoruesit
-settings-local-folder-empty = Nuk është konfiguruar
 settings-choose-folder = Zgjidh dosjen…
 settings-add-folder = Shto dosje
 settings-remove-folder = Hiq dosjen
@@ -343,8 +338,5 @@ settings-log-detail = Çfarë shkroi Maple gjatë ekzekutimit. Bashkangjite në 
 settings-log-open = Hap regjistrin
 
 settings-music-folders = Dosjet e muzikës
-settings-looking = Duke kërkuar…
-settings-downloading = Duke shkarkuar…
-settings-installing = Duke instaluar…
 
 settings-space-used = Hapësira e përdorur

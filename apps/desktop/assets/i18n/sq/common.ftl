@@ -25,7 +25,6 @@ common-show-less = Shfaq më pak
 common-local-files = Skedarë lokalë
 common-server-address = Adresa e serverit
 common-api-key = Çelësi API
-common-not-now = Jo tani
 common-not-connected = E palidhur
 common-maple = Maple
 common-more-count = +{ $count }
@@ -48,7 +47,6 @@ runtime-hours = { $hours } orë { $minutes } min
 # navigation
 nav-history = Historiku
 nav-home = Kryefaqja
-nav-search = Kërko
 nav-library = Biblioteka jote
 nav-settings = Cilësimet
 nav-songs = Këngë

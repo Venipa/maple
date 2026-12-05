@@ -80,8 +80,6 @@ key-tab = Tab
 key-backspace = Backspace
 key-delete = Delete
 settings-lyrics-sources = Nguồn lời bài hát
-settings-local-folder-count = { $count ->
-   *[other] { $count } thư mục
 }
 settings-local-folder-none = Chưa có thư mục nào
 settings-license-short = GPL-3.0 trở lên
@@ -348,7 +346,6 @@ settings-scrobble-token-request = Lấy mã thông báo
 settings-scrobble-secret = Mã bí mật API
 settings-scrobble-token = Mã thông báo người dùng
 settings-scrobble-server-optional = Địa chỉ máy chủ (không bắt buộc)
-settings-local-folder-empty = Chưa thiết lập
 settings-choose-folder = Chọn thư mục…
 settings-add-folder = Thêm thư mục
 settings-remove-folder = Xóa thư mục
@@ -415,8 +412,5 @@ settings-log-detail = Những gì Maple ghi lại khi chạy. Hãy đính kèm t
 settings-log-open = Mở nhật ký
 
 settings-music-folders = Thư mục nhạc
-settings-looking = Đang tìm…
-settings-downloading = Đang tải xuống…
-settings-installing = Đang cài đặt…
 
 settings-space-used = Dung lượng đã dùng

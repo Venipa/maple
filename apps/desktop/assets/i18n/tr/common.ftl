@@ -25,7 +25,6 @@ common-show-less = Daha az göster
 common-local-files = Yerel dosyalar
 common-server-address = Sunucu adresi
 common-api-key = API anahtarı
-common-not-now = Şimdi değil
 common-not-connected = Bağlı değil
 common-maple = Maple
 common-more-count = +{ $count }
@@ -55,7 +54,6 @@ runtime-hours = { $hours } sa { $minutes } dk
 # navigation
 nav-history = Geçmiş
 nav-home = Ana sayfa
-nav-search = Ara
 nav-library = Kitaplığın
 nav-settings = Ayarlar
 nav-songs = Şarkılar
@@ -221,7 +219,6 @@ nav-return-top = Başa dön
 # power
 wake-reason = Müzik çalıyor
 
-sidebar-library = Kitaplık
 account-manage = Hesapları yönet
 nav-trail = Gezinme geçmişi
 downloads-active = İndiriliyor

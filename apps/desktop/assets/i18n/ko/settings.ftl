@@ -84,10 +84,6 @@ key-tab = Tab
 key-backspace = Backspace
 key-delete = Delete
 settings-lyrics-sources = 가사 소스
-settings-local-folder-count = { $count ->
-    [one] 폴더 { $count }개
-   *[other] 폴더 { $count }개
-    }
 settings-local-folder-none = 폴더가 아직 없습니다.
 settings-license-short = GPL-3.0 이상
 settings-theme = 테마
@@ -368,7 +364,6 @@ settings-scrobble-token-request = 토큰 발급받기
 settings-scrobble-secret = API 시크릿
 settings-scrobble-token = 사용자 토큰
 settings-scrobble-server-optional = 서버 주소 (선택 사항)
-settings-local-folder-empty = 구성되지 않음
 settings-choose-folder = 폴더 선택…
 settings-add-folder = 폴더 추가
 settings-remove-folder = 폴더 제거
@@ -437,8 +432,5 @@ settings-log-detail = Maple 실행 중 기록된 내용입니다. 버그 제보 
 settings-log-open = 로그 열기
 
 settings-music-folders = 음악 폴더
-settings-looking = 찾는 중…
-settings-downloading = 다운로드 중…
-settings-installing = 설치 중…
 
 settings-space-used = 사용 중인 공간

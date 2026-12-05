@@ -49,9 +49,6 @@ key-tab = Tab
 key-backspace = Backspace
 key-delete = Delete
 settings-lyrics-sources = 歌詞の提供元
-settings-local-folder-count = { $count ->
-   *[other] { $count }個のフォルダ
-    }
 settings-local-folder-none = フォルダはまだありません
 settings-license-short = GPL-3.0 以降
 settings-theme = テーマ
@@ -282,7 +279,6 @@ settings-scrobble-request = API キーを取得
 settings-scrobble-token-request = トークンを取得
 settings-scrobble-secret = API シークレット
 settings-scrobble-token = ユーザートークン
-settings-local-folder-empty = 未設定
 settings-choose-folder = フォルダを選択…
 settings-add-folder = フォルダを追加
 settings-remove-folder = フォルダを削除
@@ -341,8 +337,5 @@ settings-log-detail = Maple が実行中に書き出した内容。バグ報告�
 settings-log-open = ログを開く
 
 settings-music-folders = インポートする音楽フォルダ
-settings-looking = 確認中…
-settings-downloading = ダウンロード中…
-settings-installing = インストール中…
 
 settings-space-used = 使用容量

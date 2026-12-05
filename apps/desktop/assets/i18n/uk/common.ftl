@@ -25,7 +25,6 @@ common-show-less = Показати менше
 common-local-files = Локальні файли
 common-server-address = Адреса сервера
 common-api-key = API-ключ
-common-not-now = Не зараз
 common-not-connected = Не підключено
 common-maple = Maple
 common-more-count = +{ $count }
@@ -48,7 +47,6 @@ runtime-hours = { $hours } год { $minutes } хв
 # navigation
 nav-history = Історія
 nav-home = Головна
-nav-search = Пошук
 nav-library = Моя медіатека
 nav-settings = Налаштування
 nav-songs = Треки

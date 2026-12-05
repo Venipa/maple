@@ -58,7 +58,6 @@ user-playlists-empty = Todavía no hay listas públicas
 home-quick-picks = Selección rápida
 home-quick-picks-empty = Marca algunas canciones como favoritas y aparecerán aquí
 home-recently-added = Añadidos recientemente
-home-recently-played = Reproducidos recientemente
 home-favorite-albums = Álbumes favoritos
 home-artists = Artistas
 home-collection-albums = Álbumes de tu colección

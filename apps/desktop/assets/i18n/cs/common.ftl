@@ -25,7 +25,6 @@ common-show-less = Zobrazit méně
 common-local-files = Místní soubory
 common-server-address = Adresa serveru
 common-api-key = API klíč
-common-not-now = Teď ne
 common-not-connected = Nepřipojeno
 common-maple = Maple
 common-more-count = +{ $count }
@@ -48,7 +47,6 @@ runtime-hours = { $hours } h { $minutes } min
 # navigation
 nav-history = Historie
 nav-home = Domů
-nav-search = Hledat
 nav-library = Tvoje knihovna
 nav-settings = Nastavení
 nav-songs = Skladby

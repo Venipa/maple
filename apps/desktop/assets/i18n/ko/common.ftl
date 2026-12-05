@@ -25,7 +25,6 @@ common-show-less = 접기
 common-local-files = 로컬 파일
 common-server-address = 서버 주소
 common-api-key = API 키
-common-not-now = 나중에
 common-not-connected = 연결되지 않음
 common-maple = Maple
 common-more-count = +{ $count }
@@ -55,9 +54,7 @@ runtime-hours = { $hours }시간 { $minutes }분
 # navigation
 nav-history = 재생 기록
 nav-home = 홈
-nav-search = 검색
 nav-library = 내 라이브러리
-sidebar-library = 라이브러리
 nav-settings = 설정
 account-manage = 계정 관리
 nav-songs = 곡
