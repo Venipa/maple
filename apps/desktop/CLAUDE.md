@@ -30,6 +30,7 @@ Dependency direction is strict. Do not create a back edge:
 maple → views → state → logic → music
          state, music, webview → storage
          state → webview
+         state → cli
          all ui-side crates → ui, router, input → ui → gpui
          every ui-side crate → i18n, icons → gpui
 ```
@@ -68,12 +69,6 @@ maple → views → state → logic → music
   tooltip). Keep ids stable across frames and unique within a list: wrap rows in
   `div().id(("kind", stable_id))` with `aria_position_in_set`/`aria_size_of_set`, never a bare
   row index. Extend `crates/ui/tests/a11y_tree.rs` with every new primitive.
-- **Every interactive element is announced by screen readers.** A node reaches the
-  accessibility tree only with both `.id()` and `.role()`; pair every role with an
-  `aria_label` resolved from Fluent in `render` (icon-only buttons take their name from the
-  tooltip). Keep ids stable across frames and unique within a list: wrap rows in
-  `div().id(("kind", stable_id))` with `aria_position_in_set`/`aria_size_of_set`, never a bare
-  row index. Extend `crates/ui/tests/a11y_tree.rs` with every new primitive.
 - **Network work runs on tokio.** Anything touching `MusicApi` or sockets goes inside
   `Io::global(cx).spawn`, awaited from `cx.spawn` and applied in `this.update` ending with
   `cx.notify()`. Store the returned `Task` in a field and never detach a data load. Network-backed
@@ -88,7 +83,6 @@ maple → views → state → logic → music
   translation table from `scripts/i18n-coverage.py`.
 - **Do not add tests unless asked.** Offering is fine. Existing tests are `#[cfg(test)] mod tests`
   at the bottom of the file they cover. Accessibility regression tests in
-  `crates/ui/tests/a11y_tree.rs` are the exception: extend them with every new primitive. Accessibility regression tests in
   `crates/ui/tests/a11y_tree.rs` are the exception: extend them with every new primitive.
 
 ## Building and checks
