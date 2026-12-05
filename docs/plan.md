@@ -272,7 +272,7 @@ Owner: "dont reuse sonora assets, use ours". The site was rebranded from the Son
 | 4 Docs, changelog, FAQ | B: one centred reading column (about 68 characters), 48px title, small sticky index on the right | done `bde08bb` (themes gallery keeps the wide frame; dark code blocks use vesper instead of the violet default) |
 | 5 Motion | B: the app's timings: 110ms press at scale 0.97, 200ms colour and theme swaps, section parts rising 10px at 0/60/130/210ms with ease-out-quint once, reduced-motion fallback | done `764256e` |
 
-### Refine round 2 (owner picks 2026-12-05, mockup `F:	mp\ytm-maple-rs\.superpowersrainstorm9960-1796491149\content\site-overhaul-v2.html`)
+### Refine round 2 (owner picks 2026-12-05, mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-overhaul-v2.html`)
 
 Picked **2A 3B 4B 5B**; row 1 (covers) not picked, so the empty-cover tiles stay. Owner also asked: theme installs open `maple://download/theme?url=<id>` so Maple downloads the theme itself.
 
