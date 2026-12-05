@@ -244,4 +244,13 @@ Open (owner): update signing keypair → secret `MAPLE_UPDATE_SIGNING_KEY` + var
 
 ## Website: Fumadocs on TanStack Start (owner 2026-12-05)
 
-Owner picks: **replace apps/web** (landing, docs, changelog, FAQ, themes gallery + worker ported), **TanStack Start**, release fetcher: **browser → GitHub API directly**, picking the right file for the visitor's OS and CPU, falling back to the releases page. Landing preview round: `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-landing.html` (design-taste-frontend draw: dark-room / loud-flat-poster / pinned-poster / dense-tiles, palette kept from `ui::Brand`). Status: waiting on picks.
+Owner picks: **replace apps/web** (landing, docs, changelog, FAQ, themes gallery + worker ported), **TanStack Start**, release fetcher: **browser → GitHub API directly**, picking the right file for the visitor's OS and CPU, falling back to the releases page. Landing preview round: `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-landing.html` (design-taste-frontend draw: dark-room / loud-flat-poster / pinned-poster / dense-tiles, palette kept from `ui::Brand`). **Picked 1A 2A 3C**: the dark room (ember-plum field, the live app window is the lit exhibit; lyrics light word by word while a public-domain track plays and the visualizer moves; later sections are lit crops: videos, sessions, themes); one download button filled from the detected OS + CPU with a quiet line of the other files and all releases; light + dark in Maple colours following the system with a toggle (the landing keeps its dark field).
+
+Built on branch `feat/fumadocs-site`, merged to master when the whole site is ported.
+
+| Phase | Status |
+|---|---|
+| S. Scaffold: TanStack Start + Fumadocs in `apps/web`, Cloudflare Worker target, Maple tokens light/dark, header/footer | open |
+| D. Port: 16 docs pages to MDX, changelog from `apps/desktop/CHANGELOG.md`, FAQ, themes gallery + submit + durable objects, search | open |
+| L. Landing 1A + release fetcher 2A (taste-skill gate: lint + inspect at 1440/768/390) | open |
+| M. Merge: delete the Svelte site, CI web job, deploy check | open |
