@@ -99,8 +99,9 @@ html:has(.ml):not([data-hero-gone]) .nav-dl { opacity: 0; visibility: hidden; tr
 .ml-themes .body > * + * { margin-top: 1.25rem; }
 .ml-themes .file { grid-column: 1 / 5; margin-top: var(--gap-block); }
 .ml-themes .pic { grid-column: 5 / -1; margin-top: var(--gap-block); }
-.ml-code { background: var(--bg); border-radius: 6px; padding: 1.25rem; }
-.ml-code pre { margin: 0; overflow-x: auto; }
+.ml-code { background: var(--bg); border-radius: 6px; }
+.ml-code-vp { padding: 1.25rem; }
+.ml-code pre { margin: 0; }
 .ml-code code { font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace; font-size: var(--text-small); line-height: 1.7; color: var(--ink); white-space: pre; }
 .ml-code + .ml-note { margin-top: 0.75rem; }
 

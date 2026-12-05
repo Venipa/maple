@@ -4,6 +4,7 @@ import { FilesCrop, LibraryCrop, SessionCrop, ThemeCrop, VideoCrop } from '@/com
 import { Icon } from '@/components/app-mock/icons';
 import { THEMES, type ThemeId } from '@/components/app-mock/palettes';
 import { SHOT_SIZE, SHOTS } from '@/components/landing/shots';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { useDownload, type DownloadState } from '@/lib/releases-hook';
 import { osLabel, kindLabel, megabytes } from '@/lib/releases';
 import { baseOptions } from '@/lib/layout.shared';
@@ -404,9 +405,9 @@ function Themes() {
 					<Link to="/themes" className="ml-link">Browse the themes</Link>
 				</Reveal>
 				<Reveal step={2} className="file">
-					<div className="ml-code">
+					<ScrollArea axis="horizontal" className="ml-code" viewportClassName="ml-code-vp" viewportProps={{ tabIndex: 0 }}>
 						<pre><code>{NORD}</code></pre>
-					</div>
+					</ScrollArea>
 					<p className="ml-note">nord.json, six of its 30 colours.</p>
 				</Reveal>
 				<Reveal step={3} className="pic">

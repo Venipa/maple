@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { SiteLayout } from '@/components/site';
 import { primary, secondary } from '@/components/themes/theme-card';
 import { ThemeWindow } from '@/components/themes/theme-window';
@@ -327,12 +328,12 @@ function Submit() {
 									{Object.entries(outcome.files).map(([path, text]) => (
 										<details key={path}>
 											<summary className="cursor-pointer"><code>{path}</code></summary>
-											<pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-fd-secondary p-2.5 text-xs">{text}</pre>
+											<ScrollArea className="mt-2 rounded-lg bg-fd-secondary" viewportClassName="max-h-80" viewportProps={{ tabIndex: 0 }}><pre className="whitespace-pre-wrap break-all p-2.5 text-xs">{text}</pre></ScrollArea>
 										</details>
 									))}
 									<details open>
 										<summary className="cursor-pointer">Description</summary>
-										<pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-fd-secondary p-2.5 text-xs">{outcome.body}</pre>
+										<ScrollArea className="mt-2 rounded-lg bg-fd-secondary" viewportClassName="max-h-80" viewportProps={{ tabIndex: 0 }}><pre className="whitespace-pre-wrap break-all p-2.5 text-xs">{outcome.body}</pre></ScrollArea>
 									</details>
 								</div>
 							)}

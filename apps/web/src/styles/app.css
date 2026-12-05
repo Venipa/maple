@@ -627,3 +627,71 @@ html {
 		transition: opacity 160ms ease;
 	}
 }
+
+/* Scrollbars: Maple's own (the desktop app's ui/src/scrollbar.rs). A 6px pill 4px from the edge, no rail,
+   35% of the muted ink while you point at the box or scroll it, 55% under the pointer, hidden at rest.
+   Every Radix area takes it, ours (components/ui/scroll-area.tsx) and Fumadocs' sidebar alike: Radix sets
+   the thumb size variables on the bar, which is the one hook both share. */
+[data-orientation][style*='--radix-scroll-area-thumb'] {
+	display: flex;
+	padding: 4px;
+	touch-action: none;
+	user-select: none;
+	transition: opacity 200ms ease;
+}
+
+[data-orientation][style*='--radix-scroll-area-thumb'][data-orientation='vertical'] {
+	width: 14px !important;
+	height: 100%;
+}
+
+[data-orientation][style*='--radix-scroll-area-thumb'][data-orientation='horizontal'] {
+	height: 14px !important;
+	flex-direction: column;
+}
+
+/* Ours rest hidden and wake under the pointer or while scrolling (data-awake, set for 2s by ScrollArea).
+   Fumadocs' sidebar mounts its bar only while scrolling, so it shows as soon as it exists. */
+.maple-scrollbar {
+	opacity: 0;
+}
+
+[data-radix-scroll-area-viewport]:hover ~ .maple-scrollbar,
+.maple-scrollbar:hover,
+[data-awake] > .maple-scrollbar {
+	opacity: 1;
+}
+
+[data-orientation][style*='--radix-scroll-area-thumb'][data-state='hidden'] {
+	animation: none;
+}
+
+[data-orientation][style*='--radix-scroll-area-thumb'] > div {
+	position: relative;
+	flex: 1;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-fd-muted-foreground) 35%, transparent);
+	transition: background-color 160ms ease;
+}
+
+[data-orientation][style*='--radix-scroll-area-thumb'] > div:hover,
+[data-orientation][style*='--radix-scroll-area-thumb'] > div:active {
+	background: color-mix(in oklab, var(--color-fd-muted-foreground) 55%, transparent);
+}
+
+/* The few boxes Fumadocs scrolls natively (the search results, popovers, code-block tabs) take the closest
+   native look: a thin bar, invisible until you point at the box. The page's own scroll stays the browser's. */
+:where(body *) {
+	scrollbar-width: thin;
+	scrollbar-color: transparent transparent;
+}
+
+:where(body *):hover {
+	scrollbar-color: color-mix(in oklab, var(--color-fd-muted-foreground) 35%, transparent) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-orientation][style*='--radix-scroll-area-thumb'] {
+		transition: none;
+	}
+}
