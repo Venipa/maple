@@ -28,6 +28,11 @@ const CONTENT_BINDING: &str = "html5_generate_content_po_token";
 const FLAGS_KEEP: Duration = Duration::from_secs(60 * 60);
 /// How long a failed reading of the flags stands before the page is tried again.
 const FLAGS_RETRY: Duration = Duration::from_secs(60);
+/// How long an API call may take in all. Stream ranges share the anonymous client and keep
+/// their own stall deadline, so this is set per request rather than on the client.
+pub(crate) const API_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long any connection may take to open.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// The url a pasted cookie is stored against. A `youtube.com` domain cookie stored here
 /// also matches `www.youtube.com`.
 const COOKIE_ORIGIN: &str = "https://music.youtube.com/";
@@ -106,6 +111,7 @@ impl YtMusic {
         let store = Arc::new(CookieStoreMutex::new(seed(&cookies.into())));
         let http = reqwest::Client::builder()
             .cookie_provider(store.clone())
+            .connect_timeout(CONNECT_TIMEOUT)
             .build()
             .expect("reqwest client");
         Self {
@@ -120,7 +126,10 @@ impl YtMusic {
 
     pub fn anonymous() -> Self {
         Self {
-            http: reqwest::Client::new(),
+            http: reqwest::Client::builder()
+                .connect_timeout(CONNECT_TIMEOUT)
+                .build()
+                .expect("reqwest client"),
             visitor: RwLock::new(None),
             solver: RwLock::new(None),
             player_cache: None,
@@ -226,6 +235,7 @@ impl YtMusic {
         let http = authed.map_or(&self.http, |authed| &authed.http);
         let mut request = http
             .post(&url)
+            .timeout(API_TIMEOUT)
             .header("Accept", "*/*")
             .header("Accept-Language", "*")
             .header("Content-Type", "application/json")
@@ -395,6 +405,7 @@ impl YtMusic {
         let response = authed
             .http
             .post(ROTATE_URL)
+            .timeout(API_TIMEOUT)
             .header("Content-Type", "application/json")
             .header("Origin", ROTATE_ORIGIN)
             .header("User-Agent", Client::Music.user_agent())
@@ -431,11 +442,17 @@ impl YtMusic {
     }
 
     pub(crate) async fn solver(&self) -> Result<std::sync::Arc<crate::deobf::Solver>> {
-        if let Some(ready) = self.solver.read().await.clone() {
+        if let Some(ready) = self
+            .solver
+            .read()
+            .await
+            .clone()
+            .filter(|ready| !ready.stale())
+        {
             return Ok(ready);
         }
         let mut slot = self.solver.write().await;
-        if let Some(ready) = slot.clone() {
+        if let Some(ready) = slot.clone().filter(|ready| !ready.stale()) {
             return Ok(ready);
         }
         let cache = self.player_cache.clone();
@@ -566,6 +583,7 @@ impl YtMusic {
 async fn fetch_visitor(http: &reqwest::Client) -> Result<String> {
     let body = http
         .get(VISITOR_URL)
+        .timeout(API_TIMEOUT)
         .header("User-Agent", Client::VisionOs.user_agent())
         .send()
         .await
@@ -593,6 +611,7 @@ async fn fetch_data_sync_id(api: &YtMusic) -> Result<String> {
     let body = authed
         .http
         .get(HOME_URL)
+        .timeout(API_TIMEOUT)
         .header("User-Agent", Client::Music.user_agent())
         .header("Accept-Language", "en-US,en;q=0.9")
         .send()
@@ -614,6 +633,7 @@ async fn fetch_content_bound(api: &YtMusic) -> Result<bool> {
     let http = api.authed.as_ref().map_or(&api.http, |authed| &authed.http);
     let body = http
         .get(MUSIC_URL)
+        .timeout(API_TIMEOUT)
         .header("User-Agent", Client::Music.user_agent())
         .header("Accept-Language", "en-US,en;q=0.9")
         .send()

@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, bail};
 use regex_lite::Regex;
@@ -14,6 +16,11 @@ const IFRAME_URL: &str = "https://www.youtube.com/iframe_api";
 const JS_STACK: usize = 16 * 1024 * 1024;
 const OS_STACK: usize = 64 * 1024 * 1024;
 const MEMORY: usize = 512 * 1024 * 1024;
+/// How long one solve may run before the runtime interrupts it.
+const SOLVE_LIMIT: Duration = Duration::from_secs(10);
+/// How long a solver is used before the player script is fetched again, since YouTube rolls
+/// out new players and retires old ones.
+const SOLVER_KEEP: Duration = Duration::from_secs(6 * 60 * 60);
 
 #[derive(Clone, Debug)]
 pub struct Script {
@@ -62,9 +69,17 @@ pub struct Solver {
     id: String,
     sts: u32,
     jobs: tokio::sync::mpsc::UnboundedSender<Job>,
+    started: Instant,
+    /// Set once a solve fails, so the next caller starts a fresh solver.
+    failed: AtomicBool,
 }
 
 impl Solver {
+    /// Whether this solver should be replaced: one solve failed or it is past `SOLVER_KEEP`.
+    pub fn stale(&self) -> bool {
+        self.failed.load(Ordering::Relaxed) || self.started.elapsed() > SOLVER_KEEP
+    }
+
     pub fn id(&self) -> &str {
         &self.id
     }
@@ -86,7 +101,13 @@ impl Solver {
         started
             .recv()
             .context("the deobfuscator thread died while starting")??;
-        Ok(Self { id, sts, jobs })
+        Ok(Self {
+            id,
+            sts,
+            jobs,
+            started: Instant::now(),
+            failed: AtomicBool::new(false),
+        })
     }
 
     pub async fn solve(&self, sig: Option<&str>, n: Option<&str>) -> Result<Solved> {
@@ -101,9 +122,16 @@ impl Solver {
                 reply,
             })
             .map_err(|_| anyhow::anyhow!("the deobfuscator is gone"))?;
-        answer
-            .await
-            .context("the deobfuscator dropped the request")?
+        // The runtime interrupts a solve at SOLVE_LIMIT; this also covers a backlog behind it.
+        let solved = match tokio::time::timeout(2 * SOLVE_LIMIT, answer).await {
+            Ok(Ok(answered)) => answered,
+            Ok(Err(_)) => Err(anyhow::anyhow!("the deobfuscator dropped the request")),
+            Err(_) => Err(anyhow::anyhow!("the deobfuscator did not answer in time")),
+        };
+        if solved.is_err() {
+            self.failed.store(true, Ordering::Relaxed);
+        }
+        solved
     }
 }
 
@@ -113,7 +141,8 @@ fn serve(
     mut queue: tokio::sync::mpsc::UnboundedReceiver<Job>,
     ready: mpsc::Sender<Result<()>>,
 ) {
-    let prepared = prepare(&script, cache.as_deref());
+    let deadline = Arc::new(Mutex::new(None::<Instant>));
+    let prepared = prepare(&script, cache.as_deref(), &deadline);
     drop(script);
     release();
     let context = match prepared {
@@ -129,12 +158,21 @@ fn serve(
         }
     };
     while let Some(job) = queue.blocking_recv() {
+        *deadline.lock().unwrap_or_else(|poison| poison.into_inner()) =
+            Some(Instant::now() + SOLVE_LIMIT);
         let answered = answer(&context, job.sig.as_deref(), job.n.as_deref());
+        *deadline.lock().unwrap_or_else(|poison| poison.into_inner()) = None;
         let _ = job.reply.send(answered);
     }
 }
 
-fn prepare(script: &Script, cache: Option<&Path>) -> Result<rquickjs::Context> {
+/// Starts the runtime with the player's solver installed. `deadline`, while set, is when the
+/// runtime interrupts the running script.
+fn prepare(
+    script: &Script,
+    cache: Option<&Path>,
+    deadline: &Arc<Mutex<Option<Instant>>>,
+) -> Result<rquickjs::Context> {
     match script.prepared {
         true => log::debug!("deobf: starting a quickjs runtime for the cached solver"),
         false => log::debug!(
@@ -145,6 +183,14 @@ fn prepare(script: &Script, cache: Option<&Path>) -> Result<rquickjs::Context> {
     let runtime = rquickjs::Runtime::new().context("cannot start the js runtime")?;
     runtime.set_max_stack_size(JS_STACK);
     runtime.set_memory_limit(MEMORY);
+    let deadline = deadline.clone();
+    runtime.set_interrupt_handler(Some(Box::new(move || {
+        deadline
+            .lock()
+            .ok()
+            .and_then(|deadline| *deadline)
+            .is_some_and(|deadline| Instant::now() > deadline)
+    })));
     let context = rquickjs::Context::full(&runtime).context("cannot build the js context")?;
     context.with(|ctx| {
         let sources = match script.prepared {
@@ -335,6 +381,7 @@ pub async fn fetch(http: &reqwest::Client, cache: Option<&Path>) -> Result<Scrip
     let url = format!("https://www.youtube.com/s/player/{id}/player_ias.vflset/en_US/base.js");
     let response = http
         .get(&url)
+        .timeout(crate::client::API_TIMEOUT)
         .send()
         .await
         .context("cannot reach the player script")?;
@@ -359,6 +406,7 @@ pub async fn fetch(http: &reqwest::Client, cache: Option<&Path>) -> Result<Scrip
 async fn player_id(http: &reqwest::Client) -> Result<String> {
     let body = http
         .get(IFRAME_URL)
+        .timeout(crate::client::API_TIMEOUT)
         .send()
         .await
         .context("cannot reach the iframe api")?

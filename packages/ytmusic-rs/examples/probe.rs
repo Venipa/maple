@@ -116,19 +116,6 @@ async fn main() -> anyhow::Result<()> {
                 );
             }
         }
-        "stream" => {
-            let mark = std::time::Instant::now();
-            let (format, data) = api.load_audio(&argument).await?;
-            println!(
-                "itag={} codec={} bitrate={} loudness={:?} got {} bytes in {:?}",
-                format.itag,
-                format.codec,
-                format.bitrate,
-                format.loudness_db,
-                data.len(),
-                mark.elapsed()
-            );
-        }
         "open" => {
             let mark = std::time::Instant::now();
             let (format, mut stream) = api.open_audio(&argument).await?;
@@ -356,7 +343,7 @@ async fn main() -> anyhow::Result<()> {
         other => {
             eprintln!("unknown command: {other}");
             eprintln!(
-                "usage: probe <search|searchalbums|searchplaylists|album|artist|playlist|radio|stream|liked|albums|playlists|profile|suite> [arg]"
+                "usage: probe <search|searchalbums|searchplaylists|album|artist|playlist|radio|open|liked|albums|playlists|profile|suite> [arg]"
             );
         }
     }
@@ -394,13 +381,11 @@ async fn run_suite(api: &YtMusic) {
     results.push(("radio", verdict(radio.as_ref().map(Vec::len))));
     pause().await;
 
-    match api.best_audio("4D7u5KF7SP8").await {
-        Ok(format) => {
-            let data = api.download(&format).await;
-            results.push(("stream+download", verdict(data.as_ref().map(Vec::len))));
-        }
-        Err(error) => results.push(("stream+download", format!("FAIL {error:#}"))),
-    }
+    let audio = api.best_audio("4D7u5KF7SP8").await;
+    results.push((
+        "stream",
+        verdict(audio.as_ref().map(|format| format.bitrate)),
+    ));
     pause().await;
 
     let profile = api.profile().await;

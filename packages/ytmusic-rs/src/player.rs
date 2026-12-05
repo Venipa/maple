@@ -10,10 +10,6 @@ use crate::models::{AudioFormat, VideoFormat};
 use crate::stream::AudioStream;
 use crate::video::VideoStream;
 
-const CHUNK: u64 = 1024 * 1024;
-const PARALLEL: usize = 4;
-const MAX_STREAM_BYTES: u64 = 256 * 1024 * 1024;
-
 #[derive(Clone, Copy, Debug)]
 pub struct SignInRequired;
 
@@ -259,7 +255,7 @@ impl YtMusic {
 
     /// Whether the stream host will serve this url, asked with the smallest range there is.
     async fn serves(&self, format: &AudioFormat) -> bool {
-        match range(&self.http, &format.url, format.user_agent, 0, 0).await {
+        match crate::stream::request(&self.http, &format.url, format.user_agent, 0, 0).await {
             Ok(_) => true,
             Err(error) => {
                 log::debug!(
@@ -269,18 +265,6 @@ impl YtMusic {
                 false
             }
         }
-    }
-
-    pub async fn load_audio(&self, video_id: &str) -> Result<(AudioFormat, Vec<u8>)> {
-        let started = std::time::Instant::now();
-        let format = self.best_audio(video_id).await?;
-        let data = self.download(&format).await?;
-        log::debug!(
-            "player: {video_id} loaded, {} in {:?}",
-            describe(&format, data.len()),
-            started.elapsed()
-        );
-        Ok((format, data))
     }
 
     async fn guest_audio(&self, video_id: &str, ceiling: Option<u32>) -> Result<AudioFormat> {
@@ -542,6 +526,7 @@ impl YtMusic {
         let page = self
             .http
             .get(format!("https://www.youtube.com/embed/{video_id}?html5=1"))
+            .timeout(crate::client::API_TIMEOUT)
             .header("User-Agent", Client::Embedded.user_agent())
             .header("Referer", crate::context::EMBED_URL)
             .send()
@@ -576,69 +561,6 @@ impl YtMusic {
         self.execute_visiting("player", Client::VisionOs, payload, false, guest)
             .await
     }
-
-    pub async fn download(&self, format: &AudioFormat) -> Result<Vec<u8>> {
-        let Some(total) = format.content_length else {
-            return self.download_serial(format).await;
-        };
-        let limit = std::sync::Arc::new(tokio::sync::Semaphore::new(PARALLEL));
-        let mut tasks = tokio::task::JoinSet::new();
-        let mut offset = 0u64;
-        let mut index = 0usize;
-        while offset < total {
-            let end = (offset + CHUNK - 1).min(total - 1);
-            let http = self.http.clone();
-            let url = format.url.clone();
-            let agent = format.user_agent;
-            let limit = limit.clone();
-            let start = offset;
-            tasks.spawn(async move {
-                let _permit = limit.acquire().await;
-                (index, range(&http, &url, agent, start, end).await)
-            });
-            offset = end + 1;
-            index += 1;
-        }
-        let mut parts: Vec<(usize, Vec<u8>)> = Vec::with_capacity(index);
-        while let Some(joined) = tasks.join_next().await {
-            let (index, chunk) = joined.context("download task did not finish")?;
-            parts.push((index, chunk?));
-        }
-        parts.sort_by_key(|(index, _)| *index);
-        let mut data = Vec::with_capacity(total as usize);
-        for (_, chunk) in parts {
-            data.extend_from_slice(&chunk);
-        }
-        Ok(data)
-    }
-
-    async fn download_serial(&self, format: &AudioFormat) -> Result<Vec<u8>> {
-        let mut data = Vec::with_capacity((CHUNK * 2) as usize);
-        let mut offset = 0u64;
-        while offset < MAX_STREAM_BYTES {
-            let end = offset + CHUNK - 1;
-            let chunk = range(&self.http, &format.url, format.user_agent, offset, end).await?;
-            let short = (chunk.len() as u64) < CHUNK;
-            offset += chunk.len() as u64;
-            data.extend_from_slice(&chunk);
-            if short {
-                break;
-            }
-        }
-        Ok(data)
-    }
-}
-
-async fn range(
-    http: &reqwest::Client,
-    url: &str,
-    agent: &'static str,
-    start: u64,
-    end: u64,
-) -> Result<Vec<u8>> {
-    let response = crate::stream::request(http, url, agent, start, end).await?;
-    let chunk = response.bytes().await.context("cannot read stream chunk")?;
-    Ok(chunk.to_vec())
 }
 
 /// Which video stream to take from a player answer.
@@ -880,16 +802,6 @@ fn playable<'a>(response: &'a Value, video_id: &str) -> Result<&'a Vec<Value>> {
             false => bail!("{video_id} offers no audio stream"),
         },
     }
-}
-
-fn describe(format: &AudioFormat, bytes: usize) -> String {
-    format!(
-        "itag {} {} {} kbps, {:.1} MiB",
-        format.itag,
-        format.codec,
-        format.bitrate / 1000,
-        bytes as f64 / (1024.0 * 1024.0)
-    )
 }
 
 /// The stream to play out of `formats`, read through `key` as its mime type and bitrate. AAC

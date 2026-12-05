@@ -7,7 +7,7 @@ pub fn parse_clock(text: &str) -> Option<Duration> {
     let mut seconds: u64 = 0;
     for part in text.split(':') {
         let value: u64 = part.trim().parse().ok()?;
-        seconds = seconds * 60 + value;
+        seconds = seconds.checked_mul(60)?.checked_add(value)?;
     }
     Some(Duration::from_secs(seconds))
 }
@@ -29,6 +29,11 @@ mod tests {
     #[test]
     fn clock_hours() {
         assert_eq!(parse_clock("1:02:03"), Some(Duration::from_secs(3723)));
+    }
+
+    #[test]
+    fn clock_overflow() {
+        assert_eq!(parse_clock("18446744073709551615:59"), None);
     }
 
     #[test]

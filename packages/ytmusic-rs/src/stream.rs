@@ -134,6 +134,11 @@ impl AudioStream {
                     if self.total.is_none() && self.offset <= self.end {
                         return Ok(None);
                     }
+                    // A range that ended short, or empty, counts as a failure so it cannot
+                    // loop forever.
+                    if self.offset <= self.end {
+                        self.retry(anyhow::anyhow!("the range ended at byte {}", self.offset))?;
+                    }
                 }
                 Ok(Err(error)) => self.retry(anyhow::Error::new(error))?,
                 Err(elapsed) => self.retry(anyhow::Error::new(elapsed))?,
@@ -247,6 +252,10 @@ pub(crate) async fn request(
     let status = response.status();
     if !status.is_success() {
         bail!(Refused(status));
+    }
+    // A host that ignores the range sends the whole file, which would land mid-stream.
+    if start > 0 && status != reqwest::StatusCode::PARTIAL_CONTENT {
+        bail!("the stream host answered range {start}-{end} with status {status}");
     }
     Ok(response)
 }
