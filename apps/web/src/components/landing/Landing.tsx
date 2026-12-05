@@ -13,8 +13,8 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 const REPO = 'https://github.com/Venipa/maple';
 const DESKTOP = `${REPO}/blob/master/apps/desktop`;
 
-export function Landing() {
-	const download = useDownload();
+export function Landing({ initial }: { initial?: DownloadState }) {
+	const download = useDownload(initial);
 	const root = useRef<HTMLDivElement>(null);
 
 	// Each section's parts rise once as it enters. The hidden state exists only after this script has run,
@@ -43,15 +43,15 @@ export function Landing() {
 		};
 	}, []);
 
-	// The header's Download shows only while the hero's own button is off screen. Without script it just shows.
+	// The header's Download is hidden on the landing until the hero's own button scrolls off screen, from the first paint on.
 	useLayoutEffect(() => {
 		const host = root.current;
 		const button = host?.querySelector('.ml-hero .ml-dl .ml-btn');
 		if (!host || !button) return;
-		const set = (on: boolean) => document.documentElement.toggleAttribute('data-hero-dl', on);
+		const set = (gone: boolean) => document.documentElement.toggleAttribute('data-hero-gone', gone);
 		const box = button.getBoundingClientRect();
-		set(box.bottom > 0 && box.top < innerHeight);
-		const seen = new IntersectionObserver(([entry]) => set(entry.isIntersecting));
+		set(box.bottom <= 0 || box.top >= innerHeight);
+		const seen = new IntersectionObserver(([entry]) => set(!entry.isIntersecting));
 		seen.observe(button);
 		return () => {
 			seen.disconnect();
@@ -101,7 +101,7 @@ function DownloadButton({ download, id, hero }: { download: DownloadState; id?: 
 						Also{' '}
 						{download.others.map((file) => (
 							<span key={file.name}>
-								<a href={file.url}>{`${osLabel[file.os]} ${file.arch} ${kindLabel[file.kind].toLowerCase()} (${megabytes(file.size)})`}</a>
+								<a href={file.url}>{`${osLabel[file.os]} ${file.arch} ${kindLabel[file.kind].toLowerCase()}`}{file.size > 0 && ` (${megabytes(file.size)})`}</a>
 								{' · '}
 							</span>
 						))}

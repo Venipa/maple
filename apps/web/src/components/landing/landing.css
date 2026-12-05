@@ -43,9 +43,9 @@ html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
 /* The header's Download: its space is always kept; on the landing it fades in once the hero's own button is off screen. */
 .ml-nav-dl { transition: transform var(--dur-press) var(--ease-out), opacity var(--dur-base) var(--ease-out), visibility 0s; }
 .ml-nav-dl:active { transform: scale(0.97); }
-html[data-hero-dl] .ml-nav-dl { opacity: 0; visibility: hidden; transition: opacity var(--dur-base) var(--ease-out), visibility 0s linear var(--dur-base); }
+html:has(.ml):not([data-hero-gone]) .ml-nav-dl { opacity: 0; visibility: hidden; transition: opacity var(--dur-base) var(--ease-out), visibility 0s linear var(--dur-base); }
 .ml-link { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--text-body); font-weight: 600; color: var(--ink); cursor: pointer; background: none; border: 0; padding: 0; font-family: inherit; }
-.ml-quiet { margin-top: 14px; font-size: var(--text-small); color: var(--muted); max-width: 46ch; line-height: 1.6; }
+.ml-quiet { margin-top: 14px; font-size: var(--text-small); color: var(--muted); max-width: 46ch; line-height: 1.6; min-height: 3.2em; /* two lines held, so sizes arriving cannot push the page */ }
 .ml-quiet a { text-decoration: underline; text-underline-offset: 3px; }
 .ml-note { font-size: var(--text-small); color: var(--muted); }
 @media (hover: hover) and (pointer: fine) {
@@ -163,7 +163,7 @@ html[data-hero-dl] .ml-nav-dl { opacity: 0; visibility: hidden; transition: opac
 	@keyframes ml-rise { from { opacity: 0; } }
 	.ml-js [data-s]:not(.in) [data-r] { transform: none; }
 	.ml-btn:active, .ml-chip:active, .ml-copy-btn:active, .ml-link:active { transform: none; }
-	.ml-nav-dl, html[data-hero-dl] .ml-nav-dl { transition: none; }
+	.ml-nav-dl, html:has(.ml):not([data-hero-gone]) .ml-nav-dl { transition: none; }
 }
 
 /* Tablet and phone */
