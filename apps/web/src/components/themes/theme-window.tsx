@@ -1,9 +1,9 @@
 const tracks = [
-	['Gymnopédie No. 1', 'Erik Satie', '3:05'],
-	['Clair de lune', 'Claude Debussy', '5:02'],
-	['Nocturne in E-flat', 'Frédéric Chopin', '4:31'],
-	['Morning Mood', 'Edvard Grieg', '3:48'],
-	['Spring', 'Antonio Vivaldi', '3:17']
+	['Low Tide', 'Harbor Lights', '3:05'],
+	['Paper Boats', 'Ines Marlow', '4:12'],
+	['Northern Line', 'The Quiet Hours', '4:31'],
+	['Salt and Static', 'Harbor Lights', '3:48'],
+	['Window Seat', 'Ines Marlow', '3:17']
 ];
 
 /**

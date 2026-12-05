@@ -65,7 +65,9 @@ html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
 .ml-lead { grid-column: 1 / 8; font-size: var(--text-lede); line-height: 1.45; max-width: 36rem; }
 .ml-hero-row .ml-dl { grid-column: 8 / -1; justify-self: end; text-align: right; }
 .ml-hero-row .ml-quiet { margin-left: auto; }
-.ml-stage { position: relative; margin-top: clamp(2rem, 1.5rem + 2vw, 3rem); }
+/* The window sits on a #171717 field so it keeps an edge on the black page; 14px - 8px inset = the 6px window corner. */
+.ml-stage { position: relative; margin-top: clamp(2rem, 1.5rem + 2vw, 3rem); padding: 8px; border-radius: 14px; background: #171717; }
+.ml-stage > .ml-shot { inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); }
 .ml-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 6px; opacity: 0; transition: opacity var(--dur-base) var(--ease-out); pointer-events: none; }
 .ml-shot[data-on='true'] { opacity: 1; }
 .ml-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
