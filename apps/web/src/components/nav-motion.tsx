@@ -81,6 +81,7 @@ function chip(bar: HTMLElement, pathname: string): () => void {
 		mark.style.width = `${box.width}px`;
 		mark.style.transform = `translate(${box.left - base.left}px, ${box.top - base.top + (box.height - 32) / 2}px)`;
 	};
+	current?.setAttribute('data-current', '');
 	place(current, false);
 
 	const fine = matchMedia('(hover: hover) and (pointer: fine)');
@@ -107,6 +108,9 @@ function chip(bar: HTMLElement, pathname: string): () => void {
 		bar.removeEventListener('pointerleave', onLeave);
 		bar.removeEventListener('focusout', onFocusOut);
 		mark.remove();
-		links.forEach((link) => link.removeAttribute('data-on'));
+		links.forEach((link) => {
+			link.removeAttribute('data-on');
+			link.removeAttribute('data-current');
+		});
 	};
 }

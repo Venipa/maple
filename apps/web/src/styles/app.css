@@ -176,9 +176,15 @@ html[data-scrolled] #nd-subnav > div::before {
 	transition: color 160ms ease;
 }
 
-#nd-nav nav a[data-on],
-#nd-subnav > div a[data-on] {
+#nd-nav nav a:not(.nav-dl):not([href='/'])[data-on],
+#nd-subnav > div a:not(.nav-dl):not([href='/'])[data-on] {
 	color: var(--color-fd-foreground);
+}
+
+/* The current page's link stays in the brand colour, also while the chip visits another link. */
+#nd-nav nav a:not(.nav-dl):not([href='/'])[data-current],
+#nd-subnav > div a:not(.nav-dl):not([href='/'])[data-current] {
+	color: var(--color-fd-primary);
 }
 
 #nd-nav nav {
