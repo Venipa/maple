@@ -56,7 +56,7 @@ export function NavMotion() {
 }
 
 function chip(bar: HTMLElement, pathname: string): () => void {
-	const links = Array.from(bar.querySelectorAll<HTMLAnchorElement>('a[href^="/"]:not(.nav-dl)')).filter((link) => link.getAttribute('href') !== '/');
+	const links = Array.from(bar.querySelectorAll<HTMLAnchorElement>('a:not(.nav-dl):not([href="/"])'));
 	if (links.length === 0) return () => {};
 	const mark = document.createElement('span');
 	mark.className = 'nav-chip';
@@ -69,6 +69,7 @@ function chip(bar: HTMLElement, pathname: string): () => void {
 		return pathname === href || pathname.startsWith(`${href}/`);
 	});
 	const place = (link: HTMLAnchorElement | undefined, animate: boolean) => {
+		links.forEach((each) => each.toggleAttribute('data-on', each === link));
 		if (!link || link.offsetParent === null) {
 			mark.style.opacity = '0';
 			return;
@@ -106,5 +107,6 @@ function chip(bar: HTMLElement, pathname: string): () => void {
 		bar.removeEventListener('pointerleave', onLeave);
 		bar.removeEventListener('focusout', onFocusOut);
 		mark.remove();
+		links.forEach((link) => link.removeAttribute('data-on'));
 	};
 }

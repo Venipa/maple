@@ -29,7 +29,8 @@
 }
 
 .dark,
-html:has(.ml) #nd-nav {
+html:has(.ml) {
+	color-scheme: dark;
 	--color-fd-background: #0a0a0a;
 	--color-fd-foreground: #fafafa;
 	--color-fd-muted: #171717;
@@ -157,8 +158,8 @@ html[data-scrolled] #nd-subnav > div::before {
 }
 
 /* Styled by selector, not by the class NavMotion adds, so the server-rendered header already has its final layout. */
-#nd-nav nav a[href^='/']:not(.nav-dl):not([href='/']),
-#nd-subnav > div a[href^='/']:not(.nav-dl):not([href='/']) {
+#nd-nav nav a:not(.nav-dl):not([href='/']),
+#nd-subnav > div a:not(.nav-dl):not([href='/']) {
 	position: relative;
 	z-index: 1;
 	display: inline-flex;
@@ -166,6 +167,18 @@ html[data-scrolled] #nd-subnav > div::before {
 	height: 2rem;
 	padding-inline: 0.625rem;
 	border-radius: 6px;
+}
+
+/* The chip decides which link is lit, on sub-routes too; Fumadocs only marks an exact match. */
+#nd-nav nav a:not(.nav-dl):not([href='/']),
+#nd-subnav > div a:not(.nav-dl):not([href='/']) {
+	color: var(--color-fd-muted-foreground);
+	transition: color 160ms ease;
+}
+
+#nd-nav nav a[data-on],
+#nd-subnav > div a[data-on] {
+	color: var(--color-fd-foreground);
 }
 
 #nd-nav nav {
@@ -186,6 +199,7 @@ html[data-scrolled] #nd-subnav > div::before {
 	width: 2.25rem;
 	justify-content: center;
 	padding: 0;
+	gap: 0;
 	font-size: 0;
 }
 
@@ -233,6 +247,7 @@ html[data-scrolled] #nd-subnav > div::before {
 	height: 2.25rem;
 	justify-content: center;
 	padding: 0;
+	gap: 0;
 	border: 0;
 	border-radius: 8px;
 	font-size: 0;
