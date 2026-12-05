@@ -12,7 +12,7 @@ html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
 	--ml-h1: clamp(1.875rem, 1.2rem + 3.4vw, 5.25rem); /* the landing's own display size; the site scale stops at --text-title */
 	background: var(--bg);
 	color: var(--ink);
-	font-family: Inter, system-ui, sans-serif;
+	font-family: 'Inter Variable', Inter, system-ui, sans-serif;
 	font-size: var(--text-body);
 	line-height: 1.6;
 	min-height: 100svh;
@@ -145,7 +145,7 @@ html[data-hero-dl] .ml-nav-dl { opacity: 0; visibility: hidden; transition: opac
 .ml-foot .cols > div:first-child { grid-column: span 6; max-width: 30rem; }
 .ml-foot .cols b { color: var(--ink); font-weight: 650; }
 .ml-foot .cols a { display: inline-flex; align-items: center; min-height: 32px; transition: color var(--dur-base) var(--ease-out); }
-.ml-word { display: block; width: 100%; height: auto; margin-top: clamp(3rem, 2rem + 4vw, 6rem); fill: var(--ink); font-family: Inter, system-ui, sans-serif; font-weight: 650; }
+.ml-word { display: block; width: 100%; height: auto; margin-top: clamp(3rem, 2rem + 4vw, 6rem); fill: var(--ink); font-family: 'Inter Variable', Inter, system-ui, sans-serif; font-weight: 650; }
 .ml-foot .legal { margin-top: 12px; color: var(--muted); font-size: var(--text-small); max-width: none; }
 
 /* Motion. First screen: one rise on load, CSS only. */
