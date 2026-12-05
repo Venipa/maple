@@ -2,57 +2,71 @@
 @import 'fumadocs-ui/css/neutral.css';
 @import 'fumadocs-ui/css/preset.css';
 
-/* Maple colours on fumadocs' tokens, light first and the dark class after. */
+/* Maple's own colours: the app's light and dark themes (crates/ui/src/theme.rs), with coral from the mark as the one accent. */
 :root {
-	--color-fd-background: #fff8f2;
-	--color-fd-foreground: #2b1b1d;
-	--color-fd-muted: #ffeadc;
-	--color-fd-muted-foreground: #8a6a62;
-	--color-fd-popover: #fff8f2;
-	--color-fd-popover-foreground: #2b1b1d;
-	--color-fd-card: #ffeadc;
-	--color-fd-card-foreground: #2b1b1d;
-	--color-fd-border: rgb(43 27 29 / 0.14);
-	--color-fd-primary: #e2483f;
-	--color-fd-primary-foreground: #fff8f2;
-	--color-fd-secondary: #ffeadc;
-	--color-fd-secondary-foreground: #2b1b1d;
-	--color-fd-accent: rgb(255 138 101 / 0.22);
-	--color-fd-accent-foreground: #2b1b1d;
+	--color-fd-background: #fafafa;
+	--color-fd-foreground: #171717;
+	--color-fd-muted: #f5f5f5;
+	--color-fd-muted-foreground: #606060;
+	--color-fd-popover: #ffffff;
+	--color-fd-popover-foreground: #171717;
+	--color-fd-card: #f0f0f0;
+	--color-fd-card-foreground: #171717;
+	--color-fd-border: rgb(23 23 23 / 0.12);
+	/* Coral text fails contrast on white, so light mode deepens the mark's red for text and fills. */
+	--color-fd-primary: #b8382f;
+	--color-fd-primary-foreground: #fafafa;
+	--color-fd-secondary: #e5e5e5;
+	--color-fd-secondary-foreground: #171717;
+	--color-fd-accent: #e5e5e5;
+	--color-fd-accent-foreground: #171717;
 	--color-fd-ring: #ff8a65;
+	--color-coral: #ff8a65;
+	--color-peach: #ffb38a;
+	--color-blush: #ffd3c2;
+	--color-maple-red: #e2483f;
 }
 
 .dark {
-	--color-fd-background: #140d0f;
-	--color-fd-foreground: #fbefe9;
-	--color-fd-muted: #221719;
-	--color-fd-muted-foreground: #b9a19a;
-	--color-fd-popover: #221719;
-	--color-fd-popover-foreground: #fbefe9;
-	--color-fd-card: #221719;
-	--color-fd-card-foreground: #fbefe9;
-	--color-fd-border: rgb(251 239 233 / 0.12);
-	--color-fd-primary: #e2483f;
-	--color-fd-primary-foreground: #fff8f2;
-	--color-fd-secondary: #221719;
-	--color-fd-secondary-foreground: #fbefe9;
-	--color-fd-accent: rgb(255 138 101 / 0.2);
-	--color-fd-accent-foreground: #fbefe9;
+	--color-fd-background: #0a0a0a;
+	--color-fd-foreground: #fafafa;
+	--color-fd-muted: #171717;
+	--color-fd-muted-foreground: #909090;
+	--color-fd-popover: #141414;
+	--color-fd-popover-foreground: #fafafa;
+	--color-fd-card: #171717;
+	--color-fd-card-foreground: #fafafa;
+	--color-fd-border: rgb(250 250 250 / 0.1);
+	--color-fd-primary: #ff8a65;
+	--color-fd-primary-foreground: #0a0a0a;
+	--color-fd-secondary: #171717;
+	--color-fd-secondary-foreground: #fafafa;
+	--color-fd-accent: #262626;
+	--color-fd-accent-foreground: #fafafa;
 	--color-fd-ring: #ff8a65;
 }
 
 /* The sidebar overrides in neutral.css would otherwise win in dark. */
 .dark #nd-sidebar {
-	--color-fd-muted: #221719;
-	--color-fd-secondary: #2b1d20;
-	--color-fd-muted-foreground: #b9a19a;
+	--color-fd-muted: #171717;
+	--color-fd-secondary: #262626;
+	--color-fd-muted-foreground: #909090;
+}
+
+/* The app's motion values (crates/ui/src/motion.rs). */
+:root {
+	--ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+	--ease-quint: cubic-bezier(0.22, 1, 0.36, 1);
+	--dur-press: 110ms;
+	--dur-base: 200ms;
+	--dur-slow: 320ms;
 }
 
 /* Type and space for the whole site: five sizes, one frame. Pages use these, never their own. */
 :root {
 	--page-width: 75rem;
 	--gutter: clamp(1rem, 3vw, 2rem);
-	--text-display: clamp(2.75rem, 1.5rem + 4.4vw, 5.25rem);
+	--text-title: clamp(2.25rem, 1.75rem + 1.6vw, 3rem);
 	--text-lede: clamp(1.125rem, 1rem + 0.45vw, 1.375rem);
 	--text-heading: clamp(1.375rem, 1.15rem + 0.8vw, 1.875rem);
 	--text-body: 1.0625rem;
@@ -73,11 +87,6 @@ body {
 	--fd-layout-width: var(--page-width);
 }
 
-/* Filled buttons: maple red deepened so cream text on it reaches 4.5:1. Red text keeps the brand red. */
-:root {
-	--color-maple-action: #cf3b33;
-}
-
 /* The header is a plain bar: flat ground, no blur, no hairline. */
 #nd-nav > div {
 	border-color: transparent;
@@ -89,11 +98,6 @@ body {
 	border-color: transparent;
 	backdrop-filter: none;
 	background: var(--color-fd-background);
-}
-
-/* Red text on the dark ground needs a lighter red than the brand red to reach 4.5:1. */
-.dark {
-	--color-fd-primary: #ee5a4f;
 }
 
 /* FAQ questions sit on a tone step instead of outlined rows. */
@@ -127,11 +131,70 @@ body {
 }
 
 .page-title {
-	font-size: var(--text-display);
+	font-size: var(--text-title);
 	font-weight: 650;
-	line-height: 0.98;
-	letter-spacing: -0.035em;
+	line-height: 1.05;
+	letter-spacing: -0.03em;
 	text-wrap: balance;
+}
+
+/* Changelog and FAQ: one centred column of about 68 characters, with a small sticky index on the right. */
+.reading {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 42rem) minmax(0, 1fr);
+	column-gap: var(--gap-block);
+	width: 100%;
+	max-width: var(--page-width);
+	margin-inline: auto;
+	padding-inline: var(--gutter);
+	padding-block: clamp(3rem, 2rem + 3vw, 5rem) var(--gap-section);
+}
+
+.reading-column {
+	grid-column: 2;
+	min-width: 0;
+}
+
+.reading-body {
+	margin-top: clamp(3rem, 2rem + 3vw, 5rem);
+	display: flex;
+	flex-direction: column;
+	gap: clamp(3.5rem, 2.5rem + 3vw, 6rem);
+}
+
+.reading-index {
+	grid-column: 3;
+	position: sticky;
+	top: 6rem;
+	align-self: start;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	padding-top: 0.5rem;
+	font-size: var(--text-small);
+	color: var(--color-fd-muted-foreground);
+}
+
+.reading-index a {
+	width: fit-content;
+	transition: color var(--dur-base) ease;
+}
+
+.reading-index a:hover {
+	color: var(--color-fd-foreground);
+}
+
+@media (max-width: 64rem) {
+	.reading {
+		grid-template-columns: minmax(0, 42rem);
+		justify-content: center;
+	}
+	.reading-column {
+		grid-column: 1;
+	}
+	.reading-index {
+		display: none;
+	}
 }
 
 .page-lede {
@@ -160,7 +223,7 @@ body {
 
 /* Docs: a real title, readable body, headings that sit closer to their text than to the last section. */
 #nd-page h1 {
-	font-size: clamp(2.25rem, 1.6rem + 2.2vw, 3.5rem);
+	font-size: var(--text-title);
 	font-weight: 650;
 	line-height: 1;
 	letter-spacing: -0.03em;

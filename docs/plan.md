@@ -253,4 +253,20 @@ Built on branch `feat/fumadocs-site`, merged to master when the whole site is po
 | S. Scaffold: TanStack Start + Fumadocs in `apps/web`, Cloudflare Worker target, Maple tokens light/dark, header/footer | done | `4f894db` `b5d3c76` |
 | D. Port: 16 docs pages to MDX, changelog from `apps/desktop/CHANGELOG.md`, FAQ, themes gallery + submit + durable objects, search | done (docs, changelog, faq, themes, submit, worker paths, theme workflows). Open: `/themes/shot` and the theme preview render a stand-in window, so `theme-shots.yml` is disabled until the landing app mock is wired in | `905a2ce` `1011712` `8068001` `31486bd` `3aa11a7` |
 | L. Landing 1A + release fetcher 2A (dev: GitHub answers cached on disk ~1 h via a dev-only server route, owner request; prod: browser → api.github.com) (taste-skill gate: lint + inspect at 1440/768/390) | done (code) | `3d1e9c2` `01d2dad`; lint 0 FAIL, inspect 0 FAIL at 1440/768/390 on the production build; open: play-while-listening and the live GitHub answer need a manual check (the repo returns 404 for releases/latest until a release is published) |
+| T. Type and frame pass on docs, changelog, FAQ, themes | done, superseded by O | `b60870e` |
+| O. Overhaul: drop every Sonora asset, Maple's own look (see below) | in progress | |
 | M. Merge: delete the Svelte site, CI web job, deploy check | open |
+
+### Overhaul (owner picks 2026-12-05, mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-overhaul.html`)
+
+Owner: "dont reuse sonora assets, use ours". The site was rebranded from the Sonora site, so its cream/plum palette, composer covers and portraits, mosaics, `spectrum.bin`, and the Satie audio, clip and photos all go. Maple's own: the mark and its colours (#ff8a65 #ffb38a #ffd3c2 #e2483f), the app's dark/light themes from `crates/ui/src/theme.rs`, Inter, the lucide icons, the bundled themes in `apps/desktop/assets/themes`, the empty-cover tile, and the timings in `crates/ui/src/motion.rs`.
+
+**Picked 1A 2B 3A 4B 5B:**
+
+| Row | Pick | Status |
+|---|---|---|
+| 1 Colours | A: the app's own black (#0a0a0a / #171717 / #262626, ink #fafafa), with coral from the mark as the only accent; light mode uses the app's light theme | open |
+| 2 First screen | B: a real capture of Maple, full width, under a one-line headline. Captures come from the owner (`public/shots/<theme>.webp`); until they exist, the drawn window stands in | open |
+| 3 Live thing | A: theme chips under the hero apply the bundled themes (real JSON values), crossfading the capture per theme in 200ms; replaces the Satie player | open |
+| 4 Docs, changelog, FAQ | B: one centred reading column (about 68 characters), 48px title, small sticky index on the right | open |
+| 5 Motion | B: the app's timings: 110ms press at scale 0.97, 200ms colour and theme swaps, section parts rising 10px at 0/60/130/210ms with ease-out-quint once, reduced-motion fallback | open |

@@ -5,7 +5,7 @@ import { ThemeMiniature } from './theme-miniature';
 
 export const button =
 	'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-40';
-export const primary = `${button} border-transparent bg-(--color-maple-action) text-fd-primary-foreground hover:opacity-90`;
+export const primary = `${button} border-transparent bg-fd-primary text-fd-primary-foreground hover:opacity-90`;
 export const secondary = `${button} border-transparent bg-fd-accent hover:opacity-90`;
 
 /** The page colour at the top left and the accent at the bottom right, a hard split rather than a blend. */
