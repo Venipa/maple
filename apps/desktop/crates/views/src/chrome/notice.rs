@@ -138,7 +138,8 @@ impl AppNotice {
         let install = self.updates.clone();
         let silence = self.updates.clone();
         let settings = self.settings.clone();
-        let notes = (!page.is_empty())
+        let notes = page
+            .starts_with("https://")
             .then(|| link(SharedString::from("update-notes"), t!("update-notes"), page));
         let actions = match (ready, installable && !failed) {
             (true, _) => Some(

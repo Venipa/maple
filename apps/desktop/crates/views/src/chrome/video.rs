@@ -254,7 +254,9 @@ impl Render for VideoPicture {
         // Reduced motion keeps the first picture still rather than playing the video, and a
         // pause holds the picture until playback notifies again.
         let still = cx.reduce_motion() && self.image.is_some();
-        if (playing || self.image.is_none()) && !still && self.tick.is_none() {
+        // A failed or idle video with no picture does not tick, or it would repaint forever.
+        let loading_first = self.image.is_none() && state == PlaybackState::Loading;
+        if (playing || loading_first) && !still && self.tick.is_none() {
             self.tick = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(TICK).await;
                 this.update(cx, |this, cx| {
