@@ -8,14 +8,16 @@ const tracks = [
 
 /**
  * A small stand-in for the Maple window painted in a theme's colours, with real text so
- * contrast shows. It is not the app, only enough of it to judge a palette.
+ * contrast shows. It is not the app, only enough of it to judge a palette. `fit` sizes the text to the
+ * width it is given (the gallery and its dialog) instead of to the viewport.
  */
-export function ThemeWindow({ colors }: { colors: Record<string, string> }) {
+export function ThemeWindow({ colors, fit }: { colors: Record<string, string>; fit?: boolean }) {
 	const c = colors;
 	const side = c.sidebar === c.background ? c.secondary : c.sidebar;
-	return (
+	const frame = (
 		<div
-			className="app flex aspect-[16/10] w-full flex-col overflow-hidden text-[clamp(8px,1.3vw,13px)]"
+			data-ui
+			className={`app flex aspect-[16/10] w-full flex-col overflow-hidden ${fit ? 'text-[clamp(8px,2.1cqw,15px)]' : 'text-[clamp(8px,1.3vw,13px)]'}`}
 			style={{ background: c.background, color: c.foreground }}
 		>
 			<div className="flex flex-1 overflow-hidden">
@@ -69,4 +71,6 @@ export function ThemeWindow({ colors }: { colors: Record<string, string> }) {
 			</div>
 		</div>
 	);
+	// With `fit` the text scales with the window's own width instead of the page's.
+	return fit ? <div className="@container">{frame}</div> : frame;
 }

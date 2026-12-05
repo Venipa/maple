@@ -94,6 +94,8 @@ body {
 	background: var(--color-fd-background);
 }
 
+#nd-notebook-layout header,
+#nd-notebook-layout #nd-subnav,
 #nd-docs-layout header {
 	border-color: transparent;
 	backdrop-filter: none;
@@ -256,4 +258,150 @@ body {
 
 html {
 	scrollbar-gutter: stable;
+}
+
+/* Themes gallery: a tile's Install and Download sit over its preview, shown on hover with a fine pointer and on keyboard focus. */
+.tile-actions {
+	position: absolute;
+	inset: auto 8px 8px auto;
+	display: flex;
+	gap: 8px;
+	pointer-events: none;
+}
+
+/* Hidden, they stay focusable: focusing one reveals the row. Reduced motion clips them instead of fading. */
+@media (prefers-reduced-motion: no-preference) {
+	.tile-actions {
+		opacity: 0;
+		transform: translateY(4px);
+		transition:
+			opacity var(--dur-base) var(--ease-out),
+			transform var(--dur-base) var(--ease-out);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tile-actions {
+		clip-path: inset(100% 0 0 0);
+	}
+}
+
+.tile:has(:focus-visible) .tile-actions {
+	opacity: 1;
+	transform: none;
+	clip-path: none;
+	pointer-events: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.tile:hover .tile-actions {
+		opacity: 1;
+		transform: none;
+		clip-path: none;
+		pointer-events: auto;
+	}
+}
+
+/* The page's parts rise once when they mount. */
+@keyframes page-rise {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+}
+
+.rise {
+	animation: page-rise var(--dur-slow) var(--ease-quint) var(--rise, 0ms) both;
+}
+
+.rise-late,
+.tile:nth-child(even) {
+	--rise: 60ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	@keyframes page-rise {
+		from {
+			opacity: 0;
+		}
+	}
+}
+
+/* 14px tile corner minus the 8px inset: 6px buttons. */
+.tile-btn {
+	display: inline-flex;
+	height: 2.25rem;
+	align-items: center;
+	padding-inline: 0.875rem;
+	border-radius: 6px;
+	font-size: var(--text-small);
+	font-weight: 600;
+	transition:
+		transform var(--dur-press) var(--ease-out),
+		background-color var(--dur-base) var(--ease-out);
+}
+
+.tile-btn:active {
+	transform: scale(0.97);
+}
+
+.tile-btn.is-primary {
+	background: #ff8a65;
+	color: #0a0a0a;
+}
+
+.tile-btn.is-quiet {
+	background: #0a0a0a;
+	color: #fafafa;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.tile-btn.is-primary:hover {
+		background: #ffa07f;
+	}
+	.tile-btn.is-quiet:hover {
+		background: #262626;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tile-actions {
+		transform: none;
+	}
+	.tile-btn:active {
+		transform: none;
+	}
+}
+
+/* Docs previous/next: a tone step that lifts on hover, presses like the app's buttons. */
+.docs-step {
+	transition:
+		background-color var(--dur-base) ease,
+		transform var(--dur-press) var(--ease-out);
+}
+
+.docs-step:active {
+	transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.docs-step:hover {
+		background-color: var(--color-fd-accent);
+	}
+}
+
+.missing-search {
+	transition:
+		background-color var(--dur-base) ease,
+		transform var(--dur-press) var(--ease-out);
+}
+
+.missing-search:active {
+	transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.missing-search:hover {
+		background-color: var(--color-fd-accent);
+	}
 }

@@ -1,5 +1,5 @@
 import { SiteLayout } from '@/components/site';
-import { primary, secondary, ThemeCard } from '@/components/themes/theme-card';
+import { primary, secondary, ThemeTile } from '@/components/themes/theme-card';
 import { ThemePreview } from '@/components/themes/theme-preview';
 import { themes, type CommunityTheme } from '@/lib/data/themes';
 import { createFileRoute } from '@tanstack/react-router';
@@ -16,7 +16,7 @@ export const Route = createFileRoute('/themes/')({
 });
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact' });
-/** How many cards a page of the gallery holds, three full rows at the widest layout. */
+/** How many tiles a page of the gallery holds, six rows of two. */
 const PAGE_SIZE = 12;
 
 function Gallery() {
@@ -55,12 +55,6 @@ function Gallery() {
 		top.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 	}
 
-	/** A phone has no room for the window, so a tap there does nothing. */
-	function preview(family: CommunityTheme, variant: string) {
-		if (!matchMedia('(hover: hover) and (pointer: fine) and (min-width: 900px)').matches) return;
-		setPreviewed({ family, variant });
-	}
-
 	async function record(id: string) {
 		try {
 			const res = await fetch(`/api/themes/${id}/download`, { method: 'POST', keepalive: true });
@@ -74,8 +68,8 @@ function Gallery() {
 	return (
 		<SiteLayout>
 			<main className="page">
-				<h1 className="page-title">Community themes</h1>
-				<p className="page-lede">
+				<h1 className="page-title rise">Community themes</h1>
+				<p className="page-lede rise rise-late">
 					Colour themes for Maple, made by people who use it. Install one in a click, or <a className="text-fd-foreground underline underline-offset-4" href="/docs/themes#format">write your own</a> and{' '}
 					<a className="text-fd-foreground underline underline-offset-4" href="/themes/submit">submit it</a>.
 				</p>
@@ -100,33 +94,35 @@ function Gallery() {
 
 				{!found.length && <p className="text-fd-muted-foreground">No theme matches "{query.trim()}".</p>}
 
-				<ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-x-6 gap-y-10 p-0">
+				<ul className="m-0 grid list-none grid-cols-1 gap-x-8 gap-y-12 p-0 min-[720px]:grid-cols-2">
 					{shown.map((theme) => {
 						const count = downloads?.[theme.id] ?? 0;
 						return (
-							<ThemeCard
+							<ThemeTile
 								key={theme.id}
 								name={theme.name}
 								authors={theme.authors}
 								github={theme.github}
 								variants={theme.variants}
-								onPreview={(variant) => preview(theme, variant)}
+								onPreview={(variant) => setPreviewed({ family: theme, variant })}
+								// The count's room is kept before the numbers arrive, so the row never shifts.
 								meta={
-									downloads && (
-										<span className="small flex flex-none items-center gap-0.5 tabular-nums text-fd-muted-foreground" title={`${count} ${count === 1 ? 'download' : 'downloads'}`}>
-											<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-												<path d="M12 5v14M6 13l6 6 6-6" />
-											</svg>
-											{compact.format(count)}
-										</span>
-									)
+									<span
+										className={`small flex min-w-[4.5ch] flex-none items-center justify-end gap-0.5 tabular-nums text-fd-muted-foreground ${downloads ? '' : 'invisible'}`}
+										title={downloads ? `${count} ${count === 1 ? 'download' : 'downloads'}` : undefined}
+									>
+										<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+											<path d="M12 5v14M6 13l6 6 6-6" />
+										</svg>
+										{downloads ? compact.format(count) : '0'}
+									</span>
 								}
 								actions={
 									<>
-										<a className={`${primary} flex-1`} href={theme.link} onClick={() => record(theme.id)}>
+										<a className="tile-btn is-primary" href={theme.link} onClick={() => record(theme.id)}>
 											Install
 										</a>
-										<a className={`${secondary} flex-1`} href={theme.download.href} download={theme.download.name} onClick={() => record(theme.id)}>
+										<a className="tile-btn is-quiet" href={theme.download.href} download={theme.download.name} onClick={() => record(theme.id)}>
 											Download
 										</a>
 									</>
@@ -153,7 +149,7 @@ function Gallery() {
 				)}
 
 				{previewed && (
-					<ThemePreview theme={previewed} onChange={(variant) => setPreviewed({ ...previewed, variant })} onClose={() => setPreviewed(null)} />
+					<ThemePreview theme={previewed} onChange={(variant) => setPreviewed({ ...previewed, variant })} onClose={() => setPreviewed(null)} onRecord={record} />
 				)}
 			</main>
 		</SiteLayout>
