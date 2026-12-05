@@ -51,12 +51,6 @@ Every release on [Releases](https://github.com/Venipa/maple/releases/latest) has
 - macOS (Apple silicon): `maple-<version>-macos-arm64.dmg`
 - Windows x64: the `Maple-Setup` installer, or the portable `maple-<version>-windows-x64.exe`
 
-On macOS, clear the quarantine flag after installing:
-
-```sh
-xattr -dr com.apple.quarantine /Applications/Maple.app
-```
-
 ### Nix
 
 Install `inputs.maple.packages.${system}.default` from the flake:

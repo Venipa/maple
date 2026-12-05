@@ -47,8 +47,8 @@ html.light .ml {
 .ml-band { --pad: calc(var(--gap) * 0.62); padding-block: var(--pad); }
 
 /* Controls: square-ish corners to match the app, press scale 0.97 over 110ms. */
-.ml-btn, .ml-chip, .ml-copy-btn, .ml-link { transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out); }
-.ml-btn:active, .ml-chip:active, .ml-copy-btn:active, .ml-link:active { transform: scale(0.97); }
+.ml-btn, .ml-chip, .ml-link { transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out); }
+.ml-btn:active, .ml-chip:active, .ml-link:active { transform: scale(0.97); }
 .ml-btn { display: inline-flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 12px 24px; border-radius: 6px; background: var(--coral); color: #0a0a0a !important; font-size: var(--text-body); font-weight: 600; line-height: 1.25; cursor: pointer; }
 .ml-btn small { font-size: var(--text-small); font-weight: 500; }
 .ml-btn.small { flex-direction: row; align-items: center; min-height: 44px; padding: 8px 18px; font-size: var(--text-small); }
@@ -62,10 +62,8 @@ html:has(.ml):not([data-hero-gone]) .nav-dl { opacity: 0; visibility: hidden; tr
 	.ml-btn:hover { background: #ffa07f; }
 	.ml-link:hover, .ml-quiet a:hover, 	.ml-foot a:hover { color: var(--ink); }
 	.ml-chip:hover:not([aria-pressed='true']) { background: var(--chip); }
-	.ml-copy-btn:hover { background: #333; }
 	.ml-steps.ml-coral .ml-btn:hover { background: #262626; }
 	.ml-steps.ml-coral .ml-quiet a:hover { color: inherit; text-decoration-thickness: 2px; }
-	.ml-steps.ml-coral .ml-copy-btn:hover { background: #3a3a3a; }
 }
 
 /* First screen: the headline, one sentence, one button, then the window itself. */
@@ -122,9 +120,7 @@ html:has(.ml):not([data-hero-gone]) .nav-dl { opacity: 0; visibility: hidden; tr
 .ml-steps.ml-coral .ml-quiet { color: #0a0a0a; }
 .ml-steps.ml-coral .path { background: rgb(10 10 10 / 0.12); }
 .ml-steps.ml-coral .path span { color: #0a0a0a; }
-.ml-steps.ml-coral .code, .ml-steps.ml-coral .ml-swatches li { background: #0a0a0a; color: #fafafa; }
-.ml-steps.ml-coral .code code { color: #fafafa; }
-.ml-steps.ml-coral .ml-copy-btn { background: #262626; color: #fafafa; }
+.ml-steps.ml-coral .ml-swatches li { background: #0a0a0a; color: #fafafa; }
 /* Steps: three columns, each with what to do and what it looks like. */
 .ml-steps h2 { max-width: 18ch; }
 .ml-steps ol { list-style: none; margin-top: var(--gap-block); display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap-block) 2rem; }
@@ -134,9 +130,6 @@ html:has(.ml):not([data-hero-gone]) .nav-dl { opacity: 0; visibility: hidden; tr
 .ml-steps .path { background: var(--surface); border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
 .ml-steps .path span { color: var(--muted); font-size: var(--text-small); }
 .ml-steps .path b { font-weight: 600; }
-.ml-steps .code { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--surface); border-radius: 6px; padding: 8px 8px 8px 16px; }
-.ml-steps code { font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace; font-size: var(--text-small); color: var(--ink); white-space: pre-wrap; word-break: break-all; }
-.ml-copy-btn { flex: none; min-height: 44px; padding: 8px 16px; border-radius: 4px; border: 0; background: var(--chip); color: var(--ink); font: inherit; font-size: var(--text-small); font-weight: 600; cursor: pointer; }
 .ml-swatches { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
 .ml-swatches li { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; min-height: 36px; padding: 6px 12px; border-radius: 6px; background: var(--surface); font-size: var(--text-small); font-weight: 600; }
 .ml-swatches i { width: 12px; height: 12px; border-radius: 50%; background: var(--sw); }
@@ -171,7 +164,7 @@ html:has(.ml):not([data-hero-gone]) .nav-dl { opacity: 0; visibility: hidden; tr
 @media (prefers-reduced-motion: reduce) {
 	@keyframes ml-rise { from { opacity: 0; } }
 	.ml-js [data-s]:not(.in) [data-r] { transform: none; }
-	.ml-btn:active, .ml-chip:active, .ml-copy-btn:active, .ml-link:active { transform: none; }
+	.ml-btn:active, .ml-chip:active, .ml-link:active { transform: none; }
 	.nav-dl, html:has(.ml):not([data-hero-gone]) .nav-dl { transition: none; }
 }
 

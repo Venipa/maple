@@ -418,26 +418,6 @@ function Themes() {
 	);
 }
 
-function CopyButton({ text }: { text: string }) {
-	const [done, setDone] = useState(false);
-	return (
-		<button
-			type="button"
-			className="ml-copy-btn"
-			onClick={() => {
-				void navigator.clipboard.writeText(text).then(() => {
-					setDone(true);
-					setTimeout(() => setDone(false), 1600);
-				});
-			}}
-		>
-			{done ? 'Copied' : 'Copy'}
-		</button>
-	);
-}
-
-const QUARANTINE = 'xattr -dr com.apple.quarantine /Applications/Maple.app';
-
 function Steps({ download }: { download: DownloadState }) {
 	return (
 		<section className="ml-coral ml-steps" id="steps" aria-labelledby="install" data-s>
@@ -454,11 +434,7 @@ function Steps({ download }: { download: DownloadState }) {
 							<DownloadButton download={download} />
 						</Reveal>
 						<Reveal step={3}>
-							<p>On macOS, open the disk image, drag Maple to Applications, then clear the quarantine flag once.</p>
-							<div className="code" style={{ marginTop: '1rem' }}>
-								<pre style={{ margin: 0 }}><code>{QUARANTINE}</code></pre>
-								<CopyButton text={QUARANTINE} />
-							</div>
+							<p>On macOS, open the disk image and drag Maple to Applications.</p>
 						</Reveal>
 					</li>
 					<li>

@@ -2,7 +2,6 @@ import { MenuPath } from "@/components/docs/menu-path";
 import { SiteLayout } from "@/components/site";
 import { createFileRoute } from "@tanstack/react-router";
 import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
-import { CodeBlock, Pre } from "fumadocs-ui/components/codeblock";
 import type { ReactNode } from "react";
 
 export const Route = createFileRoute("/faq")({
@@ -57,28 +56,6 @@ function Faq() {
 
           <div className="reading-body">
             <Group title="Installing">
-              <Accordion
-                id="macos-damaged"
-                title="Why does macOS say Maple is damaged?"
-              >
-                <Answer>
-                  <p>
-                    It isn't. Maple isn't signed with an Apple developer
-                    certificate yet, so macOS quarantines it. Clear the flag
-                    once after installing.
-                  </p>
-                  <CodeBlock>
-                    <Pre>
-                      xattr -dr com.apple.quarantine /Applications/Maple.app
-                    </Pre>
-                  </CodeBlock>
-                  <p>
-                    Once in a while, macOS may show this dialog again even after
-                    whitelisting the app. Run this command again to get rid of
-                    it.
-                  </p>
-                </Answer>
-              </Accordion>
               <Accordion
                 id="windows-warning"
                 title="Why does Windows warn about an unknown publisher?"
