@@ -26,6 +26,11 @@ const SEGMENT_RULE: Pixels = px(1.);
 /// The least room either half of the bar's middle keeps beside the search field, so centring
 /// the field never squeezes the history buttons or the page controls.
 const MIN_SIDE: Pixels = px(120.);
+/// The widest the player's "Playing from" label draws before it truncates, so the tabs and the
+/// window controls keep their room.
+const FROM_MAX: Pixels = px(220.);
+/// The same label's width in a window narrower than `Room::Roomy`.
+const FROM_MAX_NARROW: Pixels = px(96.);
 /// How far below their place a mode's controls start as they fade in.
 const LIFT: Pixels = px(4.);
 
@@ -131,6 +136,9 @@ impl TitleBar {
         cx.observe_global::<crate::chrome::Expanded>(|_, cx| cx.notify())
             .detach();
         cx.observe(&Maple::global(cx).session.clone(), |_, _, cx| cx.notify())
+            .detach();
+        // The "Playing from" label follows the queue, not the playback clock, which ticks.
+        cx.observe(&Maple::global(cx).queue.clone(), |_, _, cx| cx.notify())
             .detach();
         Self {
             navigation,
@@ -331,7 +339,7 @@ impl TitleBar {
 impl TitleBar {
     /// The start of the bar for `mode`: the history buttons at the sidebar's edge, the way out
     /// of settings, or the player's close button and where its music comes from.
-    fn lead(&mut self, mode: Mode, cx: &mut Context<Self>) -> AnyElement {
+    fn lead(&mut self, mode: Mode, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.theme();
         let lead = div().flex().flex_none().items_center().gap_1();
         let lead = match mode {
@@ -371,6 +379,10 @@ impl TitleBar {
                     .child(
                         div()
                             .min_w_0()
+                            .max_w(match narrow {
+                                true => FROM_MAX_NARROW,
+                                false => FROM_MAX,
+                            })
                             .truncate()
                             .text_size(theme.text(Text::Small))
                             .text_color(theme.muted_foreground)
@@ -381,7 +393,7 @@ impl TitleBar {
                     )
             }
         };
-        lifted(lead, "title-bar-lead", mode, cx)
+        lead.into_any_element()
     }
 }
 
@@ -412,6 +424,7 @@ impl Render for TitleBar {
             false => self.centring,
         };
         let sidebar_width = self.options.sidebar_width;
+        let narrow = !super::Chrome::window_room(window).fits(ui::Room::Roomy);
         let mode = match (
             crate::chrome::expanded_shown(cx),
             self.navigation.read(cx).current().in_settings(),
@@ -532,7 +545,7 @@ impl Render for TitleBar {
                     // The history buttons sit at the sidebar's right edge, or right after the
                     // toggle when the sidebar is closed or folded.
                     .when(navigation, |this| {
-                        this.min_w(sidebar_width).child(self.lead(mode, cx))
+                        this.min_w(sidebar_width).child(self.lead(mode, narrow, cx))
                     }),
             )
             .child(
@@ -569,12 +582,7 @@ impl Render for TitleBar {
                     // controls leave, and the field narrows before it runs into them.
                     .child(div().flex_1().min_w_0())
                     .when_some(search, |this, search| {
-                        this.child(lifted(
-                            div().flex().min_w_0().child(search),
-                            "title-bar-search",
-                            mode,
-                            cx,
-                        ))
+                        this.child(div().flex().min_w_0().child(search))
                     })
                     .when(mode == Mode::Player, |this| {
                         this.child(lifted(
@@ -583,14 +591,14 @@ impl Render for TitleBar {
                                 .flex_none()
                                 .occlude()
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                                .child(crate::chrome::player_tabs(cx)),
+                                .child(crate::chrome::player_tabs(narrow, cx)),
                             "title-bar-tabs",
                             mode,
                             cx,
                         ))
                     })
                     .child(div().flex_1().min_w_0())
-                    .child(lifted(
+                    .child(
                         div()
                             .flex()
                             .flex_none()
@@ -608,7 +616,7 @@ impl Render for TitleBar {
                                         }),
                                 ))
                             })
-                            .when(mode == Mode::Browse && navigation, |this| {
+                            .when(navigation, |this| {
                                 this.child(
                                     div()
                                         .flex_none()
@@ -626,10 +634,7 @@ impl Render for TitleBar {
                                 }
                                 (_, _, content) => this.children(content),
                             }),
-                        "title-bar-tools",
-                        mode,
-                        cx,
-                    ))
+                    )
                     .map(|this| match navigation || sidebar_right.is_some() {
                         true => this.pr_1(),
                         false => this.pr_3(),
@@ -637,7 +642,7 @@ impl Render for TitleBar {
             )
             .when(navigation || sidebar_right.is_some(), |this| {
                 let sidebar_right = sidebar_right.filter(|_| mode != Mode::Settings);
-                this.child(lifted(
+                this.child(
                     div()
                         .flex()
                         .flex_none()
@@ -650,10 +655,7 @@ impl Render for TitleBar {
                         .when_some(sidebar_right, |this, open| {
                             this.child(self.lyrics_toggle(open, cx))
                         }),
-                    "title-bar-end",
-                    mode,
-                    cx,
-                ))
+                )
             })
             .when(decorated && !leading, |this| {
                 this.child(
@@ -736,9 +738,9 @@ fn stopping(control: impl IntoElement) -> impl IntoElement {
         .child(control)
 }
 
-/// Fades a group of the bar's controls in from just below its place when the bar changes
-/// mode, so the switch reads as one change. The id carries the mode, so each new mode runs the
-/// fade once; reduced motion shows the group at once.
+/// Fades the player's tabs in from just below their place when the player opens. Only the tabs
+/// fade: the other groups stay put, so a key action that swaps the bar's mode never replays it.
+/// The id carries the mode; reduced motion shows the group at once.
 fn lifted(group: gpui::Div, id: &'static str, mode: Mode, cx: &App) -> AnyElement {
     if cx.reduce_motion() {
         return group.into_any_element();

@@ -487,9 +487,9 @@ pub(crate) fn cover_edge(side: gpui::Pixels, scale: f32) -> u32 {
     }
 }
 
-/// The player's tab chips, each a pill with its icon and label. The title bar holds them while
-/// the player is open.
-pub(crate) fn tabs(cx: &App) -> impl IntoElement {
+/// The player's tab chips, each a pill with its icon and label, or the icon alone when
+/// `compact`. The title bar holds them while the player is open.
+pub(crate) fn tabs(compact: bool, cx: &App) -> impl IntoElement {
     let current = shown_tab(cx);
     let theme = cx.theme();
     let lyrics = Maple::global(cx).settings.read(cx).lyrics_enabled();
@@ -528,7 +528,10 @@ pub(crate) fn tabs(cx: &App) -> impl IntoElement {
                     Button::new(label)
                         .small()
                         .icon(icon)
-                        .label(i18n::lookup(label, None))
+                        .map(|button| match compact {
+                            true => button.tooltip(label),
+                            false => button.label(i18n::lookup(label, None)),
+                        })
                         .chip(tab == current, theme)
                         .on_click(move |_, _, cx| Expanded::reveal(tab, cx))
                 }),

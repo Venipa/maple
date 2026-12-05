@@ -5,7 +5,7 @@ use gpui::{Pixels, Window, deferred, div};
 use input::{
     CloseWindow, MinimizeWindow, NavigateBack, NavigateForward, OpenFilter, OpenSearch,
     OpenSettings, Refresh, ShowMembers, ToggleFullscreen, ToggleLyrics, TogglePowerbar,
-    ToggleQueue, ToggleVideoFullscreen, ToggleWindowFullscreen, ZoomWindow,
+    ToggleQueue, ToggleSidebar, ToggleVideoFullscreen, ToggleWindowFullscreen, ZoomWindow,
 };
 use router::{Destination, NavigationEvent, back, forward, navigate};
 use state::{
@@ -666,6 +666,9 @@ impl Root {
     /// on any screen. Otherwise it leaves fullscreen, and on a settings page it closes an open
     /// menu or dialog, then clears the search. It never leaves settings.
     fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if ui::menu_open(cx) {
+            return;
+        }
         if VideoStage::on(cx) {
             VideoStage::leave(cx);
             return;
@@ -1583,6 +1586,11 @@ impl Render for Root {
             .on_action(|_: &ZoomWindow, window, _| window.zoom_window())
             .on_action(|_: &ToggleWindowFullscreen, window, _| window.toggle_fullscreen())
             .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.dismiss(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
+                this.shells
+                    .workspace
+                    .update(cx, |workspace, cx| workspace.toggle_sidebar(cx))
+            }))
             .on_action(
                 cx.listener(|this, _: &ToggleQueue, _, cx| this.show_side(SideTab::Queue, cx)),
             )

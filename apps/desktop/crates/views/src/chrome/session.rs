@@ -50,6 +50,18 @@ impl SessionJoin {
             return;
         }
         let code = code.value().to_owned();
+        let listening = self.listening.read(cx);
+        // `Listening::join` ignores the room's own code and a join already under way.
+        let ignored = listening.asking()
+            || listening.room().is_some_and(|room| {
+                room.code
+                    .chars()
+                    .eq(code.chars().filter(char::is_ascii_digit))
+            });
+        if ignored {
+            Toasts::show(Outcome::Plain, "toast-session-join-busy", cx);
+            return;
+        }
         self.listening
             .update(cx, |listening, cx| listening.join(&code, cx));
         self.close(window, cx);

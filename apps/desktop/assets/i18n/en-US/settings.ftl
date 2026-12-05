@@ -71,6 +71,7 @@ keybind-open-settings = Open settings
 keybind-refresh = Refresh
 keybind-toggle-fullscreen = Now playing
 keybind-toggle-video-fullscreen = Full window video
+keybind-toggle-sidebar = Show or hide the sidebar
 keybind-toggle-queue = Show the queue
 keybind-toggle-lyrics = Show lyrics
 keybind-toggle-window-fullscreen = Full screen window
