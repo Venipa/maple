@@ -1,11 +1,12 @@
+import { neighbours, PageFooter } from '@/components/docs/page-footer';
 import { useMDXComponents } from '@/components/mdx';
 import { baseOptions } from '@/lib/layout.shared';
 import { docs, source } from '@/lib/source';
-import { createFileRoute, notFound } from '@tanstack/react-router';
+import { createFileRoute, notFound, useLocation } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { useFumadocsLoader } from 'fumadocs-core/source/client';
-import { DocsLayout } from 'fumadocs-ui/layouts/docs';
-import { DocsBody, DocsDescription, DocsPage, DocsTitle } from 'fumadocs-ui/layouts/docs/page';
+import { DocsLayout } from 'fumadocs-ui/layouts/notebook';
+import { DocsBody, DocsDescription, DocsPage, DocsTitle } from 'fumadocs-ui/layouts/notebook/page';
 import { Suspense, use } from 'react';
 
 export const Route = createFileRoute('/docs/$')({
@@ -29,13 +30,13 @@ const serverLoader = createServerFn({ method: 'GET' })
 		};
 	});
 
-function Content({ path }: { path: string }) {
+function Content({ path, footer }: { path: string; footer: ReturnType<typeof neighbours> }) {
 	const page = docs.getPage(path);
 	if (!page) throw new Error(`unknown page: ${path}`);
 	const { toc } = use(page.load());
 	const MDX = page.body;
 	return (
-		<DocsPage toc={toc}>
+		<DocsPage toc={toc} footer={{ items: footer }} slots={{ footer: PageFooter }}>
 			<DocsTitle>{page.title}</DocsTitle>
 			<DocsDescription>{page.description}</DocsDescription>
 			<DocsBody>
@@ -47,10 +48,11 @@ function Content({ path }: { path: string }) {
 
 function Page() {
 	const data = useFumadocsLoader(Route.useLoaderData());
+	const { pathname } = useLocation();
 	return (
-		<DocsLayout {...baseOptions()} tree={data.pageTree}>
+		<DocsLayout {...baseOptions()} nav={{ ...baseOptions().nav, mode: 'top' }} tree={data.pageTree}>
 			<Suspense>
-				<Content path={data.path} />
+				<Content path={data.path} footer={neighbours(data.pageTree, pathname)} />
 			</Suspense>
 		</DocsLayout>
 	);
