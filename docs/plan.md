@@ -324,3 +324,12 @@ Owner: round 5 "looks bad, player doesn't look like a player, navbar not animate
 | 1 First screen | A: the page is a queue. Maple's real player bar docked at the bottom of the landing; each section is a track (title, "n of 7"), seek = place in the page, previous/next jump sections, Download on the right. Hero = big headline + sentence + Download over the app window | done |
 | 2 Navbar motion | A: plain bar at the top that settles into the island once scrolled (background layer, transform/opacity), plus C: a chip that follows the pointer over the links and rests on the current page | done |
 | 3 Between sections | B: alternating full-bleed #0a0a0a / #171717 fields, 19px running text in full ink, one section rhythm, pictures revealed with a clip as they arrive | done |
+
+### Scrollbars round 7 (owner picks 2026-12-05, mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-scrollbars.html`)
+
+Owner: "use scrollarea for everything instead of native overflow". Picked **1A 2**.
+
+| Row | Pick | Status |
+|---|---|---|
+| 1 Thumb | A: Maple's own bar (6px pill, 4px inset, no rail, hidden at rest, 35% on hover or scroll, lingers 2s, 55% under the pointer) | done `759ff29` |
+| 2 Where | docs code blocks and tables, landing nord.json, submit page boxes, Fumadocs sidebar; Fumadocs' native-only boxes (search list, popovers, code tabs) get a thin bar hidden until hover | done `759ff29` |
