@@ -5,12 +5,16 @@
 //! provider the track came from hears about it too, so a server such as Navidrome keeps its own
 //! play counts and now-playing list.
 
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use anyhow::{Context as _, Result};
 use gpui::{App, Context, Entity, SharedString, Task};
 use music::scrobble::{self, Account, Link, Play, Secret, Service};
 use music::{MusicApi, Report, Track};
+use rusqlite::{OptionalExtension as _, params};
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use storage::Database;
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 
@@ -19,9 +23,57 @@ use crate::{AppSettings, Io, Playback, PlaybackState, Session, join};
 
 /// What the settings row says when a link did not go through. The failure itself is in the log.
 const FAILED: &str = "settings-scrobble-failed";
+/// The `app_state` row that keeps the listens which did not go through.
+const RETRY_KEY: &str = "scrobble_retry";
+/// The most listens kept for one place. With the new listen a batch stays within Last.fm's 50.
+const RETRY_CAP: usize = 49;
 
 /// One state report on its way to the provider that served the track.
 type Reported = (Arc<dyn MusicApi>, String, Report, Duration);
+/// The listens a submission got through and the ones it did not.
+type Settled = (Vec<Pending>, Vec<Pending>);
+
+/// A listen that did not go through, kept until the next submission to the same place works.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Pending {
+    /// The service id, or `provider:<slug>` for the provider that served the track.
+    to: String,
+    /// The track's id on its provider, which only a provider listen needs.
+    track: String,
+    artist: String,
+    title: String,
+    album: Option<String>,
+    duration_ms: u64,
+    /// When the listen began, in seconds since the Unix epoch.
+    at: u64,
+}
+
+impl Pending {
+    fn new(to: String, track: String, play: &Play) -> Self {
+        Self {
+            to,
+            track,
+            artist: play.artist.clone(),
+            title: play.title.clone(),
+            album: play.album.clone(),
+            duration_ms: play.duration.as_millis() as u64,
+            at: play
+                .at
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |since| since.as_secs()),
+        }
+    }
+
+    fn play(&self) -> Play {
+        Play {
+            artist: self.artist.clone(),
+            title: self.title.clone(),
+            album: self.album.clone(),
+            duration: Duration::from_millis(self.duration_ms),
+            at: UNIX_EPOCH + Duration::from_secs(self.at),
+        }
+    }
+}
 
 /// One service's link as the settings screen sees it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,6 +149,12 @@ pub struct Scrobbling {
     reports: mpsc::UnboundedSender<Reported>,
     link: Option<Task<()>>,
     waiting: Option<AbortHandle>,
+    database: Database,
+    /// The listens that did not go through, sent again with the next listen to the same place.
+    retry: Vec<Pending>,
+    /// Where submissions say what went through, so `retry` follows.
+    settled: mpsc::UnboundedSender<Settled>,
+    _settling: Task<()>,
 }
 
 impl Scrobbling {
@@ -104,6 +162,7 @@ impl Scrobbling {
         playback: Entity<Playback>,
         session: Entity<Session>,
         settings: Entity<AppSettings>,
+        database: Database,
         io: Io,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -128,6 +187,22 @@ impl Scrobbling {
             })
             .collect();
 
+        let (settled, mut outcomes) = mpsc::unbounded_channel::<Settled>();
+        let settling = cx.spawn(async move |this, cx| {
+            while let Some((done, missed)) = outcomes.recv().await {
+                if this
+                    .update(cx, |this, _| this.settle(done, missed))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+        let retry = load_retry(&database).unwrap_or_else(|error| {
+            log::warn!("scrobble: cannot read the listens to retry: {error:#}");
+            Vec::new()
+        });
+
         let mut scrobbling = Self {
             playback,
             session,
@@ -142,6 +217,10 @@ impl Scrobbling {
             reports: send_reports(&io),
             link: None,
             waiting: None,
+            database,
+            retry,
+            settled,
+            _settling: settling,
         };
         scrobbling.rebuild(cx);
         scrobbling
@@ -328,37 +407,88 @@ impl Scrobbling {
             return;
         }
 
+        // `reported` and `sent` mean handed off: a listen that then fails goes to `retry`
         if !self.reported
             && let Some((client, id)) = self.provider(cx)
         {
             self.reported = true;
-            let at = play.at;
+            let to = format!("provider:{}", self.provider_slug(&id, cx));
+            let batch = self.batch(Pending::new(to, id, play));
+            let settled = self.settled.clone();
             self.io.spawn(async move {
-                if let Err(error) = client.played(&id, at).await {
-                    log::warn!("scrobble: cannot submit the track to its provider: {error:#}");
+                let (mut done, mut missed) = (Vec::new(), Vec::new());
+                for pending in batch {
+                    match client.played(&pending.track, pending.play().at).await {
+                        Ok(()) => done.push(pending),
+                        Err(error) => {
+                            log::warn!(
+                                "scrobble: cannot submit the track to its provider: {error:#}"
+                            );
+                            missed.push(pending);
+                        }
+                    }
                 }
+                settled.send((done, missed)).ok();
             });
         }
 
         let muted = self.muted(cx);
+        let mut submits = Vec::new();
         for row in &mut self.rows {
             if muted || row.sent || !row.live() {
                 continue;
             }
             row.sent = true;
-
-            let (service, account, play) = (row.service.clone(), row.account.clone(), play.clone());
+            submits.push((row.service.clone(), row.account.clone()));
+        }
+        let play = play.clone();
+        for (service, account) in submits {
+            let batch = self.batch(Pending::new(service.id().to_owned(), String::new(), &play));
+            let settled = self.settled.clone();
             self.io.spawn(async move {
-                if let Err(error) = service
-                    .scrobble(&account, std::slice::from_ref(&play))
-                    .await
-                {
-                    log::warn!(
-                        "scrobble: cannot submit the track to {}: {error:#}",
-                        service.id()
-                    );
-                }
+                let plays: Vec<Play> = batch.iter().map(Pending::play).collect();
+                let outcome = match service.scrobble(&account, &plays).await {
+                    Ok(()) => (batch, Vec::new()),
+                    Err(error) => {
+                        log::warn!(
+                            "scrobble: cannot submit the track to {}: {error:#}",
+                            service.id()
+                        );
+                        (Vec::new(), batch)
+                    }
+                };
+                settled.send(outcome).ok();
             });
+        }
+    }
+
+    /// The listens still owed to the place `pending` goes to, with `pending` last.
+    fn batch(&self, pending: Pending) -> Vec<Pending> {
+        let mut batch: Vec<Pending> = self
+            .retry
+            .iter()
+            .filter(|kept| kept.to == pending.to)
+            .cloned()
+            .collect();
+        batch.push(pending);
+        batch
+    }
+
+    /// Takes a submission's outcome into `retry` and saves it when it changed.
+    fn settle(&mut self, done: Vec<Pending>, missed: Vec<Pending>) {
+        if !merge(&mut self.retry, &done, missed) {
+            return;
+        }
+        if let Err(error) = save_retry(&self.database, &self.retry) {
+            log::warn!("scrobble: cannot save the listens to retry: {error:#}");
+        }
+    }
+
+    /// The provider a track id belongs to, as `provider` picks its client.
+    fn provider_slug(&self, id: &str, cx: &App) -> &'static str {
+        match music::is_local_id(id) {
+            true => "local",
+            false => self.session.read(cx).provider_slug().unwrap_or("unknown"),
         }
     }
 
@@ -428,4 +558,112 @@ fn send_reports(io: &Io) -> mpsc::UnboundedSender<Reported> {
         }
     });
     sender
+}
+
+/// Drops the listens that went through from `retry` and keeps the ones that did not, at most
+/// `RETRY_CAP` per place with the newest kept. Says whether `retry` changed.
+fn merge(retry: &mut Vec<Pending>, done: &[Pending], missed: Vec<Pending>) -> bool {
+    let before = retry.len();
+    retry.retain(|kept| !done.contains(kept));
+    let mut changed = retry.len() != before;
+    for pending in missed {
+        if retry.contains(&pending) {
+            continue;
+        }
+        let to = pending.to.clone();
+        retry.push(pending);
+        changed = true;
+        let kept = retry.iter().filter(|kept| kept.to == to).count();
+        if kept > RETRY_CAP
+            && let Some(oldest) = retry.iter().position(|kept| kept.to == to)
+        {
+            retry.remove(oldest);
+        }
+    }
+    changed
+}
+
+fn load_retry(database: &Database) -> Result<Vec<Pending>> {
+    let encoded: Option<String> = database
+        .open()?
+        .query_row(
+            "SELECT value FROM app_state WHERE key = ?",
+            params![RETRY_KEY],
+            |row| row.get(0),
+        )
+        .optional()
+        .context("cannot read the listens to retry")?;
+    encoded.map_or(Ok(Vec::new()), |encoded| {
+        serde_json::from_str(&encoded).context("cannot decode the listens to retry")
+    })
+}
+
+/// Saves `retry` on the calling thread. It is small and only changes when a listen fails or a
+/// failed one finally goes through.
+fn save_retry(database: &Database, retry: &[Pending]) -> Result<()> {
+    let encoded = serde_json::to_string(retry).context("cannot encode the listens to retry")?;
+    database
+        .open()?
+        .execute(
+            "INSERT INTO app_state (key, value) VALUES (?, ?)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![RETRY_KEY, encoded],
+        )
+        .context("cannot save the listens to retry")?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pending(to: &str, at: u64) -> Pending {
+        Pending {
+            to: to.to_owned(),
+            track: String::new(),
+            artist: "artist".to_owned(),
+            title: "title".to_owned(),
+            album: None,
+            duration_ms: 200_000,
+            at,
+        }
+    }
+
+    #[test]
+    fn a_failed_listen_waits_until_one_goes_through() {
+        let mut retry = Vec::new();
+        assert!(merge(&mut retry, &[], vec![pending("lastfm", 1)]));
+        assert!(!merge(&mut retry, &[], vec![pending("lastfm", 1)]));
+        assert_eq!(retry, vec![pending("lastfm", 1)]);
+
+        let sent = [pending("lastfm", 1), pending("lastfm", 2)];
+        assert!(merge(&mut retry, &sent, Vec::new()));
+        assert!(retry.is_empty());
+    }
+
+    #[test]
+    fn the_queue_keeps_the_newest_listens_per_place() {
+        let mut retry = vec![pending("listenbrainz", 0)];
+        let missed = (1..=RETRY_CAP as u64 + 5)
+            .map(|at| pending("lastfm", at))
+            .collect();
+        merge(&mut retry, &[], missed);
+        let lastfm: Vec<u64> = retry
+            .iter()
+            .filter(|kept| kept.to == "lastfm")
+            .map(|kept| kept.at)
+            .collect();
+        assert_eq!(lastfm.len(), RETRY_CAP);
+        assert_eq!(lastfm[0], 6);
+        assert!(retry.contains(&pending("listenbrainz", 0)));
+    }
+
+    #[test]
+    fn a_kept_listen_reads_back_as_the_same_play() {
+        let play = pending("lastfm", 1_700_000_000).play();
+        assert_eq!(
+            Pending::new("lastfm".to_owned(), String::new(), &play),
+            pending("lastfm", 1_700_000_000)
+        );
+    }
 }

@@ -1060,6 +1060,20 @@ impl AppSettings {
         }
     }
 
+    /// Writes settings and app state on quit, so a change still inside the save debounce is kept.
+    pub fn save_on_quit(&self, cx: &mut Context<Self>) {
+        cx.on_app_quit(|this, cx| {
+            this.save = None;
+            this.save_state = None;
+            if serde_json::to_vec_pretty(&this.values).ok() != this.disk {
+                this.save_now(cx);
+            }
+            this.save_state_now();
+            async {}
+        })
+        .detach();
+    }
+
     /// Tells the user that `settings.json` does not parse and that changes are not saved until
     /// it does. Does nothing while the file is fine.
     pub fn report_broken(&self, cx: &mut App) {

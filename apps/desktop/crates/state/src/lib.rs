@@ -279,6 +279,7 @@ pub fn init(
     let settings = cx.new(|cx| {
         let mut settings = AppSettings::load(database.clone());
         settings.watch_files(cx);
+        settings.save_on_quit(cx);
         settings.report_broken(cx);
         settings
     });
@@ -362,6 +363,7 @@ pub fn init(
             playback.clone(),
             session.clone(),
             settings.clone(),
+            database.clone(),
             io.clone(),
             cx,
         )
