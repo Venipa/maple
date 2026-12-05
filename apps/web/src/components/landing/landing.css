@@ -84,7 +84,7 @@ html:has(.ml):not([data-hero-gone]) .nav-dl { opacity: 0; visibility: hidden; tr
 .ml-btn.ml-play { flex-direction: row; align-items: center; gap: 14px; padding-left: 12px; }
 .ml-btn-text { display: flex; flex-direction: column; gap: 2px; }
 .ml-play-ico { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #0a0a0a; display: grid; place-items: center; }
-.ml-play-ico::after { content: ""; margin-left: 3px; border-left: 11px solid var(--coral); border-block: 7px solid transparent; }
+.ml-play-ico::after { content: ""; width: 11px; height: 14px; margin-left: 3px; background: var(--coral); clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .ml-lead { font-size: var(--text-lede); line-height: 1.45; max-width: 36rem; }
 /* The window sits on a #171717 field so it keeps an edge on the black page; 14px - 8px inset = the 6px window corner. */
 .ml-stage { position: relative; margin-top: clamp(2.5rem, 1.5rem + 3vw, 4rem); padding: 8px; border-radius: 14px; background: #171717; }
