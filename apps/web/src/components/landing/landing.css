@@ -45,7 +45,7 @@ html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
 .ml-nav-dl:active { transform: scale(0.97); }
 html:has(.ml):not([data-hero-gone]) .ml-nav-dl { opacity: 0; visibility: hidden; transition: opacity var(--dur-base) var(--ease-out), visibility 0s linear var(--dur-base); }
 .ml-link { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--text-body); font-weight: 600; color: var(--ink); cursor: pointer; background: none; border: 0; padding: 0; font-family: inherit; }
-.ml-quiet { margin-top: 14px; font-size: var(--text-small); color: var(--muted); max-width: 46ch; line-height: 1.6; min-height: 3.2em; /* two lines held, so sizes arriving cannot push the page */ }
+.ml-quiet { margin-top: 20px; font-size: var(--text-small); color: var(--muted); max-width: 46ch; line-height: 1.6; min-height: 3.2em; /* two lines held, so sizes arriving cannot push the page */ }
 .ml-quiet a { text-decoration: underline; text-underline-offset: 3px; }
 .ml-note { font-size: var(--text-small); color: var(--muted); }
 @media (hover: hover) and (pointer: fine) {
