@@ -40,6 +40,9 @@ html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
 .ml-btn { display: inline-flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 12px 24px; border-radius: 6px; background: var(--coral); color: #0a0a0a !important; font-size: var(--text-body); font-weight: 600; line-height: 1.25; cursor: pointer; }
 .ml-btn small { font-size: var(--text-small); font-weight: 500; }
 .ml-btn.small { flex-direction: row; align-items: center; min-height: 44px; padding: 8px 18px; font-size: var(--text-small); }
+/* The header's Download: its space is always kept; on the landing it fades in once the hero's own button is off screen. */
+.ml-btn.ml-nav-dl { transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out), visibility 0s; }
+.ml[data-hero-dl] .ml-btn.ml-nav-dl { opacity: 0; visibility: hidden; transition: opacity var(--dur-base) var(--ease-out), visibility 0s linear var(--dur-base); }
 .ml-link { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--text-body); font-weight: 600; color: var(--ink); cursor: pointer; background: none; border: 0; padding: 0; font-family: inherit; }
 .ml-quiet { margin-top: 14px; font-size: var(--text-small); color: var(--muted); max-width: 46ch; line-height: 1.6; }
 .ml-quiet a { text-decoration: underline; text-underline-offset: 3px; }
@@ -50,6 +53,9 @@ html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
 	.ml-foot a:hover { color: var(--ink); }
 	.ml-chip:hover:not([aria-pressed='true']) { background: var(--chip); }
 	.ml-copy-btn:hover { background: #333; }
+	.ml-steps.ml-coral .ml-btn:hover { background: #262626; }
+	.ml-steps.ml-coral .ml-quiet a:hover { color: inherit; text-decoration-thickness: 2px; }
+	.ml-steps.ml-coral .ml-copy-btn:hover { background: #3a3a3a; }
 }
 
 /* Nav */
@@ -61,10 +67,8 @@ html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
 /* First screen: the headline, one sentence, one button, then the window itself. */
 .ml-hero { padding-top: clamp(1.5rem, 1rem + 3vw, 4rem); }
 .ml-hero h1 { max-width: 20ch; }
-.ml-hero-row { margin-top: 2.25rem; align-items: start; row-gap: 1.75rem; }
-.ml-lead { grid-column: 1 / 8; font-size: var(--text-lede); line-height: 1.45; max-width: 36rem; }
-.ml-hero-row .ml-dl { grid-column: 8 / -1; justify-self: end; text-align: right; }
-.ml-hero-row .ml-quiet { margin-left: auto; }
+.ml-hero-copy { margin-top: 2.25rem; display: flex; flex-direction: column; align-items: flex-start; gap: 1.75rem; }
+.ml-lead { font-size: var(--text-lede); line-height: 1.45; max-width: 36rem; }
 /* The window sits on a #171717 field so it keeps an edge on the black page; 14px - 8px inset = the 6px window corner. */
 .ml-stage { position: relative; margin-top: clamp(2rem, 1.5rem + 2vw, 3rem); padding: 8px; border-radius: 14px; background: #171717; }
 .ml-stage > .ml-shot { inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); }
@@ -107,6 +111,16 @@ html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
 .ml-code code { font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace; font-size: var(--text-small); line-height: 1.7; color: var(--ink); white-space: pre; }
 .ml-code + .ml-note { margin-top: 0.75rem; }
 
+/* Steps: a full-bleed coral field (the mark's #ff8a65) with black ink. Nothing else in it is coral; surfaces are black or translucent black. */
+.ml-coral { padding-block: calc(var(--gap) * 0.7); background: var(--coral); color: #0a0a0a; }
+.ml-steps.ml-coral :focus-visible { outline-color: #0a0a0a; }
+.ml-steps.ml-coral .ml-btn { background: #0a0a0a; color: #fafafa !important; }
+.ml-steps.ml-coral .ml-quiet { color: #0a0a0a; }
+.ml-steps.ml-coral .path { background: rgb(10 10 10 / 0.12); }
+.ml-steps.ml-coral .path span { color: #0a0a0a; }
+.ml-steps.ml-coral .code, .ml-steps.ml-coral .ml-swatches li { background: #0a0a0a; color: #fafafa; }
+.ml-steps.ml-coral .code code { color: #fafafa; }
+.ml-steps.ml-coral .ml-copy-btn { background: #262626; color: #fafafa; }
 /* Steps: three columns, each with what to do and what it looks like. */
 .ml-steps h2 { max-width: 18ch; }
 .ml-steps ol { list-style: none; margin-top: var(--gap-block); display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap-block) 2rem; }
@@ -154,14 +168,12 @@ html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
 	@keyframes ml-rise { from { opacity: 0; } }
 	.ml-js [data-s]:not(.in) [data-r] { transform: none; }
 	.ml-btn:active, .ml-chip:active, .ml-copy-btn:active, .ml-link:active { transform: none; }
+	.ml-btn.ml-nav-dl, .ml[data-hero-dl] .ml-btn.ml-nav-dl { transition: none; }
 }
 
 /* Tablet and phone */
 @media (max-width: 1000px) {
 	.ml-nav nav { display: none; }
-	.ml-hero-row .ml-dl { justify-self: start; text-align: left; }
-	.ml-hero-row .ml-quiet { margin-left: 0; }
-	.ml-lead, .ml-hero-row .ml-dl,
 	.ml-videos .pic, .ml-videos .ml-copy,
 	.ml-library .head, .ml-library .body,
 	.ml-sessions .ml-copy, .ml-sessions .pic,

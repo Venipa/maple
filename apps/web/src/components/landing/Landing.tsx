@@ -41,6 +41,19 @@ export function Landing() {
 		};
 	}, []);
 
+	// The header's Download shows only while the hero's own button is off screen. Without script it just shows.
+	useLayoutEffect(() => {
+		const host = root.current;
+		const button = host?.querySelector('.ml-hero .ml-dl .ml-btn');
+		if (!host || !button) return;
+		const set = (on: boolean) => host.toggleAttribute('data-hero-dl', on);
+		const box = button.getBoundingClientRect();
+		set(box.bottom > 0 && box.top < innerHeight);
+		const seen = new IntersectionObserver(([entry]) => set(entry.isIntersecting));
+		seen.observe(button);
+		return () => seen.disconnect();
+	}, []);
+
 	return (
 		<div className="ml" ref={root}>
 			<Nav download={download} />
@@ -72,7 +85,7 @@ function Nav({ download }: { download: DownloadState }) {
 				<Link to="/faq">FAQ</Link>
 				<a href={REPO}>GitHub</a>
 			</nav>
-			<a className="ml-btn small" href={download.href}>
+			<a className="ml-btn small ml-nav-dl" href={download.href}>
 				Download
 			</a>
 		</header>
@@ -163,7 +176,7 @@ function Hero({ download }: { download: DownloadState }) {
 			<h1 id="top" data-h="0">
 				YouTube Music and your files, together.
 			</h1>
-			<div className="ml-grid ml-hero-row">
+			<div className="ml-hero-copy">
 				<p className="ml-lead" data-h="1">
 					A free desktop player for Windows, macOS and Linux, written in Rust, with no browser inside.
 				</p>
@@ -310,62 +323,64 @@ const QUARANTINE = 'xattr -dr com.apple.quarantine /Applications/Maple.app';
 
 function Steps({ download }: { download: DownloadState }) {
 	return (
-		<section className="ml-w ml-sec ml-steps" id="steps" aria-labelledby="install" data-s>
-			<Reveal step={0}>
-				<h2 id="install">Three steps to a first song.</h2>
-			</Reveal>
-			<ol>
-				<li>
-					<Reveal step={1}>
-						<p className="say">First, install it.</p>
-					</Reveal>
-					<Reveal step={2}>
-						<DownloadButton download={download} />
-					</Reveal>
-					<Reveal step={3}>
-						<p>On macOS, open the disk image, drag Maple to Applications, then clear the quarantine flag once.</p>
-						<div className="code" style={{ marginTop: '1rem' }}>
-							<pre style={{ margin: 0 }}><code>{QUARANTINE}</code></pre>
-							<CopyButton text={QUARANTINE} />
-						</div>
-					</Reveal>
-				</li>
-				<li>
-					<Reveal step={1}>
-						<p className="say">Then, point it at your music.</p>
-					</Reveal>
-					<Reveal step={2}>
-						<div className="path">
-							<span>Settings, Account, Music folders</span>
-							<b>D:\Music</b>
-						</div>
-					</Reveal>
-					<Reveal step={3}>
-						<FilesCrop />
-					</Reveal>
-				</li>
-				<li>
-					<Reveal step={1}>
-						<p className="say">Finally, make it yours.</p>
-					</Reveal>
-					<Reveal step={2}>
-						<div className="path">
-							<b>Catppuccin Mocha</b>
-							<span>Settings, Appearance, Theme</span>
-						</div>
-					</Reveal>
-					<Reveal step={3}>
-						<ul className="ml-swatches">
-							{THEMES.map((theme) => (
-								<li key={theme.id} style={{ '--sw': theme.colors.primary } as CSSProperties}>
-									<i />
-									{theme.name}
-								</li>
-							))}
-						</ul>
-					</Reveal>
-				</li>
-			</ol>
+		<section className="ml-coral ml-steps" id="steps" aria-labelledby="install" data-s>
+			<div className="ml-w">
+				<Reveal step={0}>
+					<h2 id="install">Three steps to a first song.</h2>
+				</Reveal>
+				<ol>
+					<li>
+						<Reveal step={1}>
+							<p className="say">First, install it.</p>
+						</Reveal>
+						<Reveal step={2}>
+							<DownloadButton download={download} />
+						</Reveal>
+						<Reveal step={3}>
+							<p>On macOS, open the disk image, drag Maple to Applications, then clear the quarantine flag once.</p>
+							<div className="code" style={{ marginTop: '1rem' }}>
+								<pre style={{ margin: 0 }}><code>{QUARANTINE}</code></pre>
+								<CopyButton text={QUARANTINE} />
+							</div>
+						</Reveal>
+					</li>
+					<li>
+						<Reveal step={1}>
+							<p className="say">Then, point it at your music.</p>
+						</Reveal>
+						<Reveal step={2}>
+							<div className="path">
+								<span>Settings, Account, Music folders</span>
+								<b>D:\Music</b>
+							</div>
+						</Reveal>
+						<Reveal step={3}>
+							<FilesCrop />
+						</Reveal>
+					</li>
+					<li>
+						<Reveal step={1}>
+							<p className="say">Finally, make it yours.</p>
+						</Reveal>
+						<Reveal step={2}>
+							<div className="path">
+								<b>Catppuccin Mocha</b>
+								<span>Settings, Appearance, Theme</span>
+							</div>
+						</Reveal>
+						<Reveal step={3}>
+							<ul className="ml-swatches">
+								{THEMES.map((theme) => (
+									<li key={theme.id} style={{ '--sw': theme.colors.primary } as CSSProperties}>
+										<i />
+										{theme.name}
+									</li>
+								))}
+							</ul>
+						</Reveal>
+					</li>
+				</ol>
+			</div>
 		</section>
 	);
 }
@@ -423,8 +438,10 @@ function Footer() {
 					<a href={`${DESKTOP}/COPYING`}>GPL-3.0-or-later</a>
 				</div>
 			</div>
-			<svg className="ml-word" viewBox="0 0 1000 330" role="img" aria-label="Maple">
-				<text x="-6" y="250" fontSize="340" textLength="1020" lengthAdjust="spacingAndGlyphs">Maple</text>
+			{/* The mark at cap height (Inter caps are 0.727em, 218 at 300) beside the wordmark, together the full width. */}
+			<svg className="ml-word" viewBox="0 0 1000 310" role="img" aria-label="Maple">
+				<image href="/maple-mark.svg" x="0" y="30" width="220" height="220" />
+				<text x="238" y="250" fontSize="300" textLength="762" lengthAdjust="spacingAndGlyphs">Maple</text>
 			</svg>
 			<p className="legal">Maple is an unofficial client and is not affiliated with, endorsed by or sponsored by Google or YouTube.</p>
 		</footer>
