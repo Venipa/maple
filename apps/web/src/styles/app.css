@@ -28,8 +28,7 @@
 	--color-maple-red: #e2483f;
 }
 
-.dark,
-html:has(.ml) {
+.dark {
 	color-scheme: dark;
 	--color-fd-background: #0a0a0a;
 	--color-fd-foreground: #fafafa;
@@ -424,14 +423,57 @@ html[data-scrolled] #nd-subnav > div::before {
 	font-size: var(--text-small);
 }
 
+/* The page's own scrollbar is Maple's bar drawn by WindowScrollbar; the native one is hidden. */
 html {
-	scrollbar-gutter: stable;
+	scrollbar-width: none;
+}
+
+html::-webkit-scrollbar {
+	display: none;
+}
+
+.window-scrollbar {
+	position: fixed;
+	z-index: 60;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	width: 14px;
+	opacity: 0;
+	touch-action: none;
+	transition: opacity 200ms ease;
+}
+
+.window-scrollbar[data-none] {
+	display: none;
+}
+
+.window-scrollbar:hover,
+.window-scrollbar[data-awake],
+.window-scrollbar[data-dragging] {
+	opacity: 1;
+}
+
+.window-scrollbar-thumb {
+	position: absolute;
+	top: 0;
+	right: 4px;
+	width: 6px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-fd-muted-foreground) 35%, transparent);
+	transition: background-color 160ms ease;
+}
+
+.window-scrollbar:hover .window-scrollbar-thumb,
+.window-scrollbar[data-dragging] .window-scrollbar-thumb {
+	background: color-mix(in oklab, var(--color-fd-muted-foreground) 55%, transparent);
 }
 
 /* Themes gallery: a tile's Install and Download sit over its preview, shown on hover with a fine pointer and on keyboard focus. */
+/* Above the drawn window's player bar, which is the bottom 10% of the fixed-shape window, never over it. */
 .tile-actions {
 	position: absolute;
-	inset: auto 8px 8px auto;
+	inset: auto 8px calc(10% + 8px) auto;
 	display: flex;
 	gap: 8px;
 	pointer-events: none;
@@ -691,7 +733,8 @@ html {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	[data-orientation][style*='--radix-scroll-area-thumb'] {
+	[data-orientation][style*='--radix-scroll-area-thumb'],
+	.window-scrollbar {
 		transition: none;
 	}
 }

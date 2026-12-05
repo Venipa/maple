@@ -1,4 +1,5 @@
 import { NavMotion } from '@/components/nav-motion';
+import { WindowScrollbar } from '@/components/window-scrollbar';
 import appCss from '@/styles/app.css?url';
 import { createRootRoute, HeadContent, Outlet, Scripts } from '@tanstack/react-router';
 import { RootProvider } from 'fumadocs-ui/provider/tanstack';
@@ -29,6 +30,7 @@ export const Route = createRootRoute({
 				<RootProvider>
 					<Outlet />
 					<NavMotion />
+					<WindowScrollbar />
 				</RootProvider>
 				<Scripts />
 			</body>

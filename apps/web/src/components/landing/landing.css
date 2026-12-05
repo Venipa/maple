@@ -1,5 +1,6 @@
-/* The landing page is one dark room, the app's own black, whatever the site's theme is. */
-html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
+/* The landing follows the site's theme: the app's own black in dark mode, paper in light mode. The drawn
+   app window and the coral steps band look the same in both. */
+html:has(.ml) { background: var(--color-fd-background); }
 .ml {
 	--bg: #0a0a0a;
 	--surface: #171717;
@@ -7,6 +8,7 @@ html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
 	--ink: #fafafa;
 	--muted: #909090;
 	--coral: #ff8a65;
+	--stage: #171717;
 	--gap: calc(var(--gap-section) * 1.25);
 	--ml-h2: clamp(1.75rem, 1rem + 2.6vw, var(--text-title));
 	--ml-h1: clamp(1.875rem, 1.2rem + 3.4vw, 5.25rem); /* the landing's own display size; the site scale stops at --text-title */
@@ -17,6 +19,14 @@ html:has(.ml) { background: #0a0a0a; scrollbar-gutter: auto; }
 	line-height: 1.6;
 	min-height: 100svh;
 	overflow-x: clip;
+}
+html.light .ml {
+	--bg: #fafafa;
+	--surface: #f0f0f0;
+	--chip: #e2e2e2;
+	--ink: #0a0a0a;
+	--muted: #5c5c5c;
+	--stage: #e6e6e6;
 }
 .ml *, .ml *::before, .ml *::after { box-sizing: border-box; }
 .ml a { color: inherit; text-decoration: none; }
@@ -65,7 +75,7 @@ html:has(.ml):not([data-hero-gone]) .nav-dl { opacity: 0; visibility: hidden; tr
 .ml-hero .ml-dl { margin-top: 2rem; }
 .ml-lead { font-size: var(--text-lede); line-height: 1.45; max-width: 36rem; }
 /* The window sits on a #171717 field so it keeps an edge on the black page; 14px - 8px inset = the 6px window corner. */
-.ml-stage { position: relative; margin-top: clamp(3rem, 2rem + 3vw, 5rem); padding: 8px; border-radius: 14px; background: #171717; }
+.ml-stage { position: relative; margin-top: clamp(3rem, 2rem + 3vw, 5rem); padding: 8px; border-radius: 14px; background: var(--stage); }
 .ml-stage > .ml-shot { inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); }
 .ml-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 6px; opacity: 0; transition: opacity var(--dur-base) var(--ease-out); pointer-events: none; }
 .ml-shot[data-on='true'] { opacity: 1; }
@@ -99,7 +109,7 @@ html:has(.ml):not([data-hero-gone]) .nav-dl { opacity: 0; visibility: hidden; tr
 .ml-themes .body > * + * { margin-top: 1.25rem; }
 .ml-themes .file { grid-column: 1 / 5; margin-top: var(--gap-block); }
 .ml-themes .pic { grid-column: 5 / -1; margin-top: var(--gap-block); }
-.ml-code { background: var(--bg); border-radius: 6px; }
+.ml-code { background: var(--surface); border-radius: 6px; }
 .ml-code-vp { padding: 1.25rem; }
 .ml-code pre { margin: 0; }
 .ml-code code { font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace; font-size: var(--text-small); line-height: 1.7; color: var(--ink); white-space: pre; }
@@ -191,7 +201,7 @@ html:has(.ml):not([data-hero-gone]) .nav-dl { opacity: 0; visibility: hidden; tr
 
 /* The page player: Maple's player bar docked at the foot of the landing. */
 .ml { padding-bottom: 76px; }
-.ml-queue { position: fixed; z-index: 30; inset: auto 0 0 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 24px; height: 76px; padding: 0 20px; background: #0a0a0a; border-top: 1px solid var(--chip); animation: q-in 420ms var(--ease-out) 240ms both; }
+.ml-queue { position: fixed; z-index: 30; inset: auto 0 0 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 24px; height: 76px; padding: 0 20px; background: var(--bg); border-top: 1px solid var(--chip); animation: q-in 420ms var(--ease-out) 240ms both; }
 @keyframes q-in { from { transform: translateY(100%); } }
 .q-now { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .q-art { flex: none; width: 48px; height: 48px; border-radius: 6px; background: var(--surface); display: grid; place-items: center; }
@@ -205,7 +215,7 @@ html:has(.ml):not([data-hero-gone]) .nav-dl { opacity: 0; visibility: hidden; tr
 .q-btn svg { width: 18px; height: 18px; }
 .q-btn:active { transform: scale(0.92); }
 .q-btn:disabled { opacity: 0.35; cursor: default; }
-.q-pp { width: 40px; height: 40px; background: var(--ink); color: #0a0a0a; }
+.q-pp { width: 40px; height: 40px; background: var(--ink); color: var(--bg); }
 .q-pp svg { width: 16px; height: 16px; }
 .q-seek { display: flex; align-items: center; gap: 10px; width: 100%; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .q-track { position: relative; flex: 1; height: 16px; cursor: pointer; }
