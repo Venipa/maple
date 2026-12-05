@@ -405,3 +405,14 @@ html {
 		background-color: var(--color-fd-accent);
 	}
 }
+
+.submit-chip {
+	transition:
+		background-color var(--dur-base) ease,
+		color var(--dur-base) ease,
+		transform var(--dur-press) var(--ease-out);
+}
+
+.submit-chip:active {
+	transform: scale(0.97);
+}

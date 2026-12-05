@@ -1,5 +1,6 @@
 import { SiteLayout } from '@/components/site';
-import { primary, secondary, ThemeCard } from '@/components/themes/theme-card';
+import { primary, secondary } from '@/components/themes/theme-card';
+import { ThemeWindow } from '@/components/themes/theme-window';
 import { names, submit as manual, themes, variant, type ThemeVariant } from '@/lib/data/themes';
 import { check, family, read, slug, slugged, VARIANT_LIMIT } from '@/lib/theme-file';
 import { createFileRoute } from '@tanstack/react-router';
@@ -33,8 +34,8 @@ function fail(reason: string): never {
 	throw new Error(`${reason[0].toUpperCase()}${reason.slice(1)}.`);
 }
 
-const field = 'h-[38px] w-full rounded-lg border border-fd-border bg-fd-background px-3 text-sm outline-none focus:border-fd-muted-foreground';
-const label = 'mb-2 text-[13px] font-semibold';
+const field = 'h-11 w-full rounded-lg bg-fd-secondary px-3 outline-none focus-visible:ring-2 focus-visible:ring-fd-ring';
+const label = 'mb-2 font-semibold';
 
 function Submit() {
 	const [added, setAdded] = useState<Added[]>([]);
@@ -49,6 +50,7 @@ function Submit() {
 	const [sending, setSending] = useState(false);
 	const [failure, setFailure] = useState('');
 	const [outcome, setOutcome] = useState<Outcome | null>(null);
+	const [shown, setShown] = useState(0);
 	const [widgetBroken, setWidgetBroken] = useState(false);
 	const widget = useRef<HTMLDivElement>(null);
 	const widgetId = useRef<string | undefined>(undefined);
@@ -178,7 +180,7 @@ function Submit() {
 		<SiteLayout>
 			<main className="page">
 				<h1 className="page-title">Submit a theme</h1>
-				<p className="page-lede mb-(--gap-section)">
+				<p className="page-lede mb-12">
 					Send your theme to the <a className="text-fd-foreground underline underline-offset-4" href="/themes">community gallery</a> as a pull request.
 				</p>
 
@@ -191,12 +193,12 @@ function Submit() {
 						</div>
 					</div>
 				) : (
-					<form className="grid items-start gap-12 md:grid-cols-[minmax(0,1fr)_320px]" onSubmit={send}>
+					<form className="grid items-start gap-12 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]" onSubmit={send}>
 						<div className="flex max-w-xl flex-col gap-6">
 							<fieldset className="flex flex-col gap-2.5">
 								<legend className={label}>Theme files</legend>
 								<label
-									className={`relative flex min-h-24 cursor-pointer items-center justify-center gap-2.5 rounded-lg border border-dashed border-fd-border p-4 text-sm text-fd-muted-foreground transition-colors hover:bg-fd-secondary ${dragging ? 'bg-fd-secondary' : ''}`}
+									className={`relative flex min-h-28 cursor-pointer items-center justify-center gap-2.5 rounded-xl p-4 text-fd-muted-foreground transition-colors focus-within:ring-2 focus-within:ring-fd-ring hover:bg-fd-accent ${dragging ? 'bg-fd-accent' : 'bg-fd-secondary'}`}
 									onDragOver={(e) => {
 										e.preventDefault();
 										setDragging(true);
@@ -224,9 +226,9 @@ function Submit() {
 								</label>
 
 								{added.length > 0 && (
-									<ul className="m-0 flex list-none flex-col rounded-lg border border-fd-border p-0">
+									<ul className="m-0 flex list-none flex-col gap-1 p-0">
 										{added.map((file, index) => (
-											<li key={file.stem} className="flex items-center gap-3 border-t border-fd-border py-2 pr-2 pl-3 text-[13px] first:border-t-0">
+											<li key={file.stem} className="small flex items-center gap-3 rounded-lg bg-fd-secondary py-2 pr-2 pl-3">
 												<code className="min-w-0 flex-1 truncate">
 													{added.length === 1 ? `${id || 'theme'}.json` : `${id || 'theme'}/${file.stem}.json`}
 												</code>
@@ -252,7 +254,7 @@ function Submit() {
 											rows={10}
 											spellCheck={false}
 											placeholder={'{\n\t"name": "My theme",\n\t"author": "Your name",\n\t"version": 1,\n\t"theme": { … }\n}'}
-											className="w-full resize-y rounded-lg border border-fd-border bg-fd-background px-3 py-2.5 font-mono text-[13px] leading-normal outline-none focus:border-fd-muted-foreground"
+											className="w-full resize-y rounded-lg bg-fd-secondary px-3 py-2.5 font-mono text-[13px] leading-normal outline-none focus-visible:ring-2 focus-visible:ring-fd-ring"
 										/>
 										<div className="flex items-center gap-3">
 											<button className={`${secondary} h-8 text-[13px]`} type="button" disabled={!pasted.trim()} onClick={addPasted}>Add</button>
@@ -308,16 +310,14 @@ function Submit() {
 
 						<aside className="order-first flex flex-col md:sticky md:top-24 md:order-none">
 							{'variants' in result ? (
-								<ul className="m-0 p-0">
-									<ThemeCard
-										name={result.name}
-										authors={[...new Set(result.variants.map((v) => v.author))]}
-										github={github}
-										variants={result.variants}
-									/>
-								</ul>
+								<Preview variants={result.variants} shown={Math.min(shown, result.variants.length - 1)} onShow={setShown} />
 							) : (
-								<div className="aspect-[148/94] rounded-xl border border-dashed border-fd-border" />
+								<div>
+									<div className="opacity-45">
+										<ThemeWindow colors={mapleDark.colors} fit />
+									</div>
+									<p className="small mt-3 text-fd-muted-foreground">Drop a file to see it here.</p>
+								</div>
 							)}
 
 							{outcome && 'dry' in outcome && (
@@ -327,12 +327,12 @@ function Submit() {
 									{Object.entries(outcome.files).map(([path, text]) => (
 										<details key={path}>
 											<summary className="cursor-pointer"><code>{path}</code></summary>
-											<pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-fd-border p-2.5 text-xs">{text}</pre>
+											<pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-fd-secondary p-2.5 text-xs">{text}</pre>
 										</details>
 									))}
 									<details open>
 										<summary className="cursor-pointer">Description</summary>
-										<pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-fd-border p-2.5 text-xs">{outcome.body}</pre>
+										<pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-fd-secondary p-2.5 text-xs">{outcome.body}</pre>
 									</details>
 								</div>
 							)}
@@ -345,5 +345,32 @@ function Submit() {
 				</p>
 			</main>
 		</SiteLayout>
+	);
+}
+
+/** Maple's own dark theme, shown faded until a file is read. */
+const mapleDark = variant('maple-dark', { name: 'Maple dark', author: 'Maple', version: 1, theme: {} });
+
+/** The dropped theme in the Maple window, with one chip per variant to switch between them. */
+function Preview({ variants, shown, onShow }: { variants: ThemeVariant[]; shown: number; onShow: (index: number) => void }) {
+	return (
+		<div className="flex flex-col gap-3">
+			<ThemeWindow colors={variants[shown].colors} fit />
+			{variants.length > 1 && (
+				<div className="flex flex-wrap gap-2" role="group" aria-label="Variant shown">
+					{variants.map((v, i) => (
+						<button
+							key={v.id}
+							type="button"
+							aria-pressed={i === shown}
+							onClick={() => onShow(i)}
+							className={`submit-chip small h-9 rounded-full px-4 font-semibold ${i === shown ? 'bg-fd-foreground text-fd-background' : 'bg-fd-secondary'}`}
+						>
+							{v.name}
+						</button>
+					))}
+				</div>
+			)}
+		</div>
 	);
 }

@@ -34,8 +34,8 @@ export function ThemeWindow({ colors, fit }: { colors: Record<string, string>; f
 					<div className="flex items-center gap-[1.2em]">
 						<div className="size-[5em] shrink-0 rounded-md" style={{ background: c.muted }} />
 						<div className="flex min-w-0 flex-col gap-[0.3em]">
-							<b className="text-[1.5em]">Nocturnes and airs</b>
-							<span style={{ color: c.muted_foreground }}>Album, 12 songs</span>
+							<b className="text-[1.5em]">Focus</b>
+							<span style={{ color: c.muted_foreground }}>Playlist, 12 songs</span>
 							<span className="mt-[0.4em] w-fit rounded-full px-[1.2em] py-[0.4em]" style={{ background: c.primary, color: c.primary_foreground }}>Play</span>
 						</div>
 					</div>
@@ -63,7 +63,7 @@ export function ThemeWindow({ colors, fit }: { colors: Record<string, string>; f
 				</div>
 			</div>
 			<div className="flex items-center gap-[1.2em] px-[1.4em] py-[0.9em]" style={{ background: c.popover, color: c.popover_foreground, borderTop: `1px solid ${c.border}` }}>
-				<span className="w-[12em] truncate">Clair de lune</span>
+				<span className="w-[12em] truncate">Paper Boats</span>
 				<div className="h-[0.35em] flex-1 rounded-full" style={{ background: c.muted }}>
 					<div className="h-full w-[38%] rounded-full" style={{ background: c.progress_bar }} />
 				</div>
