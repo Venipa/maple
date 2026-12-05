@@ -253,7 +253,7 @@ impl Remote {
     }
 
     /// The cover to publish: the album art `Cover` resolves once it arrives, the thumbnail the
-    /// track carries until then. Spotify ships a 64px thumbnail with a track, which is plenty
+    /// track carries until then. A track's own thumbnail can be as small as 64px, which is plenty
     /// for a list row and blurry in a desktop widget that draws it several times that size.
     fn artwork_url<'a>(&self, track: &'a Track, cx: &'a App) -> Option<&'a str> {
         track

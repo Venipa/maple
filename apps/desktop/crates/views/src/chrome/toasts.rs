@@ -364,13 +364,13 @@ impl ToastStack {
                     .or_else(|| toast.note.as_ref().map(|key| i18n::lookup(key, None))),
                 Toast::detail,
             )
-            .when_some(toast.action.as_ref(), |card, action| {
-                match (&action.url, &action.target) {
-                    (Some(_), _) => card.action_icon("icons/square-arrow-out-up-right.svg"),
-                    (None, Some(_)) => card.action_icon("icons/external-link.svg"),
-                    (None, None) => card,
-                }
-            })
+            .when(
+                toast
+                    .action
+                    .as_ref()
+                    .is_some_and(|action| action.target.is_some()),
+                |card| card.action_icon("icons/external-link.svg"),
+            )
             .map(|card| match toast.outcome {
                 Outcome::Plain => card,
                 Outcome::Done => card.icon("icons/circle-check.svg"),
@@ -438,9 +438,6 @@ impl ToastStack {
                 action.run(cx);
                 if let Some(target) = action.target.clone() {
                     navigate(destination(target), cx);
-                }
-                if let Some(url) = &action.url {
-                    cx.open_url(url);
                 }
                 toasts.update(cx, |this, cx| this.dismiss(id, cx));
             }),

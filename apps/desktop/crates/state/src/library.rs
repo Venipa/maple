@@ -8,8 +8,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gpui::{App, Context, Entity, SharedString, Task};
 use music::{
-    Album, Arrival, Catalog, ImportedPlaylist, MediaKind, MusicApi, Page, Pages, Playlist,
-    SavedArtist, Shape, Track,
+    Album, Arrival, Catalog, ImportedPlaylist, MusicApi, Page, Pages, Playlist, SavedArtist, Shape,
+    Track,
 };
 use tokio::sync::{Semaphore, oneshot};
 
@@ -443,16 +443,14 @@ enum Gone {
     SavedTrack(Track),
     SavedAlbum(Album),
     SavedArtist(SavedArtist),
-    LibraryTrack(Track),
-    LibraryAlbum(Album),
     Playlist(Playlist),
 }
 
 impl Gone {
     fn id(&self) -> Option<&str> {
         match self {
-            Self::SavedTrack(track) | Self::LibraryTrack(track) => track.id.as_deref(),
-            Self::SavedAlbum(album) | Self::LibraryAlbum(album) => Some(&album.id),
+            Self::SavedTrack(track) => track.id.as_deref(),
+            Self::SavedAlbum(album) => Some(&album.id),
             Self::SavedArtist(artist) => Some(&artist.id),
             Self::Playlist(playlist) => Some(&playlist.id),
         }
@@ -460,8 +458,8 @@ impl Gone {
 
     fn title(&self) -> &str {
         match self {
-            Self::SavedTrack(track) | Self::LibraryTrack(track) => &track.name,
-            Self::SavedAlbum(album) | Self::LibraryAlbum(album) => &album.name,
+            Self::SavedTrack(track) => &track.name,
+            Self::SavedAlbum(album) => &album.name,
             Self::SavedArtist(artist) => &artist.name,
             Self::Playlist(playlist) => &playlist.name,
         }
@@ -470,23 +468,11 @@ impl Gone {
     fn target(&self) -> Option<Target> {
         let id = SharedString::from(self.id()?.to_owned());
         Some(match self {
-            Self::SavedTrack(_) | Self::LibraryTrack(_) => Target::Song(id),
-            Self::SavedAlbum(_) | Self::LibraryAlbum(_) => Target::Album(id),
+            Self::SavedTrack(_) => Target::Song(id),
+            Self::SavedAlbum(_) => Target::Album(id),
             Self::SavedArtist(_) => Target::Artist(id),
             Self::Playlist(_) => Target::Playlist(id),
         })
-    }
-
-    /// Which family's toast reports this removal.
-    fn family(&self) -> Family {
-        match self {
-            Self::SavedTrack(_) => Family::SavedTracks,
-            Self::SavedAlbum(_) => Family::SavedAlbums,
-            Self::SavedArtist(_) => Family::SavedArtists,
-            Self::LibraryTrack(_) => Family::LibraryTracks,
-            Self::LibraryAlbum(_) => Family::LibraryAlbums,
-            Self::Playlist(_) => Family::Playlists,
-        }
     }
 }
 
@@ -504,8 +490,6 @@ enum Family {
     SavedTracks,
     SavedAlbums,
     SavedArtists,
-    LibraryTracks,
-    LibraryAlbums,
     Playlists,
 }
 
@@ -517,9 +501,7 @@ impl Family {
                 Self::SavedTracks | Self::SavedAlbums | Self::SavedArtists => {
                     "toast-favorite-removed"
                 }
-                Self::LibraryTracks | Self::LibraryAlbums | Self::Playlists => {
-                    "toast-library-removed-one"
-                }
+                Self::Playlists => "toast-library-removed-one",
             };
             return Toast::new(Outcome::Done, key)
                 .name(removed.gone.title().to_owned())
@@ -529,8 +511,6 @@ impl Family {
             Self::SavedTracks => "toast-favorite-songs-removed",
             Self::SavedAlbums => "toast-favorite-albums-removed",
             Self::SavedArtists => "toast-favorite-artists-removed",
-            Self::LibraryTracks => "toast-library-songs-removed",
-            Self::LibraryAlbums => "toast-library-albums-removed",
             Self::Playlists => "toast-playlists-removed",
         };
         Toast::new(Outcome::Done, key).count(gone.len())
@@ -773,10 +753,7 @@ impl Library {
                 let succeeded = result.is_ok();
                 S::requests(this).remove(&answered);
                 let gone = match result {
-                    Ok(()) if saved => {
-                        S::admit(this, item, cx);
-                        None
-                    }
+                    Ok(()) if saved => None,
                     Ok(()) => previous.map(S::gone),
                     Err(error) => {
                         let name = match &previous {
@@ -928,12 +905,6 @@ impl Library {
                 Gone::SavedTrack(track) => self.resave(track, cx),
                 Gone::SavedAlbum(album) => self.resave(album, cx),
                 Gone::SavedArtist(artist) => self.resave(artist, cx),
-                Gone::LibraryTrack(track) if !self.in_library(&id) => {
-                    self.set_track_in_library(track, true, cx)
-                }
-                Gone::LibraryAlbum(album) if !self.in_library(&id) => {
-                    self.set_album_in_library(album, true, cx)
-                }
                 Gone::Playlist(playlist) if self.playlist(&id).is_none() => {
                     playlists.push(playlist)
                 }
@@ -962,9 +933,6 @@ trait Savable: Clone + Send + Sized + 'static {
     fn saved_now(library: &Library, id: &str) -> Option<Self>;
     fn requests(library: &mut Library) -> &mut HashMap<String, Task<()>>;
     fn hold(library: &mut Library, item: Self, saved: bool);
-    /// What else the shelf does once the provider has agreed to the favorite. Nothing for
-    /// most kinds.
-    fn admit(_library: &mut Library, _item: Self, _cx: &mut Context<Library>) {}
     fn ask(
         client: Arc<dyn MusicApi>,
         id: String,
@@ -1015,28 +983,6 @@ impl Savable for Track {
 
     fn hold(library: &mut Library, item: Self, saved: bool) {
         library.set_saved(item, saved);
-    }
-
-    /// Puts the track onto the shelf's own pages where the library is a set apart from the
-    /// favorites. Apple Music, the one such provider, adds a favorited song to the library
-    /// itself, so the Songs page lists it without a reload, at the end Apple will list it.
-    fn admit(library: &mut Library, track: Self, cx: &mut Context<Library>) {
-        let Some(id) = track.id.clone() else {
-            return;
-        };
-        let shelf = Shelf::of(&id);
-        if !library.session.read(cx).shape_of(shelf).editable() {
-            return;
-        }
-        let held = library.held_mut(shelf);
-        let arrival = held.arrival.unwrap_or(Arrival::NewestFirst);
-        let Some(ready) = held.ready_mut() else {
-            return;
-        };
-        if ready.tracks.iter().any(|known| known.id == track.id) {
-            return;
-        }
-        arrival.admit(&mut ready.tracks, track);
     }
 
     async fn ask(client: Arc<dyn MusicApi>, id: String, saved: bool) -> anyhow::Result<()> {
@@ -1294,8 +1240,6 @@ pub struct Library {
     pending: HashMap<String, Task<()>>,
     pending_albums: HashMap<String, Task<()>>,
     pending_artists: HashMap<String, Task<()>>,
-    /// Tracks and albums on their way into or out of the provider's own library, by id.
-    pending_library: HashMap<String, Task<()>>,
     contents: HashMap<String, HashSet<String>>,
     hidden_local_tracks: HashSet<String>,
     reading: HashMap<String, Task<()>>,
@@ -1393,7 +1337,6 @@ impl Library {
                 this.pending.clear();
                 this.pending_albums.clear();
                 this.pending_artists.clear();
-                this.pending_library.clear();
                 this.held_mut(Shelf::Streaming).clear(Shape::Saved);
                 cx.notify();
             }
@@ -1439,7 +1382,6 @@ impl Library {
             pending: HashMap::new(),
             pending_albums: HashMap::new(),
             pending_artists: HashMap::new(),
-            pending_library: HashMap::new(),
             contents: HashMap::new(),
             hidden_local_tracks: HashSet::new(),
             reading: HashMap::new(),
@@ -1958,134 +1900,6 @@ impl Library {
             }
             self.toggle_saved(track, !saved, None, cx);
         }
-    }
-
-    /// Whether a track or album is in the shelf's own library, apart from its favorites. Only
-    /// a `Catalog::Editable` provider draws the distinction, and there the pages list the
-    /// library, so this is what they list.
-    pub fn in_library(&self, id: &str) -> bool {
-        let state = &self.held(Shelf::of(id)).state;
-        state
-            .tracks()
-            .iter()
-            .any(|track| track.id.as_deref() == Some(id))
-            || state.albums().iter().any(|album| album.id == id)
-    }
-
-    pub fn pending_library(&self, id: &str) -> bool {
-        self.pending_library.contains_key(id)
-    }
-
-    pub fn set_track_in_library(
-        &mut self,
-        mut track: Track,
-        present: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let gone = Gone::LibraryTrack(track.clone());
-        let arrival = track
-            .id
-            .as_deref()
-            .and_then(|id| self.held(Shelf::of(id)).arrival)
-            .unwrap_or(Arrival::NewestFirst);
-        track.stamp_added();
-        self.set_in_library(MediaKind::Track, present, gone, cx, move |this, shelf| {
-            if let Some(ready) = this.held_mut(shelf).ready_mut() {
-                ready.tracks.retain(|known| known.id != track.id);
-                if present {
-                    arrival.admit(&mut ready.tracks, track);
-                    return;
-                }
-            }
-            if !present {
-                this.set_saved(track, false);
-            }
-        });
-    }
-
-    pub fn set_album_in_library(
-        &mut self,
-        mut album: Album,
-        present: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let gone = Gone::LibraryAlbum(album.clone());
-        album.stamp_added();
-        self.set_in_library(MediaKind::Album, present, gone, cx, move |this, shelf| {
-            if let Some(ready) = this.held_mut(shelf).ready_mut() {
-                ready.albums.retain(|known| known.id != album.id);
-                if present {
-                    ready.albums.insert(0, album);
-                    return;
-                }
-            }
-            if !present {
-                this.set_album_saved(album, false);
-            }
-        });
-    }
-
-    /// Asks the provider to put one item into its library or take it out, and applies
-    /// `place` once it agrees, so the shelf's pages follow without a reload. A favorite on a
-    /// `Catalog::Editable` provider is a mark on the library item, so `place` also drops the
-    /// favorite of an item that left. A second ask about the same item while the first is out
-    /// is dropped. A removal is reported with an Undo that puts `gone` back, and removals in the
-    /// same turn share one toast.
-    fn set_in_library(
-        &mut self,
-        kind: MediaKind,
-        present: bool,
-        gone: Gone,
-        cx: &mut Context<Self>,
-        place: impl FnOnce(&mut Self, Shelf) + 'static,
-    ) {
-        let Some(id) = gone.id().map(str::to_owned) else {
-            return;
-        };
-        let name = gone.title().to_owned();
-        if self.pending_library.contains_key(&id) {
-            return;
-        }
-        let shelf = Shelf::of(&id);
-        let Some(client) = self.session.read(cx).client_of(shelf) else {
-            return;
-        };
-        let sweep = (!present).then(|| self.gather(gone.family(), cx));
-        let asked = id.clone();
-
-        let answered = id.clone();
-        let io = self.io.clone();
-        let task = cx.spawn(async move |this, cx| {
-            let result =
-                join(io.spawn(async move { client.set_in_library(kind, &asked, present).await }))
-                    .await;
-            this.update(cx, |this, cx| {
-                this.pending_library.remove(&answered);
-                match result {
-                    Ok(()) => {
-                        place(this, shelf);
-                        match sweep {
-                            Some(sweep) => this.answer(sweep, Some(gone), cx),
-                            None => Toasts::show(Outcome::Done, "toast-library-added", cx),
-                        }
-                    }
-                    Err(error) => {
-                        if let Some(sweep) = sweep {
-                            this.answer(sweep, None, cx);
-                        }
-                        log::warn!("library: cannot change the library: {error:#}");
-                        let failed = match present {
-                            true => "toast-library-add-failed",
-                            false => "toast-library-remove-failed",
-                        };
-                        Toasts::linked(Outcome::Failed, failed, name, None, cx);
-                    }
-                }
-                cx.notify();
-            })
-            .ok();
-        });
-        self.pending_library.insert(id, task);
     }
 
     pub fn saved_album(&self, album_id: &str) -> bool {

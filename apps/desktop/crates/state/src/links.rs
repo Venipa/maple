@@ -268,7 +268,7 @@ mod tests {
             assert!(is_own_link(link), "{link}");
         }
         for link in [
-            "maple://open?url=https%3A%2F%2Fopen.spotify.com%2Ftrack%2Fabc",
+            "maple://open?url=https%3A%2F%2Fmusic.youtube.com%2Fwatch%3Fv%3Dabc",
             "maple://theme/abc",
             "maple:open",
         ] {

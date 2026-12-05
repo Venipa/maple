@@ -512,7 +512,7 @@ impl ItemMenu {
                 ),
             ),
         };
-        let tiles = track_tiles(tracks, &ids, shelf, imported, pinnable, cx);
+        let tiles = track_tiles(tracks, &ids, imported, pinnable, cx);
 
         sections(
             item_shell("track-context-menu", tiles)
@@ -657,8 +657,7 @@ impl Tile {
 
 impl FluentBuilder for Tile {}
 
-/// The row of toggles on top of an item menu: the favorite, the library where it is apart from
-/// the favorites, the download and the pin. The tiles share the row evenly, only a tile that is on
+/// The row of toggles on top of an item menu: the favorite, the download and the pin. The tiles share the row evenly, only a tile that is on
 /// has a fill, and they leave the menu open when picked.
 #[derive(IntoElement)]
 struct Tiles(Vec<Tile>);
@@ -768,18 +767,15 @@ fn heart_tile(saved: bool) -> Tile {
 }
 
 /// The tiles of a track menu. Several tracks are favorited unless every one of them is already,
-/// in which case they are all taken out, and the library and download tiles work the same way.
+/// in which case they are all taken out, and the download tile works the same way.
 fn track_tiles(
     tracks: &[Track],
     ids: &[String],
-    shelf: Shelf,
     imported: bool,
     pin: Option<Pin>,
     cx: &App,
 ) -> Vec<Tile> {
-    let maple = Maple::global(cx);
-    let library = maple.library.clone();
-    let editable = maple.session.read(cx).shape_of(shelf).editable();
+    let library = Maple::global(cx).library.clone();
     let state = library.read(cx);
     let actionable = |pending: fn(&Library, &str) -> bool| -> Vec<Track> {
         tracks
@@ -818,34 +814,12 @@ fn track_tiles(
         })
     });
 
-    let shelved = editable.then(|| {
-        let held = actionable(Library::pending_library);
-        let present = every(Library::in_library);
-        Tile::new("tile-library", "icons/library-big.svg", "menu-save-library")
-            .active(present)
-            .when(!held.is_empty(), |tile| {
-                let library = library.clone();
-                tile.on_click(move |_, cx| {
-                    library.update(cx, |library, cx| {
-                        for track in held.clone() {
-                            let there =
-                                track.id.as_deref().is_some_and(|id| library.in_library(id));
-                            if there == present {
-                                library.set_track_in_library(track, !present, cx);
-                            }
-                        }
-                    });
-                })
-            })
-    });
-
     let download = (!ids.is_empty() && !imported)
         .then(|| track_download_tile(tracks, ids, cx))
         .flatten();
 
     [heart]
         .into_iter()
-        .chain(shelved)
         .chain(download)
         .chain(pin.map(|pin| pin_tile(pin, cx)))
         .collect()
@@ -963,12 +937,9 @@ fn set_download_tile(saved: Saved, cx: &App) -> Option<Tile> {
     ))
 }
 
-/// The tiles of an album menu: the favorite, the library where it is apart from the favorites,
-/// the download and the pin.
+/// The tiles of an album menu: the favorite, the download and the pin.
 fn album_tiles(album: &Album, cx: &App) -> Vec<Tile> {
-    let maple = Maple::global(cx);
-    let library = maple.library.clone();
-    let state = library.read(cx);
+    let state = Maple::global(cx).library.read(cx);
     let saved = state.saved_album(&album.id);
     let heart = heart_tile(saved).when(!state.pending_album(&album.id), |tile| {
         let album = album.clone();
@@ -978,29 +949,8 @@ fn album_tiles(album: &Album, cx: &App) -> Vec<Tile> {
         })
     });
 
-    let editable = maple
-        .session
-        .read(cx)
-        .shape_of(Shelf::of(&album.id))
-        .editable();
-    let shelved = editable.then(|| {
-        let present = state.in_library(&album.id);
-        Tile::new("tile-library", "icons/library-big.svg", "menu-save-library")
-            .active(present)
-            .when(!state.pending_library(&album.id), |tile| {
-                let album = album.clone();
-                let library = library.clone();
-                tile.on_click(move |_, cx| {
-                    library.update(cx, |library, cx| {
-                        library.set_album_in_library(album.clone(), !present, cx)
-                    });
-                })
-            })
-    });
-
     [heart]
         .into_iter()
-        .chain(shelved)
         .chain(set_download_tile(Saved::Album(album.clone()), cx))
         .chain(album.pin().map(|pin| pin_tile(pin, cx)))
         .collect()

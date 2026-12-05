@@ -263,13 +263,6 @@ pub trait MusicApi: Send + Sync {
     async fn delete_playlist(&self, playlist_id: &str) -> Result<()>;
     async fn remove_playlist_from_library(&self, playlist_id: &str) -> Result<()>;
     async fn add_playlist_to_library(&self, playlist_id: &str) -> Result<()>;
-
-    /// Puts a track or an album into the listener's library, or takes it out, on a provider
-    /// whose library is apart from its favorites. Only a `Catalog::Editable` provider
-    /// answers. An artist is never added: a library artist is one whose music is there.
-    async fn set_in_library(&self, _kind: MediaKind, _id: &str, _present: bool) -> Result<()> {
-        anyhow::bail!("this provider has no library apart from its favorites")
-    }
     async fn set_playlist_public(&self, playlist_id: &str, public: bool) -> Result<()>;
 
     /// Replaces a playlist's cover with `image`, the bytes of a picture in any format
@@ -888,12 +881,6 @@ impl Shape {
     pub fn is_catalog(self) -> bool {
         matches!(self, Self::Catalog(_))
     }
-
-    /// Whether the listener can put things into the library and take them out, apart from
-    /// favoriting them.
-    pub fn editable(self) -> bool {
-        self == Self::Catalog(Catalog::Editable)
-    }
 }
 
 /// Whether the listener can change what a catalog holds.
@@ -902,10 +889,6 @@ pub enum Catalog {
     /// Everything the provider has, which changes only with the files behind it, as with local
     /// files and a self-hosted server.
     Fixed,
-    /// A set the listener picked out of a bigger catalog, which tracks and albums are put into
-    /// and taken out of through `set_in_library`, as on Apple Music. A favorite is a mark on a
-    /// library item, so taking an item out of the library takes its favorite with it.
-    Editable,
 }
 
 /// What a provider can do beyond listing and playing, so a control it has no answer for is
