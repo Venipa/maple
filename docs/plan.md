@@ -244,4 +244,119 @@ Open (owner): update signing keypair → secret `MAPLE_UPDATE_SIGNING_KEY` + var
 
 ## Website: Fumadocs on TanStack Start (owner 2026-12-05)
 
-Owner picks: **replace apps/web** (landing, docs, changelog, FAQ, themes gallery + worker ported), **TanStack Start**, release fetcher: **browser → GitHub API directly**, picking the right file for the visitor's OS and CPU, falling back to the releases page. Landing preview round: `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-landing.html` (design-taste-frontend draw: dark-room / loud-flat-poster / pinned-poster / dense-tiles, palette kept from `ui::Brand`). Status: waiting on picks.
+Owner picks: **replace apps/web** (landing, docs, changelog, FAQ, themes gallery + worker ported), **TanStack Start**, release fetcher: **browser → GitHub API directly**, picking the right file for the visitor's OS and CPU, falling back to the releases page. Landing preview round: `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-landing.html` (design-taste-frontend draw: dark-room / loud-flat-poster / pinned-poster / dense-tiles, palette kept from `ui::Brand`). **Picked 1A 2A 3C**: the dark room (ember-plum field, the live app window is the lit exhibit; lyrics light word by word while a public-domain track plays and the visualizer moves; later sections are lit crops: videos, sessions, themes); one download button filled from the detected OS + CPU with a quiet line of the other files and all releases; light + dark in Maple colours following the system with a toggle (the landing keeps its dark field).
+
+Built on branch `feat/fumadocs-site`, merged to master when the whole site is ported.
+
+| Phase | Status |
+|---|---|
+| S. Scaffold: TanStack Start + Fumadocs in `apps/web`, Cloudflare Worker target, Maple tokens light/dark, header/footer | done | `4f894db` `b5d3c76` |
+| D. Port: 16 docs pages to MDX, changelog from `apps/desktop/CHANGELOG.md`, FAQ, themes gallery + submit + durable objects, search | done (docs, changelog, faq, themes, submit, worker paths, theme workflows). Open: `/themes/shot` and the theme preview render a stand-in window, so `theme-shots.yml` is disabled until the landing app mock is wired in | `905a2ce` `1011712` `8068001` `31486bd` `3aa11a7` |
+| L. Landing 1A + release fetcher 2A (dev: GitHub answers cached on disk ~1 h via a dev-only server route, owner request; prod: browser → api.github.com) (taste-skill gate: lint + inspect at 1440/768/390) | done (code) | `3d1e9c2` `01d2dad`; lint 0 FAIL, inspect 0 FAIL at 1440/768/390 on the production build; open: play-while-listening and the live GitHub answer need a manual check (the repo returns 404 for releases/latest until a release is published) |
+| T. Type and frame pass on docs, changelog, FAQ, themes | done, superseded by O | `b60870e` |
+| O. Overhaul: drop every Sonora asset, Maple's own look (see below) | in progress | |
+| R2. Refine round 2 (see below) | in progress | |
+| M. Merge: delete the Svelte site, CI web job, deploy check | open |
+
+### Overhaul (owner picks 2026-12-05, mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-overhaul.html`)
+
+Owner: "dont reuse sonora assets, use ours". The site was rebranded from the Sonora site, so its cream/plum palette, composer covers and portraits, mosaics, `spectrum.bin`, and the Satie audio, clip and photos all go. Maple's own: the mark and its colours (#ff8a65 #ffb38a #ffd3c2 #e2483f), the app's dark/light themes from `crates/ui/src/theme.rs`, Inter, the lucide icons, the bundled themes in `apps/desktop/assets/themes`, the empty-cover tile, and the timings in `crates/ui/src/motion.rs`.
+
+**Picked 1A 2B 3A 4B 5B:**
+
+| Row | Pick | Status |
+|---|---|---|
+| 1 Colours | A: the app's own black (#0a0a0a / #171717 / #262626, ink #fafafa), with coral from the mark as the only accent; light mode uses the app's light theme | site tokens done `bde08bb`; landing done `764256e` |
+| 2 First screen | B: a real capture of Maple, full width, under a one-line headline. Captures come from the owner (`public/shots/<theme>.webp`); until they exist, the drawn window stands in | done `764256e` (list in `landing/shots.ts`, all null until captures land) |
+| 3 Live thing | A: theme chips under the hero apply the bundled themes (real JSON values), crossfading the capture per theme in 200ms; replaces the Satie player | done `764256e` |
+| 4 Docs, changelog, FAQ | B: one centred reading column (about 68 characters), 48px title, small sticky index on the right | done `bde08bb` (themes gallery keeps the wide frame; dark code blocks use vesper instead of the violet default) |
+| 5 Motion | B: the app's timings: 110ms press at scale 0.97, 200ms colour and theme swaps, section parts rising 10px at 0/60/130/210ms with ease-out-quint once, reduced-motion fallback | done `764256e` |
+
+### Refine round 2 (owner picks 2026-12-05, mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-overhaul-v2.html`)
+
+Picked **2A 3B 4B 5B**; row 1 (covers) not picked, so the empty-cover tiles stay. Owner also asked: theme installs open `maple://download/theme?url=<id>` so Maple downloads the theme itself.
+
+| Item | Pick | Status |
+|---|---|---|
+| Theme download link | `maple://download/theme?url=<id>`: the app fetches `https://v2.youtube-music.app/api/theme/<id>` (id checked, 256 KiB cap, 15 s timeout) and shows the install question; the site serves each theme's file or family JSON at `/api/theme/<id>`. Submissions keep the full `maple://theme/` link so reviewers can try a theme before it is merged | done `f5e792d` `b9a8c05` |
+| 2 Download on the first screen | A: the button sits under the sentence; the header's Download is hidden on the landing until the hero scrolls away (its space reserved, 200ms fade) | done `8299aec` |
+| 3 Section grounds | B: black throughout, themes band on #171717, "Three steps to a first song" on a full coral field with black ink and a black Download button | done `8299aec` |
+| 4 Themes gallery | B: two large previews per row, no card boxes, name and author under each; Install and Download in the preview dialog and on hover/focus | done `5cdb9a6` |
+| 5 Footer | B: the mark beside the wordmark across the full width | done `8299aec` |
+
+### Refine round 3 (owner picks 2026-12-05, mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-overhaul-v3.html`)
+
+Picked **1B 2B 3B 4B**.
+
+| Row | Pick | Status |
+|---|---|---|
+| 1 Docs frame | B: the site header over the docs (fumadocs notebook layout, nav on top), the sidebar holds only the docs tree | done `226cf01` |
+| 2 End of a docs page | B: previous and next on a tone step, page names at heading size with their description | done `226cf01` (`src/components/docs/page-footer.tsx`) |
+| 3 Submitting a theme | B: tone-step fields, no dashed lines; live preview of the Maple window beside the form, faded Maple dark until a file drops, one chip per variant | done `5e84650` |
+| 4 Page not found | B: "This page isn't in your library." with the empty-cover tile, a focused search that opens the docs search, Docs / Themes / Home | done `226cf01` |
+
+### Refine round 4 (owner picks 2026-12-05, mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-overhaul-v4.html`)
+
+Picked **1B 2B 3B**.
+
+| Row | Pick | Status |
+|---|---|---|
+| 1 Landing header | B: the same fumadocs header as every page (search, toggle); Download joins it once the hero button scrolls away. The header keeps dark tokens on the always-dark landing | done `42b7ef0` |
+| 2 Library section | B: a music-folder pane (`D:\Music`) beside the list, every song chipped Your files / YouTube Music | done `42b7ef0` |
+| 3 Sessions panel | B: the panel straight on the page ground, no outer box | done `42b7ef0` |
+| Fonts | Self-host Inter: `@fontsource-variable/inter` 5.3.0 on the web (owner approved); the desktop keeps its own `.ttf` files | done `4013865` |
+
+### Refine round 5 (owner picks 2026-12-05, mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-overhaul-v6.html`; the first draft `site-overhaul-v5.html` was rejected as too close to the old design)
+
+Picked **1A 2A**.
+
+| Row | Pick | Status |
+|---|---|---|
+| 1 Hero | A: the page is the player. The mark as the cover, the headline as the title, a full-width seek bar on the page's scroll timeline (elapsed time kept by a small rAF script), Download as the play button. The mockup's "Now playing" label was left out (no eyebrows) | done `9dfc318` |
+| 2 Navbar | A: floating #171717 island, 64rem wide, 8px from the top, 14px corners concentric with 8px controls; search as an icon; Download at its end on every page (latest release off the landing). Docs island reordered to match | done `7a06a6f` |
+
+### Landing flow round 6 (owner picks 2026-12-05, mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-landing-flow.html`)
+
+Owner: round 5 "looks bad, player doesn't look like a player, navbar not animated". Picked **1A 2A+2C 3B**.
+
+| Row | Pick | Status |
+|---|---|---|
+| 1 First screen | A: the page is a queue. Maple's real player bar docked at the bottom of the landing; each section is a track (title, "n of 7"), seek = place in the page, previous/next jump sections, Download on the right. Hero = big headline + sentence + Download over the app window | done |
+| 2 Navbar motion | A: plain bar at the top that settles into the island once scrolled (background layer, transform/opacity), plus C: a chip that follows the pointer over the links and rests on the current page | done |
+| 3 Between sections | B: alternating full-bleed #0a0a0a / #171717 fields, 19px running text in full ink, one section rhythm, pictures revealed with a clip as they arrive | done |
+
+### Scrollbars round 7 (owner picks 2026-12-05, mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-scrollbars.html`)
+
+Owner: "use scrollarea for everything instead of native overflow". Picked **1A 2**.
+
+| Row | Pick | Status |
+|---|---|---|
+| 1 Thumb | A: Maple's own bar (6px pill, 4px inset, no rail, hidden at rest, 35% on hover or scroll, lingers 2s, 55% under the pointer) | done `759ff29` |
+| 2 Where | docs code blocks and tables, landing nord.json, submit page boxes, Fumadocs sidebar; Fumadocs' native-only boxes (search list, popovers, code tabs) get a thin bar hidden until hover | done `759ff29` |
+
+## App title bar modes, round 8 (owner picks 2026-12-05: 1B 2B 3B 4B)
+
+Mockup: `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\app-topbar.html`.
+Owner note on 1B: drop the left sidebar toggle. Built as: hidden while the full sidebar shows; it
+still appears when the sidebar is closed, folded to the rail or pushed out by a narrow window,
+since it is then the only way back.
+
+| Item | Status |
+|------|--------|
+| 1B sidebar runs to the top: bar's left segment carries the sidebar's colour and edge, no rule under the bar | done (`chrome/title_bar.rs`, `SidebarLeft::column`) |
+| 2B player mode: close chevron + "Playing from", tabs in the bar, search icon + fold toggle, see-through bar | done (`chrome/title_bar.rs`, `expanded::tabs`) |
+| 3B settings mode: Done + "Settings", settings search, nothing else; rail's "Back to music" row removed | done |
+| 4B controls fade in from 4px below, 200ms ease-out, per mode; reduced motion skips it | done, without the outgoing fade and blur (GPUI draws one mode at a time) |
+| Manual checks (owner): player mode, settings mode, narrow window toggle, macOS traffic lights over the sidebar top | open |
+
+## UX review fixes (owner 2026-12-05: fix all 31 except 17, page cache)
+
+Debug builds no longer ask GitHub for updates (`7cdf286`).
+
+| Lane | Findings | Status |
+|------|----------|--------|
+| chrome/router/keys (Sonnet) | 1 bar overflow, 2 right panel in settings, 5 ToggleSidebar action, 6 stale "Playing from", 7 fade only on tabs, 8 leave_settings loop, 13 Escape with open menu, 23 seek in tables, 28 downloads in all modes, 31a session join toast | done |
+| ui primitives (Sonnet) | 14 modal focus, 15 button focus, 16 cover retry, 21 input undo, 22 primary selection, 24 reduced-motion scroll, 26 modal scroll reset, 29 scrollbar NaN, 30 IME keys | done (lead: mouse press keeps focus, menu Escape slot cleared on close) |
+| playback (Opus) | 3 radio top-up retry, 9 cut stream retry, 10 resume on reconnect, 11 adopt preload, 12 stall cancel, 27 preload retry + state save retry | done (lead: no retry for a track joined but not yet heard); open: pause during a stall still waits up to 20s, a cut song reuses the "limiting playback" toast |
+| screens (Sonnet) | 4 empty playlist name, 18 partial loads + error states, 19 history retry, 20 open-folder toasts, 25 confirms, 31b delete counts | done; other locales keep the old one-line delete toast |
+| 17 page cache expiry | dropped by owner (app not open for days) | won't do |

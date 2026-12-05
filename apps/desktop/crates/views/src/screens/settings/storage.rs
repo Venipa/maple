@@ -1,7 +1,7 @@
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, SharedString, div};
 use i18n::t;
-use state::{Maple, Network};
+use state::{Maple, Network, Outcome, Toasts};
 use ui::{ActiveTheme as _, Button};
 
 use super::rows::outward;
@@ -81,13 +81,19 @@ impl SettingsView {
 
         outward("open-downloads", t!("settings-downloads-open"), None, cx)
             .disabled(provider.is_none())
-            .on_click(move |_, _, _| {
+            .on_click(move |_, _, cx| {
                 let Some(provider) = provider else { return };
                 let opened = vault
                     .downloads_of(provider)
                     .and_then(|folder| open::that_detached(folder).map_err(Into::into));
                 if let Err(error) = opened {
                     log::warn!("settings: cannot open the {provider} downloads: {error:#}");
+                    Toasts::about(
+                        Outcome::Failed,
+                        "toast-open-failed",
+                        t!("settings-downloads-open"),
+                        cx,
+                    );
                 }
             })
             .into_any_element()

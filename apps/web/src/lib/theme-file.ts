@@ -101,6 +101,14 @@ export function read(text: string, fail: (reason: string) => never): Canonical {
 }
 
 /**
+ * The theme a link carries, and the file the website serves for a download link: the theme file
+ * itself, or for a family its folder name with every file by name.
+ */
+export function payload(id: string, files: [string | null, Canonical][]): unknown {
+	return files[0][0] === null ? files[0][1] : { family: id, variants: Object.fromEntries(files) };
+}
+
+/**
  * The `maple://theme/` link that carries `files`, the result of `check`. Fails when Maple would
  * refuse the link for its length.
  */
@@ -109,11 +117,9 @@ export function link(
 	files: [string | null, Canonical][],
 	fail: (reason: string) => never
 ): string {
-	const payload =
-		files[0][0] === null ? files[0][1] : { family: id, variants: Object.fromEntries(files) };
 	const link =
 		LINK +
-		base64(bytes(JSON.stringify(payload)))
+		base64(bytes(JSON.stringify(payload(id, files))))
 			.replace(/\+/g, '-')
 			.replace(/\//g, '_')
 			.replace(/=+$/, '');

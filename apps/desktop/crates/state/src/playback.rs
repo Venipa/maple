@@ -5,7 +5,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::Result;
 use futures::future::BoxFuture;
-use gpui::{App, AppContext as _, Context, Entity, EventEmitter, SharedString, Task};
+use gpui::{App, AppContext as _, Context, Entity, EventEmitter, SharedString, Subscription, Task};
 use logic::station::{self, unheard};
 use music::Repeat;
 use music::vault::Vault;
@@ -59,8 +59,8 @@ use crate::queue::{Queue, QueuePlacement};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AppSettings, Equalizer, Io, Network, Outcome, Session, SessionEvent, SessionState, Target,
-    Toast, Toasts,
+    AppSettings, Equalizer, Io, Network, Outcome, Reconnected, Session, SessionEvent, SessionState,
+    Target, Toast, Toasts,
 };
 
 const POSITION_INTERVAL: Duration = Duration::from_millis(500);
@@ -90,6 +90,9 @@ const THROTTLE_WAIT: Duration = Duration::from_secs(2);
 const THROTTLE_CAP: Duration = Duration::from_secs(30);
 /// How many refusals in a row a track is retried through before it is held paused until play.
 const THROTTLE_LIMIT: u8 = 6;
+/// The wait before radio is asked once more for tracks after the queue ran out and the first
+/// ask failed.
+const RADIO_RETRY: Duration = Duration::from_secs(5);
 const RESUME_STEP: Duration = Duration::from_secs(5);
 /// How far one volume notch moves the level, as a share of full volume. The volume wheel and the
 /// volume keys both take it, so the two agree.
@@ -624,6 +627,11 @@ pub struct Playback {
     resume_ready: bool,
     /// Whether playback stopped on a stale session and continues once it reconnects.
     awaiting_reconnect: bool,
+    /// Whether the queue reached a track that needs the network while it was gone, so the held
+    /// track plays once the network is back. A pause or another load clears it.
+    resume_online: bool,
+    /// The subscription to the network coming back, made the first time `resume_online` is set.
+    reconnects: Option<Subscription>,
     /// The position last written to settings for resuming.
     stored: Duration,
     sleep: Option<Sleep>,
@@ -779,6 +787,8 @@ impl Playback {
             pressed: None,
             resume_ready: false,
             awaiting_reconnect: false,
+            resume_online: false,
+            reconnects: None,
             stored: Duration::ZERO,
             sleep: None,
             sleep_task: None,
@@ -978,11 +988,20 @@ impl Playback {
             return self.failed(format!("{} is not available to stream", track.name), cx);
         }
         if let Some(reason) = self.reason(&id, cx) {
+            // The queue moved on by itself, so the listener still wants music: hold the track
+            // and play it once the network is back rather than going quiet for good.
+            if matches!(start, Start::Segue | Start::Retry) {
+                self.track = Some(track.clone());
+                self.hold(at, cx);
+                self.resume_online = true;
+                self.watch_network(cx);
+            }
             return Self::unreachable(reason, start, cx);
         }
         if self.engine_for(&id).is_none() {
             return;
         }
+        self.resume_online = false;
         self.silence_other(&id);
         if !matches!(start, Start::Segue | Start::Retry) {
             self.failures = 0;
@@ -2018,7 +2037,7 @@ impl Playback {
                     .or_else(|| self.track.clone())
                     .filter(|seed| seed.id.as_deref().is_some_and(|id| self.stations(id, cx)));
                 match seed {
-                    Some(seed) => self.extend_radio(&seed, cx),
+                    Some(seed) => self.extend_radio(seed, true, cx),
                     None => self.segue_queue(cx),
                 }
             }
@@ -2031,8 +2050,10 @@ impl Playback {
         self.follow_queue(Start::Segue, cx);
     }
 
-    /// Appends the seed's radio to the queue and moves on, or just moves on if it fails.
-    fn extend_radio(&mut self, seed: &Track, cx: &mut Context<Self>) {
+    /// Appends the seed's radio to the queue and moves on. A failed ask is tried once more after
+    /// `RADIO_RETRY` when `retry` is set; after that the seed is held paused with a toast, so
+    /// play starts it again rather than nothing.
+    fn extend_radio(&mut self, seed: Track, retry: bool, cx: &mut Context<Self>) {
         let Some(id) = seed.id.clone() else {
             return self.next(cx);
         };
@@ -2057,8 +2078,36 @@ impl Playback {
                     this.leave_station();
                     this.follow_queue(Start::Segue, cx);
                 }
-                Ok(_) => log::warn!("playback: radio returned no tracks"),
-                Err(error) => log::warn!("playback: cannot extend radio: {error:#}"),
+                loaded => {
+                    match loaded {
+                        Ok(_) => log::warn!("playback: radio returned no tracks"),
+                        Err(error) => log::warn!("playback: cannot extend radio: {error:#}"),
+                    }
+                    // something else started playing meanwhile
+                    if this.track.is_some() {
+                        return;
+                    }
+                    if retry {
+                        this.fetch = Some(cx.spawn(async move |this, cx| {
+                            cx.background_executor().timer(RADIO_RETRY).await;
+                            this.update(cx, |this, cx| {
+                                if this.track.is_none() {
+                                    this.extend_radio(seed, false, cx);
+                                }
+                            })
+                            .ok();
+                        }));
+                        return;
+                    }
+                    Toasts::about(
+                        Outcome::Failed,
+                        "toast-radio-ran-out",
+                        seed.name.clone(),
+                        cx,
+                    );
+                    this.track = Some(seed);
+                    this.hold(Duration::ZERO, cx);
+                }
             },
             cx,
         ));
@@ -2255,6 +2304,7 @@ impl Playback {
     pub fn pause(&mut self, cx: &mut Context<Self>) {
         self.intent = Intent::Pause;
         self.pressed = Some(Instant::now());
+        self.resume_online = false;
         if let Some(engine) = self.active_engine() {
             engine.pause();
             cx.notify();
@@ -3007,6 +3057,11 @@ impl Playback {
             self.learn_signal(id, track, cx);
             return;
         }
+        // forgotten, so the next position report asks for it again
+        if let BackendEvent::PreloadFailed { id } = event {
+            self.preloaded.take_if(|held| held.id == id);
+            return;
+        }
         if local != self.local_active() {
             return;
         }
@@ -3035,7 +3090,9 @@ impl Playback {
         }
         match event {
             // rebuilt or kept before the filters above
-            BackendEvent::OutputChanged { .. } | BackendEvent::Signal { .. } => {}
+            BackendEvent::OutputChanged { .. }
+            | BackendEvent::Signal { .. }
+            | BackendEvent::PreloadFailed { .. } => {}
             BackendEvent::Unavailable { .. }
             | BackendEvent::Throttled { .. }
             | BackendEvent::Blocked
@@ -3217,6 +3274,7 @@ impl Playback {
             self.seek_target = None;
             self.resume_ready = false;
             self.awaiting_reconnect = false;
+            self.resume_online = false;
             self.stored = Duration::ZERO;
             self.sleep = None;
             self.sleep_task = None;
@@ -3283,6 +3341,24 @@ impl Playback {
         log::warn!("playback: {provider} refuses requests from this network, waiting for play");
         Toasts::about(Outcome::Failed, "toast-network-blocked", provider, cx);
         self.hold(self.position, cx);
+    }
+
+    /// Listens for the network coming back, once, so a track held by `load_from` while it was
+    /// gone plays on as soon as it returns.
+    fn watch_network(&mut self, cx: &mut Context<Self>) {
+        if self.reconnects.is_some() {
+            return;
+        }
+        self.reconnects = Some(cx.subscribe(
+            &Network::global(cx),
+            |this, _, _: &Reconnected, cx| {
+                if !std::mem::take(&mut this.resume_online) || this.track.is_none() {
+                    return;
+                }
+                log::info!("playback: the network is back, playing on");
+                this.resume(cx);
+            },
+        ));
     }
 
     /// Turns down a track that has to be streamed while the network is gone. Whatever plays

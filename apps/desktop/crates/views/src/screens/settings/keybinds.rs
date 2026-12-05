@@ -5,6 +5,8 @@ use gpui::{AnyElement, App, Context, Keystroke, SharedString, Window, div};
 use i18n::t;
 use input::{Section, Shortcut};
 use state::{Outcome, Toasts};
+
+use crate::shared::confirm::{Confirm, Kind};
 use ui::{ActiveTheme as _, Button, Kbd};
 
 use super::{Group, SettingsView, Slot};
@@ -95,9 +97,16 @@ impl SettingsView {
                 .disabled(!changed)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.stop_recording(cx);
-                    this.settings.update(cx, |settings, cx| {
-                        settings.set_keybinds(Default::default(), cx)
-                    });
+                    let settings = this.settings.clone();
+                    Confirm::ask(
+                        Kind::ResetKeybinds,
+                        move |cx| {
+                            settings.update(cx, |settings, cx| {
+                                settings.set_keybinds(Default::default(), cx)
+                            });
+                        },
+                        cx,
+                    );
                 }))
                 .into_any_element(),
         )

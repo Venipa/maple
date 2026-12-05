@@ -5,7 +5,7 @@
 use gpui::{App, Context, Entity, EventEmitter, Task};
 use music::link::{self, Linked};
 
-use crate::settings::{is_own_link, read_theme_link};
+use crate::settings::{download_theme, is_own_link, read_theme_link};
 use crate::{AppSettings, Io, Outcome, Session, SessionState, ThemeOffer, Toasts};
 
 /// A page a link asked for, for the app to navigate to. It never carries a short link.
@@ -23,12 +23,15 @@ struct Waiting {
 /// Opens links to any provider's pages. A link to a provider other than the current
 /// one switches to it when it has an account stored, and opens once that provider is signed in.
 /// A page comes out as an `Opened` event. A theme
-/// link waits in `theme_offer` until the user installs it or turns it down.
+/// link, or a download link once its theme is fetched, waits in `theme_offer` until the user
+/// installs it or turns it down.
 pub struct Links {
     session: Entity<Session>,
     settings: Entity<AppSettings>,
     waiting: Option<Waiting>,
     following: Option<Task<()>>,
+    /// The community theme a download link is fetching.
+    downloading: Option<Task<()>>,
     theme: Option<ThemeOffer>,
 }
 
@@ -47,6 +50,7 @@ impl Links {
             settings,
             waiting: None,
             following: None,
+            downloading: None,
             theme: None,
         }
     }
@@ -83,6 +87,22 @@ impl Links {
             Toasts::show(Outcome::Failed, "toast-link-unreadable", cx);
             return true;
         }
+        if let Some(id) = link::address(text)
+            .filter(|address| {
+                address.scheme() == "maple"
+                    && address
+                        .host_str()
+                        .is_some_and(|host| host.eq_ignore_ascii_case("download"))
+                    && address
+                        .path()
+                        .trim_end_matches('/')
+                        .eq_ignore_ascii_case("/theme")
+            })
+            .and_then(|address| link::query(&address, "url"))
+        {
+            self.download_theme(id, cx);
+            return true;
+        }
         if is_own_link(text) {
             match read_theme_link(text) {
                 Ok(offer) => {
@@ -104,6 +124,32 @@ impl Links {
             linked => self.arrive(slug, linked, cx),
         }
         true
+    }
+
+    /// Fetches the community theme a download link names, then offers it like a theme link.
+    fn download_theme(&mut self, id: String, cx: &mut Context<Self>) {
+        let fetch = Io::global(cx).spawn(async move { download_theme(&id).await });
+        self.downloading = Some(cx.spawn(async move |this, cx| {
+            let downloaded = fetch.await;
+            this.update(cx, |this, cx| {
+                this.downloading = None;
+                match downloaded {
+                    Ok(Ok(offer)) => {
+                        this.theme = Some(offer);
+                        cx.notify();
+                    }
+                    Ok(Err(error)) => {
+                        log::warn!("links: cannot download a theme: {error:#}");
+                        Toasts::show(Outcome::Failed, "toast-theme-download-failed", cx);
+                    }
+                    Err(error) => {
+                        log::warn!("links: theme download stopped: {error:#}");
+                        Toasts::show(Outcome::Failed, "toast-theme-download-failed", cx);
+                    }
+                }
+            })
+            .ok();
+        }));
     }
 
     /// Fetches a short link and opens what its address or its page leads to on `slug`.

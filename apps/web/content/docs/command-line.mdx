@@ -1,0 +1,87 @@
+---
+title: Command line
+description: Controlling Maple from a terminal, a script or a status bar.
+---
+
+Control a running Maple from a terminal, a script or a key binding. The commands are part of the `maple` binary, so there is nothing else to install.
+
+```bash
+maple toggle
+maple current | jq -r .track.title
+maple play -s "What's Up?"
+maple search daft punk --json | jq -r '.[0].link'
+```
+
+A command never starts Maple. With none running it exits with code 3. Run `maple --help` for the full list, or `maple <command> --help` for one command.
+
+## Playback [#playback]
+
+| Command | What it does |
+| --- | --- |
+| `maple play / pause / toggle` | Resume, pause, or switch between the two |
+| `maple next / prev` | Skip to the next song, or go back |
+| `maple seek 50 \| 1:30 \| +10` | Jump to a percent, to a time, or by a number of seconds |
+| `maple volume [N \| +N \| -N]` | Print the volume, set it from 0 to 100, or step it |
+| `maple shuffle [on \| off \| toggle]` | Print or switch shuffle |
+| `maple repeat [off \| all \| one]` | Print or set repeat |
+
+## Queue and search [#queue]
+
+| Command | What it does |
+| --- | --- |
+| `maple play <file or link>...` | Play now, then carry on with the queue |
+| `maple play -s <query>` | Play the best search hit now |
+| `maple add <file or link>...` | Queue after the songs you queued by hand |
+| `maple play-next <file or link>...` | Queue right after the current song |
+| `maple add -s <query>` | Queue the best search hit |
+| `maple search <query> [-n N]` | Search YouTube Music |
+
+## Status and the rest [#status]
+
+| Command | What it does |
+| --- | --- |
+| `maple current` | Print what plays now as JSON |
+| `maple watch [--position]` | Print a line of JSON on every change |
+| `maple session [start \| join CODE \| leave]` | Print, start, join or leave a Session |
+| `maple completions <shell>` | Print a completion script |
+| `maple --version` | Print the version |
+
+## Details [#details]
+
+`-s` picks a song. Add `-t album`, `-t artist` or `-t playlist` for another kind. Quote a query only when it has characters your shell reads, such as `'`, `?` or `&`.
+
+Relative file paths start from the folder you run the command in. If one item fails, nothing is queued.
+
+A step with `seek` fits a key binding, for example in Hyprland:
+
+```ini title="hyprland.conf"
+bind = SUPER, right, exec, maple seek +10
+bind = SUPER, left, exec, maple seek -10
+```
+
+## Scripts and status bars [#scripts]
+
+Add `--json` to any command for one line of JSON. `current` always prints JSON, or `null` when nothing is loaded. It has the state, the song, the position in seconds, the volume as a percent, shuffle, repeat, whether the song is liked and what it plays from.
+
+`watch` prints the same JSON again whenever the song, state, volume, shuffle or repeat changes. `--position` adds a line every second while a song plays.
+
+```bash
+maple watch | jq --unbuffered -r '.track.title // ""'
+```
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Done |
+| 1 | Maple refused the command or didn't answer |
+| 2 | The command line is wrong. Nothing was sent. |
+| 3 | Maple isn't running |
+
+## Shell completions [#completions]
+
+Completions exist for bash, zsh, fish, elvish and PowerShell.
+
+```bash
+maple completions bash > ~/.local/share/bash-completion/completions/maple
+maple completions zsh > "${fpath[1]}/_maple"
+maple completions fish > ~/.config/fish/completions/maple.fish
+```

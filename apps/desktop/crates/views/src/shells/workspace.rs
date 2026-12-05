@@ -157,8 +157,10 @@ impl Shell for Workspace {
             navigation: true,
             sidebar_open: self.sidebar.read(cx).toggled_open(cx),
             sidebar_width: self.sidebar.read(cx).occupied_width(),
+            sidebar_column: self.sidebar.read(cx).column(),
             sidebar_right: Some(sidebar_right),
-            border: true,
+            // The bar and the page are one surface; only the sidebar's edge runs up through it.
+            border: false,
             content,
             transparent: false,
         }
@@ -167,9 +169,10 @@ impl Shell for Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // The right sidebar is paused while the expanded player is open: nothing is drawn or
-        // reserved for it, and its open state comes back when the player closes.
-        let paused = crate::chrome::expanded_shown(cx);
+        // The right sidebar is paused while the expanded player or settings are open: nothing is
+        // drawn or reserved for it, and its open state comes back when they close.
+        let paused =
+            crate::chrome::expanded_shown(cx) || router::trail(cx).read(cx).current().in_settings();
         let right = match paused {
             true => gpui::Pixels::ZERO,
             false => self.sidebar_right.read(cx).occupied_width(window),
@@ -183,7 +186,7 @@ impl Render for Workspace {
         let left = self.sidebar.read(cx).occupied_width();
         let overlay_width = self.sidebar.read(cx).overlay_width();
         Chrome::publish(left, right, reserved, cx);
-        let covered = self.sidebar_right.read(cx).covers_content(window);
+        let covered = !paused && self.sidebar_right.read(cx).covers_content(window);
         let overlay = self.sidebar.read(cx).overlays();
         let bar_height = PlayerBar::height(window, cx);
         let underlap = self.settings.read(cx).player_bar_translucent();
@@ -271,6 +274,9 @@ impl Render for Workspace {
                 }
             })
             .on_action(|_: &Deselect, _, cx| {
+                if ui::menu_open(cx) {
+                    return;
+                }
                 if let Some(table) = shown_listing(cx) {
                     table.deselect(cx);
                     cx.stop_propagation();
@@ -370,7 +376,7 @@ impl Render for Workspace {
                             )
                             .child(self.swipe_cue.clone()),
                     )
-                    .when(!player, |this| this.child(self.sidebar_right.clone()))
+                    .when(!paused, |this| this.child(self.sidebar_right.clone()))
                     .when(overlay, |this| this.child(self.sidebar.clone())),
             )
             .child(

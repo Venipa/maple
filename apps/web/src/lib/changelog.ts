@@ -1,4 +1,4 @@
-import { repo } from '$lib/data/links';
+import { repo } from '@/lib/data/links';
 
 export const source =
 	'https://raw.githubusercontent.com/Venipa/maple/master/apps/desktop/CHANGELOG.md';

@@ -1,0 +1,38 @@
+---
+title: Opening links
+description: Opening music links from search, your browser or another app.
+---
+
+Open a song, album, artist or playlist from its YouTube Music link, or send the current browser page to Maple.
+
+<Callout>Search links, browser handoffs and YouTube handles are coming in the next release.</Callout>
+
+## From search [#search]
+
+Paste a supported music link into Maple's search field. Choose **Open link in Maple** to open the linked page. If you aren't signed in, Maple asks you to sign in first.
+
+Suggestions show the linked item and matches for its title or artist name. Press <kbd>Enter</kbd> or click Search to see full results for that name. The **Open link in Maple** action remains available while metadata loads.
+
+YouTube Music links such as `https://music.youtube.com/channel/UC…` open an artist page. YouTube `/@handle` links also open artist pages after Maple looks up the channel. That lookup needs an internet connection.
+
+## From your browser [#browser]
+
+Create a bookmark named **Open in Maple** and paste the following into its URL field.
+
+```text
+javascript:void(location.href='maple://open?url='+encodeURIComponent(location.href))
+```
+
+Visit a supported music page and click the bookmark. Allow your browser to open Maple when prompted. Maple must be installed with its `maple:` URL handler registered.
+
+Keep the bookmark on your bookmarks bar for quick access. Regular music links still open in your browser. Click the bookmark when you want to send that page to Maple.
+
+## From other apps [#other-apps]
+
+Apps and websites can link to `maple://open?url=<encoded-url>`. Encode the entire music URL with `encodeURIComponent`, including its query parameters.
+
+You can also pass a music URL directly to the [command line](/docs/command-line). This starts Maple if needed or opens the link in the running app.
+
+```bash
+maple "https://music.youtube.com/channel/UCJls2FMEbRYxi28jcuKe2vA"
+```

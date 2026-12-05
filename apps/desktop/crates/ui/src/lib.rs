@@ -102,9 +102,9 @@ pub use info_card::{Fact, InfoCard};
 pub use inline_links::{InlineLink, InlineLinks};
 pub use input::{
     Backspace, BackspaceToStart, BackspaceWord, Copy, Cut, Delete, DeleteToEnd, DeleteWord,
-    Dismiss, End, Home, INPUT_CONTEXT, Input, Left, Paste, Right, SelectAll, SelectEnd, SelectHome,
-    SelectLeft, SelectRight, SelectWordLeft, SelectWordRight, ShowCharacterPalette, Space,
-    WordLeft, WordRight, keep_focus, refresh_primary_paste, single_line,
+    Dismiss, End, Home, INPUT_CONTEXT, Input, Left, Paste, RedoEdit, Right, SelectAll, SelectEnd,
+    SelectHome, SelectLeft, SelectRight, SelectWordLeft, SelectWordRight, ShowCharacterPalette,
+    Space, UndoEdit, WordLeft, WordRight, keep_focus, refresh_primary_paste, single_line,
 };
 pub use kbd::Kbd;
 pub use label::{
@@ -116,9 +116,9 @@ pub use layout::{ALWAYS, MIN_CONTENT, ROOMY, Room, SNUG, VAST, WIDE};
 pub use lazy::Lazy;
 pub use level_meter::LevelMeter;
 pub use linger::{Linger, lingers};
-pub use menu::{MENU_CONTEXT, Menu, MenuItem, MenuSearch, SubmenuState, close_menu};
+pub use menu::{MENU_CONTEXT, Menu, MenuItem, MenuSearch, SubmenuState, close_menu, menu_open};
 pub use metrics::{LEADING, Metrics, Rounding, Text, concentric, snapped, tucked, tucked_in};
-pub use modal::{Modal, corners};
+pub use modal::{DIALOG_CONTEXT, Modal, corners};
 pub use motion::{
     Entrance, Fading, Glow, Glowed, Glowing, HoverFade, Motion, Motioned, PRESS_SCALE,
     PRESS_SCALE_CARD, Pace, Rising, Saver, Springs, Sprung, Stillness, css_ease, css_ease_out,

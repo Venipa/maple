@@ -5,7 +5,6 @@ export { Submissions } from './submit';
 
 /** The parts of the runtime's types this worker uses, since the site does not install them. */
 type Env = SubmitEnv & {
-	ASSETS: { fetch(request: Request): Promise<Response> };
 	DOWNLOADS: { getByName(name: string): Pick<Downloads, 'all' | 'count'> };
 };
 
@@ -21,9 +20,9 @@ const THEME_LIMIT = 256;
 
 /**
  * Counts the times each community theme was installed or downloaded, and files themes sent
- * through the submission form as pull requests. The site's pages are static assets, and only `/api/*` reaches this worker.
+ * through the submission form as pull requests. The site's entry (src/server.ts) hands `/api/themes/*` to it.
  */
-export default {
+export const themesApi = {
 	async fetch(request: Request, env: Env): Promise<Response> {
 		const url = new URL(request.url);
 		if (url.pathname === '/api/themes/submit' && request.method === 'POST') {

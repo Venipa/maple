@@ -224,7 +224,10 @@ impl Glide {
                 .unwrap_or_else(|| Duration::from_secs_f32(1. / HERTZ));
             let target = held(drift.target, scroll);
             let springing = drift.springing;
-            let settled = if springing {
+            // Reduced motion lands on the target in the first step instead of travelling to it.
+            let settled = if cx.reduce_motion() {
+                true
+            } else if springing {
                 let spring = self.spring.expect("a springing glide has a spring");
                 let x = spring.step(
                     SpringState {

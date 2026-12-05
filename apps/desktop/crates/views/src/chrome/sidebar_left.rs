@@ -16,7 +16,7 @@ use gpui::{Window, div, px};
 use music::Shape;
 use router::{
     Destination, LibraryTab, NavEntry, Navigation, NavigationEvent, SettingsPage, SettingsTab,
-    leave_settings, navigate, open_settings,
+    navigate, open_settings,
 };
 use state::{AppSettings, Leaving, Library, Maple, Origin, PinSort, Pins, Playback, Shelf};
 
@@ -190,6 +190,12 @@ impl SidebarLeft {
 
     pub fn is_open(&self) -> bool {
         self.forced.unwrap_or(self.open && !self.cramped)
+    }
+
+    /// Whether the full sidebar stands in the flow as a column, which the title bar continues
+    /// to its top edge. Folded to the rail, overlaid or closed it is not.
+    pub fn column(&self) -> bool {
+        self.is_open() && !self.overlays() && !self.folded() && !self.closing
     }
 
     pub fn overlays(&self) -> bool {
@@ -374,14 +380,8 @@ impl SidebarLeft {
             lit(row, active, &theme)
         };
 
-        let back = row(
-            "back",
-            "settings-back-to-music",
-            "icons/chevron-left.svg",
-            false,
-        )
-        .on_click(|_, _, cx| leave_settings(cx));
-        let mut rows = vec![marked(back, false, &theme), self.gap(cx)];
+        // The way back to the music is the title bar's Done.
+        let mut rows = Vec::new();
         for tab in SettingsTab::ALL {
             if tab == SettingsTab::About {
                 continue;

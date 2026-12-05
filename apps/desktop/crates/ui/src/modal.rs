@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Context, Div, ElementId, Entity, FontWeight, Global, MouseButton, Pixels,
-    Point, ScrollWheelEvent, SharedString, StyleRefinement, Subscription, Window, WindowId,
+    AnyElement, App, Context, Div, ElementId, Entity, FocusHandle, FontWeight, Global, MouseButton,
+    Pixels, Point, ScrollWheelEvent, SharedString, StyleRefinement, Subscription, Window, WindowId,
     anchored, deferred, div, point, px,
 };
 
@@ -34,6 +34,9 @@ const CLOSE_FADE: f32 = 0.7;
 const ROUNDING: f32 = 2.;
 /// How far the scrim blurs the window behind a dialog while Blur UI is on.
 const SCRIM_BLUR: Pixels = px(6.);
+
+/// The key context of a dialog panel, so bindings meant for the page behind it stay quiet.
+pub const DIALOG_CONTEXT: &str = "Dialog";
 
 type Dismiss = Rc<dyn Fn(&(), &mut Window, &mut App)>;
 
@@ -79,6 +82,42 @@ impl EscapeGuard {
             mark,
             dismiss,
             _keys: keys,
+        }
+    }
+}
+
+/// Where the key focus sits for as long as a dialog is open: a handle on the panel, and the handle that
+/// held the focus before, which gets it back when the dialog goes away.
+struct Seat {
+    panel: FocusHandle,
+    _release: Subscription,
+}
+
+impl Seat {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let panel = cx.focus_handle();
+        let previous = window.focused(cx);
+        let handle = window.window_handle();
+        let release = cx.on_release({
+            let panel = panel.clone();
+            move |_, cx| {
+                let Some(previous) = previous else {
+                    return;
+                };
+                let panel = panel.clone();
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, cx| {
+                        // Focus that moved on to something else stays where it went.
+                        if window.focused(cx).is_none_or(|held| held == panel) {
+                            window.focus(&previous, cx);
+                        }
+                    });
+                });
+            }
+        });
+        Self {
+            panel,
+            _release: release,
         }
     }
 }
@@ -230,6 +269,30 @@ impl RenderOnce for Modal {
         let overrides = std::mem::take(base.style());
         let scroller = bar(&id, cx);
         scroller.read(cx).sync();
+        // The dialog takes the key focus when it opens, unless a field inside already has it, and
+        // opens with its body at the top whatever an earlier dialog of this id left.
+        let opened = Rc::new(Cell::new(false));
+        let seat = window.use_keyed_state(
+            ElementId::NamedChild(Arc::new(id.clone()), "seat".into()),
+            cx,
+            {
+                let opened = opened.clone();
+                move |window, cx| {
+                    opened.set(true);
+                    Seat::new(window, cx)
+                }
+            },
+        );
+        let panel_focus = seat.read(cx).panel.clone();
+        if opened.get() {
+            scroller.read(cx).scroll().set_offset(Point::default());
+            let panel_focus = panel_focus.clone();
+            window.defer(cx, move |window, cx| {
+                if !panel_focus.contains_focused(window, cx) {
+                    window.focus(&panel_focus, cx);
+                }
+            });
+        }
         let body_id = SharedString::from(format!("modal-body-{id:?}"));
         // The panel carries its own node named for the title, since nothing
         // else in the frame has both an id and a role.
@@ -275,6 +338,8 @@ impl RenderOnce for Modal {
                 let panel = base
                     .id((id, "panel"))
                     .role(gpui::accesskit::Role::Dialog)
+                    .key_context(DIALOG_CONTEXT)
+                    .track_focus(&panel_focus)
                     .aria_label(name)
                     .when_some(about, |this, detail| this.aria_description(detail))
                     .relative()

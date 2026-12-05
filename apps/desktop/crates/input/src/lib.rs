@@ -2,11 +2,12 @@ use std::collections::BTreeMap;
 
 use gpui::{KeyBinding, actions};
 use ui::{
-    Activate, Backspace, BackspaceToStart, BackspaceWord, Copy, Cut, Delete, DeleteToEnd,
-    DeleteWord, Deselect, Dismiss, End, FORM_CONTEXT, Home, INPUT_CONTEXT, Left, MENU_CONTEXT,
-    MoveRowDown, MoveRowUp, NextField, Paste, PreviousField, Remove, Right, SelectAll, SelectEnd,
-    SelectHome, SelectLeft, SelectNext, SelectPrevious, SelectRight, SelectWordLeft,
-    SelectWordRight, ShowCharacterPalette, Space, Submit, TABLE_CONTEXT, WordLeft, WordRight,
+    Activate, Backspace, BackspaceToStart, BackspaceWord, Copy, Cut, DIALOG_CONTEXT, Delete,
+    DeleteToEnd, DeleteWord, Deselect, Dismiss, End, FORM_CONTEXT, Home, INPUT_CONTEXT, Left,
+    MENU_CONTEXT, MoveRowDown, MoveRowUp, NextField, Paste, PreviousField, RedoEdit, Remove, Right,
+    SelectAll, SelectEnd, SelectHome, SelectLeft, SelectNext, SelectPrevious, SelectRight,
+    SelectWordLeft, SelectWordRight, ShowCharacterPalette, Space, Submit, TABLE_CONTEXT, UndoEdit,
+    WordLeft, WordRight,
 };
 
 mod shortcuts;
@@ -39,6 +40,7 @@ actions!(
         ToggleVideoFullscreen,
         ToggleQueue,
         ToggleLyrics,
+        ToggleSidebar,
         TogglePowerbar,
         PowerbarDetails,
         ShowMembers,
@@ -92,7 +94,7 @@ fn shared() -> Vec<KeyBinding> {
     let menu = Some(MENU_CONTEXT);
     let search = Some(SEARCH_CONTEXT);
     let browsing = format!(
-        "{WORKSPACE_CONTEXT} && !{INPUT_CONTEXT} && !{MENU_CONTEXT} && !{FORM_CONTEXT} && !{TABLE_CONTEXT} && !{SEARCH_CONTEXT}"
+        "{WORKSPACE_CONTEXT} && !{INPUT_CONTEXT} && !{DIALOG_CONTEXT} && !{MENU_CONTEXT} && !{FORM_CONTEXT} && !{TABLE_CONTEXT} && !{SEARCH_CONTEXT}"
     );
     let results = format!("{SEARCH_CONTEXT} && !{INPUT_CONTEXT}");
     let typing = format!("{SEARCH_CONTEXT} > {INPUT_CONTEXT}");
@@ -169,6 +171,11 @@ fn shared() -> Vec<KeyBinding> {
         KeyBinding::new("ctrl-x", Cut, editing),
         KeyBinding::new("ctrl-cmd-space", ShowCharacterPalette, editing),
         KeyBinding::new("space", Space, editing),
+        KeyBinding::new("cmd-z", UndoEdit, editing),
+        KeyBinding::new("ctrl-z", UndoEdit, editing),
+        KeyBinding::new("shift-cmd-z", RedoEdit, editing),
+        KeyBinding::new("shift-ctrl-z", RedoEdit, editing),
+        KeyBinding::new("ctrl-y", RedoEdit, editing),
         KeyBinding::new("escape", Dismiss, editing),
         KeyBinding::new("enter", Submit, form),
         KeyBinding::new("escape", Dismiss, form),

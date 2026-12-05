@@ -1,7 +1,6 @@
 node_modules/
-.svelte-kit/
+dist/
 .wrangler/
-build/
-
-design/
+.tanstack/
+.source/
 .dev.vars

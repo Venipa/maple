@@ -6,7 +6,8 @@
 //! one. A user file with the id of a bundled one takes its place.
 //!
 //! A theme link carries a whole theme file in the link itself, so installing one never fetches
-//! anything. A link may instead carry a family, an object with the folder's name in `family` and
+//! anything. A download link (`maple://download/theme?url=<id>`) carries only a community
+//! theme's id, and Maple fetches that theme from the website. A link may instead carry a family, an object with the folder's name in `family` and
 //! its files by name in `variants`, which installs as a folder. Maple checks every file as
 //! strictly as one in the folder and writes clean copies rebuilt from what it parsed.
 
@@ -30,6 +31,14 @@ const SCHEME: &str = "maple:";
 const THEME_LINK: &str = "maple://theme/";
 /// The longest theme link read. A full theme file encodes to about 2 KiB.
 const LINK_LIMIT: usize = 16 * 1024;
+/// Where a download link's community theme is fetched from, its id appended.
+const THEME_SOURCE: &str = "https://v2.youtube-music.app/api/theme/";
+/// The largest downloaded theme read; a family of eight files is well under it.
+const DOWNLOAD_LIMIT: usize = 256 * 1024;
+/// How long a theme download may take before it is given up.
+const DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+/// The longest community theme id, matching the website's limit.
+const ID_LIMIT: usize = 40;
 /// How many variants a linked family may have.
 const VARIANT_LIMIT: usize = 8;
 /// How many characters a linked theme's name or author may have.
@@ -352,9 +361,55 @@ pub fn read_link(text: &str) -> Result<ThemeOffer> {
     let bytes = URL_SAFE_NO_PAD
         .decode(payload)
         .context("cannot decode the theme link")?;
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+    read_offer(&bytes)
+}
+
+/// Fetches the community theme `id` names from the website, for a download link. The id is
+/// checked before anything is fetched, and the answer passes the same checks as a theme link.
+pub async fn download(id: &str) -> Result<ThemeOffer> {
+    // a browser on Windows may hand the link over with a slash added
+    let id = id.trim().trim_end_matches('/');
+    anyhow::ensure!(is_theme_id(id), "not a community theme id");
+    let client = reqwest::Client::builder()
+        .timeout(DOWNLOAD_TIMEOUT)
+        .build()
+        .context("cannot build the http client")?;
+    let mut response = client
+        .get(format!("{THEME_SOURCE}{id}"))
+        .send()
+        .await
+        .context("cannot fetch the theme")?
+        .error_for_status()
+        .context("the website has no such theme")?;
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.context("cannot read the theme")? {
+        anyhow::ensure!(
+            body.len() + chunk.len() <= DOWNLOAD_LIMIT,
+            "theme download is too large"
+        );
+        body.extend_from_slice(&chunk);
+    }
+    read_offer(&body)
+}
+
+/// Whether `id` is a community theme id the website could have: lowercase words of letters and
+/// digits joined by single dashes.
+fn is_theme_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= ID_LIMIT
+        && id.split('-').all(|word| {
+            !word.is_empty()
+                && word
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        })
+}
+
+/// Reads a theme file or family, from a link or a download, into what the install question offers.
+fn read_offer(bytes: &[u8]) -> Result<ThemeOffer> {
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     let value: serde_json::Value =
-        serde_json::from_slice(bytes).context("cannot parse the theme link")?;
+        serde_json::from_slice(bytes).context("cannot parse the theme")?;
 
     let (mut family, files) = match value.get("variants") {
         Some(_) => read_family(&value)?,

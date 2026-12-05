@@ -1,0 +1,37 @@
+---
+title: Sound
+description: Output device, sample rate and buffer, and the parametric equalizer.
+---
+
+The output device and the equalizer.
+
+## Output device [#output]
+
+Choose a device in <MenuPath steps={['Settings', 'Playback', 'Sound', 'Output device']} />. While it's disconnected, audio plays on the system default. Every track is resampled to the device's sample rate.
+
+| Setting | What it does |
+| --- | --- |
+| Sample rate | Linux only. 32 to 192 kHz, limited to the rates your device supports. |
+| Buffer size | 128 to 4096 frames, 1024 by default. Raise it if you hear crackles, lower it if pause feels slow. |
+| Direct to hardware | Linux only. Plays to the sound card past PipeWire or PulseAudio, bit-perfect. |
+
+## Equalizer [#equalizer]
+
+Open it from <MenuPath steps={['Settings', 'Playback', 'Sound', 'Equalizer']} />. **Simple** mode has the presets and the **Bass** and **Treble** sliders, up to 12 dB either way on top of the preset. **Advanced** mode has up to 20 filters: peak, low shelf, high shelf, low pass, high pass, notch, band pass and all pass.
+
+On the graph:
+
+- drag a filter to move it
+- scroll over a filter to change its width
+- double-click to add a filter
+- right-click a filter to remove it
+
+If the sound clips, press **Lower preamp**. Undo with <kbd>Ctrl</kbd> <kbd>Z</kbd>, redo with <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd>. On macOS, use <kbd>⌘</kbd>.
+
+### Importing a profile [#import]
+
+**Import and export** takes Equalizer APO text, the format AutoEQ and Room EQ Wizard publish, from a file or the clipboard. Unsupported lines, such as `Channel`, `Convolution` or `GraphicEQ`, are skipped.
+
+### Device rules [#device-rules]
+
+Under **Device rules**, assign a preset or profile to an output device. It switches on when playback starts on that device. **Any other device** covers the rest.

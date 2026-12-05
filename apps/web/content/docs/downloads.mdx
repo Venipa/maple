@@ -1,0 +1,35 @@
+---
+title: Downloads and offline
+description: Saving songs to play without a connection, offline mode, and the played-track cache.
+---
+
+Downloads, offline mode and the cache of played tracks. All of it is encrypted and opens only in Maple on this computer.
+
+## Downloading [#downloading]
+
+Press the download button on an album or playlist page, or right-click songs and choose **Download**. Downloads need YouTube Music Premium.
+
+While songs download, the title bar shows how many are left. Click the count to see them, grouped under the album, playlist or pick they came from, and cancel any one of them. The cross next to the count cancels every download. A song YouTube Music won't serve is skipped.
+
+To delete a download, right-click it and choose **Remove download**. The **Downloaded** filter on library pages lists only downloaded music.
+
+## Offline mode [#offline]
+
+Turn on <MenuPath steps={['Settings', 'Playback', 'Storage', 'Offline mode']} /> to see and play only downloaded music. Streaming, downloads and lyrics lookups stay off until you press <AppButton>Go online</AppButton> or turn the setting off. The mode stays on after a restart.
+
+## Played tracks [#kept-tracks]
+
+Tracks you play are cached, so the next play needs no download. The limit is <MenuPath steps={['Settings', 'Playback', 'Storage', 'Cache size']} />, 2 GB by default. The oldest tracks are removed first. Downloads don't count toward the limit.
+
+Turn off **Keep played tracks** on the same page to disable the cache and delete it.
+
+## Disk space [#space]
+
+<MenuPath steps={['Settings', 'Playback', 'Storage']} /> shows how much space both take. <AppButton>Clear</AppButton> deletes cached tracks. <AppButton>Remove all</AppButton> deletes every download.
+
+| What | Where |
+| --- | --- |
+| Downloads | `~/.local/share/maple/downloads`, `~/Library/Application Support/maple/downloads` or `%LOCALAPPDATA%\maple\downloads` |
+| Played tracks | `~/.cache/maple/vault`, `~/Library/Caches/maple/vault` or `%LOCALAPPDATA%\maple\vault` |
+
+The encryption key is in your system keychain. On Linux without a keychain service, it's `vault.key` next to the `downloads` folder. Without the key, downloads can't be played.

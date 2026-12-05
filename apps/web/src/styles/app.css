@@ -1,0 +1,740 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter/wght.css';
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+
+/* Maple's own colours: the app's light and dark themes (crates/ui/src/theme.rs), with coral from the mark as the one accent. */
+:root {
+	--color-fd-background: #fafafa;
+	--color-fd-foreground: #171717;
+	--color-fd-muted: #f5f5f5;
+	--color-fd-muted-foreground: #606060;
+	--color-fd-popover: #ffffff;
+	--color-fd-popover-foreground: #171717;
+	--color-fd-card: #f0f0f0;
+	--color-fd-card-foreground: #171717;
+	--color-fd-border: rgb(23 23 23 / 0.12);
+	/* Coral text fails contrast on white, so light mode deepens the mark's red for text and fills. */
+	--color-fd-primary: #b8382f;
+	--color-fd-primary-foreground: #fafafa;
+	--color-fd-secondary: #e5e5e5;
+	--color-fd-secondary-foreground: #171717;
+	--color-fd-accent: #e5e5e5;
+	--color-fd-accent-foreground: #171717;
+	--color-fd-ring: #ff8a65;
+	--color-coral: #ff8a65;
+	--color-peach: #ffb38a;
+	--color-blush: #ffd3c2;
+	--color-maple-red: #e2483f;
+}
+
+.dark {
+	color-scheme: dark;
+	--color-fd-background: #0a0a0a;
+	--color-fd-foreground: #fafafa;
+	--color-fd-muted: #171717;
+	--color-fd-muted-foreground: #909090;
+	--color-fd-popover: #141414;
+	--color-fd-popover-foreground: #fafafa;
+	--color-fd-card: #171717;
+	--color-fd-card-foreground: #fafafa;
+	--color-fd-border: rgb(250 250 250 / 0.1);
+	--color-fd-primary: #ff8a65;
+	--color-fd-primary-foreground: #0a0a0a;
+	--color-fd-secondary: #171717;
+	--color-fd-secondary-foreground: #fafafa;
+	--color-fd-accent: #262626;
+	--color-fd-accent-foreground: #fafafa;
+	--color-fd-ring: #ff8a65;
+}
+
+/* The sidebar overrides in neutral.css would otherwise win in dark. */
+.dark #nd-sidebar {
+	--color-fd-muted: #171717;
+	--color-fd-secondary: #262626;
+	--color-fd-muted-foreground: #909090;
+}
+
+/* The app's motion values (crates/ui/src/motion.rs). */
+:root {
+	--ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+	--ease-quint: cubic-bezier(0.22, 1, 0.36, 1);
+	--dur-press: 110ms;
+	--dur-base: 200ms;
+	--dur-slow: 320ms;
+}
+
+/* Type and space for the whole site: five sizes, one frame. Pages use these, never their own. */
+:root {
+	--page-width: 75rem;
+	--gutter: clamp(1rem, 3vw, 2rem);
+	--text-title: clamp(2.25rem, 1.75rem + 1.6vw, 3rem);
+	--text-lede: clamp(1.125rem, 1rem + 0.45vw, 1.375rem);
+	--text-heading: clamp(1.375rem, 1.15rem + 0.8vw, 1.875rem);
+	--text-body: 1.0625rem;
+	--text-small: 0.875rem;
+	--gap-section: clamp(4rem, 2rem + 7vw, 8rem);
+	--gap-block: clamp(1.5rem, 1rem + 1.5vw, 2.5rem);
+}
+
+body {
+	font-family: 'Inter Variable', Inter, system-ui, -apple-system, sans-serif;
+	font-size: var(--text-body);
+	line-height: 1.6;
+	font-feature-settings: 'cv11', 'ss01';
+}
+
+/* The site header and every non-docs page share one frame, so all left edges line up. */
+#nd-home-layout {
+	--fd-layout-width: var(--page-width);
+}
+
+/* The header is a plain bar: flat ground, no blur, no hairline. */
+/* The header is a floating island: a #171717 bar inset from the page edges, 14px corners
+   concentric with the 8px controls 6px inside it. Sticky, so it rides along as you scroll. */
+#nd-nav {
+	/* The island overhangs the page column by its own 14px padding, so the wordmark lines up with the page's text. */
+	padding: 8px max(8px, calc(var(--gutter) - 14px)) 0;
+	overflow-x: clip;
+	pointer-events: none;
+}
+
+#nd-nav > div {
+	position: relative;
+	isolation: isolate;
+	pointer-events: auto;
+	max-width: calc(var(--page-width) - 2 * var(--gutter) + 28px);
+	margin-inline: auto;
+	border: 0;
+	border-radius: 14px;
+	backdrop-filter: none;
+	background: none;
+}
+
+/* The island's fill is its own layer: at the top of a page it is spread wide and see-through, so the bar
+   reads as a plain bar on the page; once scrolled it draws in to the #171717 island (transform and opacity only). */
+#nd-nav > div::before,
+#nd-subnav > div::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: 0;
+	border-radius: 14px;
+	background: var(--color-fd-card);
+	opacity: 0;
+	transform: scale(1.06, 1.25);
+	transition:
+		opacity 240ms var(--ease-out),
+		transform 320ms var(--ease-out);
+}
+
+html[data-scrolled] #nd-nav > div::before,
+html[data-scrolled] #nd-subnav > div::before {
+	opacity: 1;
+	transform: none;
+}
+
+/* The chip under the current link, sliding to the one you point at. 32px tall in the 48px island: an 8px
+   inset, so 14px - 8px = 6px corners. */
+.nav-chip {
+	position: absolute;
+	z-index: 0;
+	top: 0;
+	left: 0;
+	height: 2rem;
+	border-radius: 6px;
+	background: var(--color-fd-secondary);
+	pointer-events: none;
+	opacity: 0;
+	transition:
+		transform 220ms var(--ease-out),
+		width 220ms var(--ease-out),
+		opacity 160ms ease;
+}
+
+/* Placed without motion: on load, on a new page and on resize the chip is simply there. */
+.nav-chip[data-instant] {
+	transition: none;
+}
+
+/* Styled by selector, not by the class NavMotion adds, so the server-rendered header already has its final layout. */
+#nd-nav nav a:not(.nav-dl):not([href='/']),
+#nd-subnav > div a:not(.nav-dl):not([href='/']) {
+	position: relative;
+	z-index: 1;
+	display: inline-flex;
+	align-items: center;
+	height: 2rem;
+	padding-inline: 0.625rem;
+	border-radius: 6px;
+}
+
+/* The chip decides which link is lit, on sub-routes too; Fumadocs only marks an exact match. */
+#nd-nav nav a:not(.nav-dl):not([href='/']),
+#nd-subnav > div a:not(.nav-dl):not([href='/']) {
+	color: var(--color-fd-muted-foreground);
+	transition: color 160ms ease;
+}
+
+#nd-nav nav a:not(.nav-dl):not([href='/'])[data-on],
+#nd-subnav > div a:not(.nav-dl):not([href='/'])[data-on] {
+	color: var(--color-fd-foreground);
+}
+
+/* The current page's link stays in the brand colour, also while the chip visits another link. */
+#nd-nav nav a:not(.nav-dl):not([href='/'])[data-current],
+#nd-subnav > div a:not(.nav-dl):not([href='/'])[data-current] {
+	color: var(--color-fd-primary);
+}
+
+#nd-nav nav {
+	position: relative;
+	height: 3rem;
+	padding-inline: 14px 6px;
+}
+
+/* Search and the theme switch become quiet square controls; Ctrl K and / still open search. */
+#nd-nav nav > div > button {
+	height: 2.25rem;
+	border: 0;
+	border-radius: 8px;
+	background: var(--color-fd-secondary);
+}
+
+#nd-nav nav > div > button:first-child:has(kbd) {
+	width: 2.25rem;
+	justify-content: center;
+	padding: 0;
+	gap: 0;
+	font-size: 0;
+}
+
+#nd-nav nav > div > button:first-child:has(kbd) > :not(svg) {
+	display: none;
+}
+
+#nd-nav nav > div > button:first-child svg {
+	width: 1rem;
+	height: 1rem;
+}
+
+.nav-dl {
+	transition:
+		transform var(--dur-press) var(--ease-out),
+		opacity var(--dur-base) var(--ease-out),
+		visibility 0s;
+}
+
+.nav-dl:active {
+	transform: scale(0.97);
+}
+
+/* The docs get the same island over their sidebar and page. */
+#nd-subnav {
+	padding: 8px 8px 0;
+	backdrop-filter: none;
+	background: var(--color-fd-background);
+}
+
+#nd-subnav > div {
+	position: relative;
+	isolation: isolate;
+	height: 3rem;
+	align-items: center;
+	border: 0;
+	border-radius: 14px;
+	padding-inline: 14px 6px;
+	background: none;
+}
+
+#nd-subnav > div > button:has(kbd) {
+	flex: none;
+	width: 2.25rem;
+	height: 2.25rem;
+	justify-content: center;
+	padding: 0;
+	gap: 0;
+	border: 0;
+	border-radius: 8px;
+	font-size: 0;
+	background: var(--color-fd-secondary);
+}
+
+#nd-subnav > div > button:has(kbd) > :not(svg) {
+	display: none;
+}
+
+#nd-subnav > div > button:has(kbd) svg {
+	width: 1rem;
+	height: 1rem;
+}
+
+/* FAQ questions sit on a tone step instead of outlined rows. */
+.faq-list {
+	border: 0;
+	background: transparent;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.faq-list > * {
+	border: 0;
+	border-radius: 0.75rem;
+	background: var(--color-fd-card);
+}
+
+#nd-nav,
+#nd-subnav,
+#nd-sidebar,
+#nd-toc {
+	border-color: transparent;
+}
+
+.page {
+	width: 100%;
+	max-width: var(--page-width);
+	margin-inline: auto;
+	padding-inline: var(--gutter);
+	padding-block: clamp(3rem, 2rem + 4vw, 6rem) var(--gap-section);
+}
+
+.page-title {
+	font-size: var(--text-title);
+	font-weight: 650;
+	line-height: 1.05;
+	letter-spacing: -0.03em;
+	text-wrap: balance;
+}
+
+/* Changelog and FAQ: one centred column of about 68 characters, with a small sticky index on the right. */
+.reading {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 42rem) minmax(0, 1fr);
+	column-gap: var(--gap-block);
+	width: 100%;
+	max-width: var(--page-width);
+	margin-inline: auto;
+	padding-inline: var(--gutter);
+	padding-block: clamp(3rem, 2rem + 3vw, 5rem) var(--gap-section);
+}
+
+.reading-column {
+	grid-column: 2;
+	min-width: 0;
+}
+
+.reading-body {
+	margin-top: clamp(3rem, 2rem + 3vw, 5rem);
+	display: flex;
+	flex-direction: column;
+	gap: clamp(3.5rem, 2.5rem + 3vw, 6rem);
+}
+
+.reading-index {
+	grid-column: 3;
+	position: sticky;
+	top: 6rem;
+	align-self: start;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	padding-top: 0.5rem;
+	font-size: var(--text-small);
+	color: var(--color-fd-muted-foreground);
+}
+
+.reading-index a {
+	width: fit-content;
+	transition: color var(--dur-base) ease;
+}
+
+.reading-index a:hover {
+	color: var(--color-fd-foreground);
+}
+
+@media (max-width: 64rem) {
+	.reading {
+		grid-template-columns: minmax(0, 42rem);
+		justify-content: center;
+	}
+	.reading-column {
+		grid-column: 1;
+	}
+	.reading-index {
+		display: none;
+	}
+}
+
+.page-lede {
+	margin-top: 1.25rem;
+	max-width: 40rem;
+	font-size: var(--text-lede);
+	line-height: 1.45;
+	color: var(--color-fd-muted-foreground);
+}
+
+.page-body {
+	margin-top: var(--gap-section);
+}
+
+.heading {
+	font-size: var(--text-heading);
+	font-weight: 650;
+	line-height: 1.15;
+	letter-spacing: -0.02em;
+}
+
+.small {
+	font-size: var(--text-small);
+	line-height: 1.5;
+}
+
+/* Docs: a real title, readable body, headings that sit closer to their text than to the last section. */
+#nd-page h1 {
+	font-size: var(--text-title);
+	font-weight: 650;
+	line-height: 1;
+	letter-spacing: -0.03em;
+}
+
+#nd-page .prose {
+	font-size: var(--text-body);
+	line-height: 1.65;
+	max-width: 46rem;
+}
+
+#nd-page .prose :where(h2) {
+	font-size: var(--text-heading);
+	letter-spacing: -0.02em;
+	line-height: 1.15;
+	margin-top: 3.5rem;
+	margin-bottom: 1rem;
+}
+
+#nd-page .prose :where(h3) {
+	font-size: 1.1875rem;
+	letter-spacing: -0.01em;
+	margin-top: 2.25rem;
+	margin-bottom: 0.75rem;
+}
+
+#nd-page .prose :where(td, th) {
+	font-size: var(--text-small);
+}
+
+/* The page's own scrollbar is Maple's bar drawn by WindowScrollbar; the native one is hidden. */
+html {
+	scrollbar-width: none;
+}
+
+html::-webkit-scrollbar {
+	display: none;
+}
+
+.window-scrollbar {
+	position: fixed;
+	z-index: 60;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	width: 14px;
+	opacity: 0;
+	touch-action: none;
+	transition: opacity 200ms ease;
+}
+
+.window-scrollbar[data-none] {
+	display: none;
+}
+
+.window-scrollbar:hover,
+.window-scrollbar[data-awake],
+.window-scrollbar[data-dragging] {
+	opacity: 1;
+}
+
+.window-scrollbar-thumb {
+	position: absolute;
+	top: 0;
+	right: 4px;
+	width: 6px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-fd-muted-foreground) 35%, transparent);
+	transition: background-color 160ms ease;
+}
+
+.window-scrollbar:hover .window-scrollbar-thumb,
+.window-scrollbar[data-dragging] .window-scrollbar-thumb {
+	background: color-mix(in oklab, var(--color-fd-muted-foreground) 55%, transparent);
+}
+
+/* Themes gallery: a tile's Install and Download sit over its preview, shown on hover with a fine pointer and on keyboard focus. */
+/* Above the drawn window's player bar, which is the bottom 10% of the fixed-shape window, never over it. */
+.tile-actions {
+	position: absolute;
+	inset: auto 8px calc(10% + 8px) auto;
+	display: flex;
+	gap: 8px;
+	pointer-events: none;
+}
+
+/* Hidden, they stay focusable: focusing one reveals the row. Reduced motion clips them instead of fading. */
+@media (prefers-reduced-motion: no-preference) {
+	.tile-actions {
+		opacity: 0;
+		transform: translateY(4px);
+		transition:
+			opacity var(--dur-base) var(--ease-out),
+			transform var(--dur-base) var(--ease-out);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tile-actions {
+		clip-path: inset(100% 0 0 0);
+	}
+}
+
+.tile:has(:focus-visible) .tile-actions {
+	opacity: 1;
+	transform: none;
+	clip-path: none;
+	pointer-events: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.tile:hover .tile-actions {
+		opacity: 1;
+		transform: none;
+		clip-path: none;
+		pointer-events: auto;
+	}
+}
+
+/* The page's parts rise once when they mount. */
+@keyframes page-rise {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+}
+
+.rise {
+	animation: page-rise var(--dur-slow) var(--ease-quint) var(--rise, 0ms) both;
+}
+
+.rise-late,
+.tile:nth-child(even) {
+	--rise: 60ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	@keyframes page-rise {
+		from {
+			opacity: 0;
+		}
+	}
+}
+
+/* 14px tile corner minus the 8px inset: 6px buttons. */
+.tile-btn {
+	display: inline-flex;
+	height: 2.25rem;
+	align-items: center;
+	padding-inline: 0.875rem;
+	border-radius: 6px;
+	font-size: var(--text-small);
+	font-weight: 600;
+	transition:
+		transform var(--dur-press) var(--ease-out),
+		background-color var(--dur-base) var(--ease-out);
+}
+
+.tile-btn:active {
+	transform: scale(0.97);
+}
+
+.tile-btn.is-primary {
+	background: #ff8a65;
+	color: #0a0a0a;
+}
+
+.tile-btn.is-quiet {
+	background: #0a0a0a;
+	color: #fafafa;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.tile-btn.is-primary:hover {
+		background: #ffa07f;
+	}
+	.tile-btn.is-quiet:hover {
+		background: #262626;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tile-actions {
+		transform: none;
+	}
+	.tile-btn:active {
+		transform: none;
+	}
+}
+
+/* Docs previous/next: a tone step that lifts on hover, presses like the app's buttons. */
+.docs-step {
+	transition:
+		background-color var(--dur-base) ease,
+		transform var(--dur-press) var(--ease-out);
+}
+
+.docs-step:active {
+	transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.docs-step:hover {
+		background-color: var(--color-fd-accent);
+	}
+}
+
+.missing-search {
+	transition:
+		background-color var(--dur-base) ease,
+		transform var(--dur-press) var(--ease-out);
+}
+
+.missing-search:active {
+	transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.missing-search:hover {
+		background-color: var(--color-fd-accent);
+	}
+}
+
+.submit-chip {
+	transition:
+		background-color var(--dur-base) ease,
+		color var(--dur-base) ease,
+		transform var(--dur-press) var(--ease-out);
+}
+
+.submit-chip:active {
+	transform: scale(0.97);
+}
+
+/* Same order in the docs island as on every other page: links after the name, then search, the switch and Download on the right. */
+@media (min-width: 64rem) {
+	#nd-subnav > div > div:first-of-type {
+		flex: none;
+		margin-right: 1rem;
+	}
+
+	#nd-subnav > div > div:last-of-type,
+	#nd-subnav > div > div:last-of-type > div:first-of-type {
+		display: contents;
+	}
+
+	#nd-subnav > div > div:last-of-type > div:first-of-type > a {
+		order: 1;
+	}
+
+	#nd-subnav > div > button:has(kbd) {
+		order: 2;
+		margin-left: auto;
+	}
+
+	#nd-subnav > div > div:last-of-type > div:last-of-type {
+		order: 3;
+	}
+
+	#nd-subnav > div > div:last-of-type > div:first-of-type > a.nav-dl {
+		order: 4;
+		margin-inline: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#nd-nav > div::before,
+	#nd-subnav > div::before {
+		transform: none;
+		transition: opacity 160ms ease;
+	}
+
+	.nav-chip {
+		transition: opacity 160ms ease;
+	}
+}
+
+/* Scrollbars: Maple's own (the desktop app's ui/src/scrollbar.rs). A 6px pill 4px from the edge, no rail,
+   35% of the muted ink while you point at the box or scroll it, 55% under the pointer, hidden at rest.
+   Every Radix area takes it, ours (components/ui/scroll-area.tsx) and Fumadocs' sidebar alike: Radix sets
+   the thumb size variables on the bar, which is the one hook both share. */
+[data-orientation][style*='--radix-scroll-area-thumb'] {
+	display: flex;
+	padding: 4px;
+	touch-action: none;
+	user-select: none;
+	transition: opacity 200ms ease;
+}
+
+[data-orientation][style*='--radix-scroll-area-thumb'][data-orientation='vertical'] {
+	width: 14px !important;
+	height: 100%;
+}
+
+[data-orientation][style*='--radix-scroll-area-thumb'][data-orientation='horizontal'] {
+	height: 14px !important;
+	flex-direction: column;
+}
+
+/* Ours rest hidden and wake under the pointer or while scrolling (data-awake, set for 2s by ScrollArea).
+   Fumadocs' sidebar mounts its bar only while scrolling, so it shows as soon as it exists. */
+.maple-scrollbar {
+	opacity: 0;
+}
+
+[data-radix-scroll-area-viewport]:hover ~ .maple-scrollbar,
+.maple-scrollbar:hover,
+[data-awake] > .maple-scrollbar {
+	opacity: 1;
+}
+
+[data-orientation][style*='--radix-scroll-area-thumb'][data-state='hidden'] {
+	animation: none;
+}
+
+[data-orientation][style*='--radix-scroll-area-thumb'] > div {
+	position: relative;
+	flex: 1;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-fd-muted-foreground) 35%, transparent);
+	transition: background-color 160ms ease;
+}
+
+[data-orientation][style*='--radix-scroll-area-thumb'] > div:hover,
+[data-orientation][style*='--radix-scroll-area-thumb'] > div:active {
+	background: color-mix(in oklab, var(--color-fd-muted-foreground) 55%, transparent);
+}
+
+/* The few boxes Fumadocs scrolls natively (the search results, popovers, code-block tabs) take the closest
+   native look: a thin bar, invisible until you point at the box. The page's own scroll stays the browser's. */
+:where(body *) {
+	scrollbar-width: thin;
+	scrollbar-color: transparent transparent;
+}
+
+:where(body *):hover {
+	scrollbar-color: color-mix(in oklab, var(--color-fd-muted-foreground) 35%, transparent) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-orientation][style*='--radix-scroll-area-thumb'],
+	.window-scrollbar {
+		transition: none;
+	}
+}

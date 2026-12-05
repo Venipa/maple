@@ -150,6 +150,12 @@ impl PlaylistEditor {
     }
 
     fn apply(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A new playlist needs a name: stay open rather than close having made nothing.
+        if matches!(self.edit, Some(Edit::Create { .. }))
+            && self.name.read(cx).text().trim().is_empty()
+        {
+            return;
+        }
         let Some(edit) = self.edit.take() else {
             return;
         };
@@ -160,11 +166,9 @@ impl PlaylistEditor {
         let library = Maple::global(cx).library.clone();
 
         match edit {
-            Edit::Create { addition, shelf } if !name.is_empty() => {
-                library.update(cx, |library, cx| {
-                    library.create_playlist(name, addition, shelf, cx);
-                })
-            }
+            Edit::Create { addition, shelf } => library.update(cx, |library, cx| {
+                library.create_playlist(name, addition, shelf, cx);
+            }),
             Edit::Details(playlist) => {
                 let renamed = (!name.is_empty() && name != playlist.name).then_some(name);
                 let cover = std::mem::replace(&mut self.cover, CoverEdit::Keep);
@@ -183,7 +187,6 @@ impl PlaylistEditor {
                 Some(leaving) => library.move_to_playlist(playlist.id, track, leaving, cx),
                 None => library.add_to_playlist(playlist.id, track, cx),
             }),
-            _ => {}
         }
         cx.notify();
     }
@@ -330,6 +333,8 @@ impl Render for PlaylistEditor {
                         crate::shared::local::import_playlist(cx);
                     }))
             });
+        let blank =
+            matches!(edit, Edit::Create { .. }) && self.name.read(cx).text().trim().is_empty();
         let shelves = self.shelves(&edit, cx);
         let detail = match &edit {
             Edit::Delete(playlist) => Some(t!("confirm-delete-named", name = &playlist.name)),
@@ -376,6 +381,7 @@ impl Render for PlaylistEditor {
                                 |button| button.destructive(),
                                 |button| button.primary(),
                             )
+                            .disabled(blank)
                             .label(match &edit {
                                 Edit::Delete(_) => t!("common-delete"),
                                 Edit::Again { .. } => t!("playlist-again-add"),

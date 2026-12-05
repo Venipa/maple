@@ -1,0 +1,40 @@
+---
+title: Logs
+description: Where the log file is and how to get more detail for a bug report.
+---
+
+Maple keeps a log file on every platform. It never leaves your machine unless you send it to someone, and if you're filing a bug, please do.
+
+## Location [#location]
+
+<MenuPath steps={['Settings', 'General', 'Log file', 'Open log']} /> opens it in your default text editor. On Windows it opens in Notepad. Or find it yourself:
+
+| Platform | Path |
+| --- | --- |
+| Linux | `~/.local/state/maple/maple.log` |
+| macOS | `~/Library/Caches/maple/maple.log` |
+| Windows | `%LOCALAPPDATA%\maple\maple.log` |
+
+The log is capped at 16 MB. When it fills up it becomes `maple.log.1` and a fresh file starts, so you never have more than 32 MB of logs. Maple also keeps only the last five runs, the current one included, so grab the log soon after something goes wrong. Every run begins with a line naming the version that wrote it.
+
+## More detail [#verbose]
+
+By default you get warnings and selected debug output. If a bug is hard to pin down, start Maple with `MAPLE_LOG=debug` and it logs everything.
+
+```bash title="Linux"
+MAPLE_LOG=debug maple
+```
+
+```bash title="macOS, then start Maple"
+launchctl setenv MAPLE_LOG debug
+```
+
+```bash title="Windows, then start Maple"
+setx MAPLE_LOG debug
+```
+
+On macOS and Windows the variable sticks around, and debug logs grow fast. Clear it when you're done with `launchctl unsetenv MAPLE_LOG` on macOS or `reg delete HKCU\Environment /v MAPLE_LOG /f` on Windows.
+
+## Terminal output [#terminal]
+
+Start Maple from a terminal and it also prints warnings to stderr. `RUST_LOG` controls that output and leaves the file alone. Windows builds don't open a console.

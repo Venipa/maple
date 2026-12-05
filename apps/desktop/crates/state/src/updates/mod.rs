@@ -20,6 +20,10 @@ use staged::Staged;
 pub use staged::start_staged;
 
 const RELEASES: &str = "https://api.github.com/repos/Venipa/maple/releases";
+/// The project's page, which a debug build's made-up release links to.
+const PAGE: &str = "https://github.com/Venipa/maple";
+/// The version of the made-up release a debug build offers in place of asking GitHub.
+const MOCK_VERSION: &str = "99.0.0";
 const SUMS: &str = "SHA256SUMS";
 /// The release asset holding the raw 64-byte ed25519 signature of `SUMS`.
 const SIGNATURE: &str = "SHA256SUMS.sig";
@@ -400,18 +404,7 @@ struct Asset {
 
 /// The newest build on `channel`, or `None` when the running build should stay.
 async fn latest(http: &reqwest::Client, channel: Channel) -> Result<Option<Release>> {
-    let published: Published = http
-        .get(channel.url())
-        .header("User-Agent", AGENT)
-        .header("Accept", "application/vnd.github+json")
-        .send()
-        .await
-        .context("cannot reach github")?
-        .error_for_status()
-        .context("github refused the release request")?
-        .json()
-        .await
-        .context("cannot read the github release")?;
+    let published = published(http, channel).await?;
 
     let version = match channel {
         Channel::Stable => published.tag_name.trim_start_matches('v').to_owned(),
@@ -448,6 +441,31 @@ async fn latest(http: &reqwest::Client, channel: Channel) -> Result<Option<Relea
         sums,
         signature,
     }))
+}
+
+/// GitHub's release record for `channel`. Debug builds never ask: GitHub allows an address 60
+/// unsigned requests an hour, which restarts during development use up. They get a made-up
+/// release newer than any real one instead, with no assets, so the update card can be seen.
+async fn published(http: &reqwest::Client, channel: Channel) -> Result<Published> {
+    if cfg!(debug_assertions) {
+        return Ok(Published {
+            tag_name: format!("v{MOCK_VERSION}"),
+            name: Some(format!("{NIGHTLY_TITLE}{MOCK_VERSION}-nightly.20991231")),
+            html_url: format!("{PAGE}/releases"),
+            assets: Vec::new(),
+        });
+    }
+    http.get(channel.url())
+        .header("User-Agent", AGENT)
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .context("cannot reach github")?
+        .error_for_status()
+        .context("github refused the release request")?
+        .json()
+        .await
+        .context("cannot read the github release")
 }
 
 /// Deletes the staged update on tokio once no preparation is running.

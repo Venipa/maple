@@ -846,6 +846,7 @@ impl RenderOnce for Menu {
             Rc::new(move |_, window, cx| {
                 release(&searches, window, cx);
                 resets.iter().for_each(SubmenuState::reset);
+                disarm(cx);
                 dismiss(&(), window, cx);
             })
         });
@@ -1137,6 +1138,9 @@ impl RenderOnce for Menu {
                     let released = press.clone();
                     let release_action = press_action.clone();
                     this.on_click(move |event, window, cx| {
+                        // A pick closes the menu through its owner, not through dismiss; a
+                        // menu that stays open arms Escape again as it redraws.
+                        disarm(cx);
                         press(event, window, cx);
                         if let Some(action) = press_action.as_ref() {
                             action(event, window, cx);
@@ -1538,6 +1542,13 @@ pub fn close_menu(window: &mut Window, cx: &mut App) {
     }
 }
 
+/// Forgets the open menu's Escape, so `menu_open` stops answering yes once the menu is gone.
+fn disarm(cx: &App) {
+    if let Some(escape) = cx.try_global::<Escape>() {
+        escape.0.borrow_mut().take();
+    }
+}
+
 fn arm(close: Close, cx: &mut App) {
     if cx.try_global::<Escape>().is_none() {
         let armed: Rc<RefCell<Option<Close>>> = Rc::default();
@@ -1691,7 +1702,7 @@ fn step(
 
 /// Whether a menu is open and waiting for escape to close it, so a dialog under it leaves that
 /// escape to the menu.
-pub(crate) fn menu_open(cx: &App) -> bool {
+pub fn menu_open(cx: &App) -> bool {
     cx.try_global::<Escape>()
         .is_some_and(|escape| escape.0.borrow().is_some())
 }

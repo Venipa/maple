@@ -101,7 +101,11 @@ impl Navigation {
     /// Leaves settings for the destination last shown outside them, or Home when there was none.
     pub fn leave_settings(&mut self, cx: &mut Context<Self>) {
         let destination = self.last_music.clone().unwrap_or(Destination::Home);
-        self.go(destination, cx);
+        let before = self.at.checked_sub(1).map(|at| &self.trail[at]);
+        match before == Some(&destination) {
+            true => self.back(cx),
+            false => self.go(destination, cx),
+        }
     }
 
     pub fn forward(&mut self, cx: &mut Context<Self>) {

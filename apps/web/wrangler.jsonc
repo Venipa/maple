@@ -1,0 +1,18 @@
+{
+	// The owner sets account_id (or CLOUDFLARE_ACCOUNT_ID), the route for v2.youtube-music.app and the secrets before the first deploy.
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "maple-website",
+	"compatibility_date": "2026-09-08",
+	"compatibility_flags": ["nodejs_compat"],
+	"main": "src/server.ts",
+	"durable_objects": {
+		"bindings": [
+			{ "name": "DOWNLOADS", "class_name": "Downloads" },
+			{ "name": "SUBMISSIONS", "class_name": "Submissions" }
+		]
+	},
+	"migrations": [
+		{ "tag": "v1", "new_sqlite_classes": ["Downloads"] },
+		{ "tag": "v2", "new_sqlite_classes": ["Submissions"] }
+	]
+}

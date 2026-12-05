@@ -14,8 +14,8 @@ use ui::{
 use crate::chrome::{Searchable, Toolbar, Tooled};
 use crate::shared::blend::Joined;
 use crate::shared::hero::{HeroMetaStrip, PageHero};
-use crate::shared::page;
 use crate::shared::tracks::{HISTORY_COLUMNS, TrackSource, Tracks, drop_picked};
+use crate::shared::{page, trouble};
 
 struct HistoryTracks(Entity<History>);
 
@@ -116,7 +116,7 @@ impl HistoryView {
         let history = self.history.read(cx);
         match history.state() {
             HistoryState::Loading => None,
-            HistoryState::Failed => Some(t!("history-not-loaded")),
+            HistoryState::Failed => None,
             _ if self.table.row_count(cx) > 0 => None,
             _ if self.table.filtering(cx) => Some(t!("library-no-matches")),
             _ => Some(t!("history-empty")),
@@ -130,7 +130,11 @@ impl HistoryView {
             let duration: std::time::Duration = tracks.iter().map(|track| track.duration).sum();
             (tracks.len(), duration)
         };
-        let mut strip = HeroMetaStrip::new().text(t!("count-songs", count = count));
+        let mut strip = HeroMetaStrip::new();
+        let loading = matches!(self.history.read(cx).state(), HistoryState::Loading);
+        if !loading {
+            strip = strip.text(t!("count-songs", count = count));
+        }
         if !duration.is_zero() {
             strip = strip.text(runtime(duration));
         }
@@ -203,6 +207,16 @@ impl Render for HistoryView {
             .update(cx, |table, _| table.set_viewport(viewport));
 
         let note = self.note(cx);
+        let lost = matches!(self.history.read(cx).state(), HistoryState::Failed).then(|| {
+            let history = self.history.clone();
+            trouble::lost(
+                "history-lost",
+                t!("history-not-loaded"),
+                Some(""),
+                move |_, _, cx| history.update(cx, |history, cx| history.refresh(cx)),
+                cx,
+            )
+        });
         let page = Scroller::new("history-page", &self.scrollbar)
             .bottom_inset(crate::chrome::Chrome::bottom(cx))
             .px(crate::chrome::Chrome::margin(window, cx))
@@ -210,6 +224,7 @@ impl Render for HistoryView {
             .pb(inset)
             .child(div().px(inset).child(self.header(cx)))
             .child(page::bleed(table(&self.table), framed, cx))
+            .when_some(lost, |this, lost| this.child(lost))
             .when_some(note, |this, note| {
                 this.child(
                     div()

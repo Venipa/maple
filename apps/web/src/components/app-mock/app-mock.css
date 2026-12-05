@@ -1,0 +1,296 @@
+/*
+ * The Maple window drawn in HTML, measured from a capture of the real app (1422 x 768 inside its shadow).
+ * Every length is em, and `.am` sets 1em = 1 pixel of the real app: the box's width divided by --w.
+ * A leaf that holds text sets its own font-size in em of that pixel; a length that must sit on such a leaf
+ * is written with var(--u). Colours come only from the variables paletteVars() sets, so one rule paints every theme.
+ */
+.am-box {
+	container-type: inline-size;
+	width: 100%;
+	overflow: hidden;
+	border-radius: 6px;
+	background: #0a0a0a;
+}
+.am {
+	--u: calc(100cqw / var(--w));
+	font-size: var(--u);
+	font-family: 'Inter Variable', Inter, system-ui, sans-serif;
+	line-height: 1.25;
+	color: var(--ink);
+	background: var(--bg);
+	width: 100%;
+	position: relative;
+	overflow: hidden;
+	user-select: none;
+}
+/* A theme swap is a colour change of 200ms, nothing else moves. */
+.am,
+.am * {
+	transition:
+		background-color var(--dur-base, 200ms) var(--ease-out, ease-out),
+		color var(--dur-base, 200ms) var(--ease-out, ease-out),
+		border-color var(--dur-base, 200ms) var(--ease-out, ease-out);
+}
+.am svg { width: 18em; height: 18em; flex: none; }
+:where(.am) b { font-weight: 500; }
+:where(.am) b, :where(.am) span { display: block; min-width: 0; }
+.am .h1, .am .h2 { font-weight: 700; letter-spacing: -0.01em; }
+.am .ib, .am .wc, .am .play, .am .go > span { display: grid; }
+:where(.am) i, :where(.am) kbd { display: grid; }
+
+/* Covers: two flat colours and one shape. */
+.am-cv { display: grid; place-items: center; font-style: normal; flex: none; aspect-ratio: 1; border-radius: 4em; overflow: hidden; background: var(--a); color: var(--b); }
+.am-cv svg { width: 50%; height: 50%; }
+.am-cv[data-shape='disc'] { background: radial-gradient(circle, var(--a) 0 7%, transparent 8%), radial-gradient(circle, var(--b) 0 32%, transparent 33%), var(--a); }
+.am-cv[data-shape='stripes'] { background: repeating-linear-gradient(135deg, var(--a) 0 12%, var(--b) 12% 24%); }
+.am-cv[data-shape='sun'] { background: radial-gradient(circle at 68% 32%, var(--b) 0 24%, transparent 25%), linear-gradient(180deg, var(--a), color-mix(in srgb, var(--a) 62%, #000)); }
+.am-cv[data-shape='split'] { background: radial-gradient(circle, color-mix(in srgb, var(--a) 50%, var(--b)) 0 24%, transparent 25%), linear-gradient(90deg, var(--a) 50%, var(--b) 50%); }
+.am-cv[data-shape='wave'] { background: repeating-radial-gradient(circle at 25% 80%, var(--a) 0 9%, var(--b) 9% 15%); }
+.am-cv[data-shape='grid'] { background: conic-gradient(var(--a) 0 25%, var(--b) 0 50%, var(--a) 0 75%, var(--b) 0); }
+.am-cv[data-shape='heart'] { background: color-mix(in srgb, var(--ink) 21%, var(--bg)); color: var(--ink); }
+.am-cv[data-shape='heart'] svg { width: 44%; height: 44%; }
+
+/* The window: title bar over a sidebar and the page, the player bar glassed over the foot of both. */
+.am-win { position: relative; display: grid; grid-template-columns: 195em 1fr; grid-template-rows: 36em 1fr; height: 768em; }
+.am-win > .am-main { grid-column: 2; }
+
+.am-title { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 478em 1fr; align-items: center; height: 36em; box-sizing: border-box; border-bottom: 1em solid var(--title-line, var(--line)); background: var(--bg); position: relative; z-index: 2; }
+.am-title .tl { display: flex; align-items: center; padding-left: 15em; }
+.am-title .nv { display: flex; margin-left: 72em; gap: 1em; }
+.am-title .ib { place-items: center; width: 28em; height: 28em; }
+.am-title .tg { width: 20em; }
+.am-title .tg svg { width: 18em; height: 18em; }
+.am-title .ib.dim { color: color-mix(in srgb, var(--soft) 80%, transparent); }
+.am-title .nv svg { width: 18em; height: 18em; }
+.am-search { display: flex; align-items: center; gap: 8em; height: 25em; box-sizing: border-box; padding: 0 8em 0 10em; border-radius: 12em; background: var(--pop); border: 1em solid color-mix(in srgb, var(--soft) 32%, var(--bg)); color: var(--soft); }
+.am-search svg { width: 15em; height: 15em; }
+.am-search > span { flex: 1; font-size: 13em; white-space: nowrap; overflow: hidden; }
+.am-search kbd { place-items: center; height: calc(17 * var(--u)); padding: 0 calc(6 * var(--u)); border-radius: calc(4 * var(--u)); background: color-mix(in srgb, var(--ink) 10%, var(--pop)); font-weight: 600; font-size: calc(11 * var(--u)); line-height: 1; color: var(--soft); }
+.am-search kbd + kbd { margin-left: calc(-4 * var(--u)); }
+.am-title .tr { display: flex; align-items: center; justify-content: flex-end; padding-right: 3em; }
+.am-title .av { place-items: center; width: 20em; height: 20em; border-radius: 50%; background: linear-gradient(135deg, #e76f51, #264653); color: #fff; margin-right: 15em; }
+.am-title .av b, .am-mem .fc b { font-size: 11em; font-weight: 600; }
+.am-title .pn { margin-right: 17em; }
+.am-title .wc { place-items: center; width: 34em; height: 36em; }
+.am-title .wc svg { width: 14em; height: 14em; }
+.am-title .wc:nth-child(4) svg { width: 12em; height: 12em; }
+
+.am-side { grid-column: 1; grid-row: 2; box-sizing: border-box; padding: 10em; border-right: 1em solid var(--side-line, var(--line)); background: var(--side); overflow: hidden; }
+.am-nav { display: flex; align-items: center; gap: 9em; height: 32em; padding: 0 10em; border-radius: 10em; margin-bottom: 3em; color: var(--soft); }
+.am-nav svg { width: 18em; height: 18em; }
+.am-nav span { font-size: 14em; white-space: nowrap; }
+.am-nav.on { background: color-mix(in srgb, var(--side-on) 62%, transparent); color: var(--ink); }
+.am-pinhead { display: flex; align-items: center; justify-content: space-between; height: 24em; margin: 24em 0 3em; padding: 0 6em 0 11em; color: var(--soft); }
+.am-pinhead b { font-size: 12em; font-weight: 600; }
+.am-pinhead span { display: flex; align-items: center; gap: 6em; }
+.am-pinhead > svg { width: 18em; height: 18em; }
+.am-pinhead span svg { width: 13em; height: 13em; }
+.am-pin { display: flex; align-items: center; gap: 9em; height: 56em; padding: 0 6em; }
+.am-pin .am-cv { width: 40em; }
+.am-pin div { min-width: 0; }
+.am-pin b { font-size: 13em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.am-pin div, .am-tile div, .am-pick div, .am-bar .now div, .am-q div { display: flex; flex-direction: column; gap: 3em; }
+.am-pin span { font-size: 11em; color: var(--soft); }
+
+/* The page: chips, greeting, tiles, Quick picks, a shelf. Margins sit on wrappers so they stay in pixels. */
+.am-main { position: relative; overflow: hidden; padding: 32em 24em 0; min-width: 0; }
+.am-chips { display: flex; gap: 8em; height: 26em; }
+.am-chips span { display: grid; place-items: center; flex: none; height: calc(26 * var(--u)); padding: 0 calc(7.5 * var(--u)); border-radius: 999px; background: color-mix(in srgb, var(--chip) 70%, var(--bg)); font-size: calc(12 * var(--u)); letter-spacing: -0.01em; font-weight: 500; white-space: nowrap; }
+.am-chips span.on { background: var(--accent); color: var(--on-accent); }
+.am-home .h1 { margin: calc(25 * var(--u)) 0 0; font-size: calc(28 * var(--u)); line-height: 1.3; }
+.am-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10em 12em; margin-top: 18em; }
+.am-tile { display: flex; align-items: center; gap: 10em; height: 52em; padding: 0 8em; border-radius: 10em; background: color-mix(in srgb, var(--a) 16%, var(--bg)); min-width: 0; }
+.am-tile.liked { background: color-mix(in srgb, var(--ink) 16%, var(--bg)); }
+.am-tile .am-cv { width: 36em; }
+.am-tile div, .am-pick div { min-width: 0; }
+.am-tile b, .am-pick b { font-size: 13em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.am-tile span, .am-pick span { font-size: 11em; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.am-hd { display: flex; align-items: center; justify-content: space-between; height: 32em; margin-top: 23em; margin-bottom: 14em; }
+.am-picks + .am-hd { margin-top: 26em; }
+.am-hd .h2 { font-size: 21em; }
+.am-hd .go { display: flex; gap: 5em; }
+.am-hd .go > span { place-items: center; width: 32em; height: 24em; box-sizing: border-box; border: 1em solid color-mix(in srgb, var(--ink) 11%, var(--bg)); border-radius: 12em; }
+.am-hd .go svg { width: 16em; height: 16em; }
+.am-hd .go .dim { color: var(--soft); }
+.am-picks { display: grid; grid-auto-flow: column; grid-template-rows: repeat(4, 48em); grid-auto-columns: 355em; gap: 4em 24em; }
+.am-pick { display: flex; align-items: center; gap: 10em; padding: 0 8em; }
+.am-pick .am-cv { width: 36em; }
+.am-shelf { display: flex; gap: 16em; }
+.am-shelf .am-cv { width: 140em; border-radius: 10em; }
+
+/* The player bar: glass over what scrolls under it, so the covers behind it tint it. */
+.am-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 76em; z-index: 3; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; background: color-mix(in srgb, var(--pop) 50%, transparent); -webkit-backdrop-filter: blur(22px) saturate(1.15); backdrop-filter: blur(22px) saturate(1.15); }
+.am-bar .seek { position: absolute; left: 0; right: 0; top: 0; height: 4em; background: color-mix(in srgb, var(--ink) 16%, transparent); }
+.am-bar .seek u { display: block; height: 100%; width: var(--at); background: var(--bar); }
+.am-bar .now { display: flex; align-items: center; gap: 10em; padding-left: 16em; min-width: 0; }
+.am-bar .now .am-cv { width: 42em; }
+.am-bar .now div { min-width: 0; }
+.am-bar .now b { font-size: 13em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.am-bar .now span { font-size: 11em; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.am-bar .mid { display: flex; align-items: center; gap: 3em; }
+.am-bar .ib { place-items: center; position: relative; width: 32em; height: 32em; border-radius: 10em; color: var(--soft); }
+.am-bar .ib svg { width: 17em; height: 17em; }
+.am-bar .ib.sh { color: var(--ink); }
+.am-bar .ib.sh::after { content: ''; position: absolute; left: 50%; bottom: 3em; width: 3em; height: 3em; margin-left: -1.5em; border-radius: 50%; background: currentColor; }
+.am-bar .mid .ib:nth-child(2), .am-bar .mid .ib:nth-child(4) { color: var(--ink); }
+.am-bar .play { place-items: center; width: 42em; height: 42em; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+.am-bar .play svg { width: 18em; height: 18em; }
+.am-bar .rate { display: flex; gap: 3em; margin-left: 13em; }
+.am-bar .rate .ib { width: 35em; background: color-mix(in srgb, #000 30%, transparent); }
+.am-bar .rate .ib.on { background: color-mix(in srgb, #fff 18%, transparent); color: var(--ink); }
+.am-bar .end { display: flex; align-items: center; justify-content: flex-end; padding-right: 22em; color: var(--soft); }
+.am-bar .clock { font-size: 12em; font-variant-numeric: tabular-nums; margin-right: calc(20 * var(--u)); white-space: nowrap; }
+.am-bar .end svg { width: 18em; height: 18em; }
+.am-bar .end > svg:last-child { color: color-mix(in srgb, var(--ink) 85%, transparent); }
+.am-bar .vol { position: relative; width: 107em; height: 20em; margin: 0 20em 0 13em; }
+.am-bar .vol u, .am-bar .vol s, .am-bar .vol i { position: absolute; top: 50%; display: block; }
+.am-bar .vol u { left: 0; width: 61em; height: 10em; margin-top: -5em; border-radius: 5em; background: var(--ink); }
+.am-bar .vol s { left: 62em; right: 0; height: 6em; margin-top: -3em; border-radius: 3em; background: color-mix(in srgb, var(--ink) 20%, transparent); }
+.am-bar .vol i { left: 60em; width: 3em; height: 20em; margin-top: -10em; border-radius: 2em; background: var(--ink); }
+.am-bar .vol s::after { content: ''; position: absolute; right: 1em; top: 1em; width: 4em; height: 4em; border-radius: 50%; background: var(--ink); }
+
+/* Library: pill bars over a table. */
+.am-tabs { display: inline-flex; gap: 4em; padding: 4em; border-radius: 17em; background: var(--surface); border: 1em solid var(--line); }
+.am-tabs span { display: grid; place-items: center; height: calc(26 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: 999px; font-size: calc(13 * var(--u)); font-weight: 500; white-space: nowrap; color: var(--soft); }
+.am-tabs span.on { background: var(--accent); color: var(--on-accent); }
+.am-lib { padding: 24em; }
+.am-lib .bars { display: flex; flex-direction: column; align-items: flex-start; gap: 8em; padding-bottom: 8em; }
+.am-table .th, .am-table .tr { display: grid; grid-template-columns: 24em 34em minmax(0, 5.15fr) minmax(0, 2.12fr) minmax(0, 2.73fr) 56em; gap: 12em; align-items: center; padding: 0 12em; }
+.am-table .th { height: 32em; border-radius: 10em; background: var(--head, color-mix(in srgb, var(--surface) 80%, transparent)); color: var(--head-ink, var(--soft)); }
+.am-table .th span { font-size: 12em; font-weight: 600; }
+.am-table .tr { height: 52em; border-bottom: 1em solid var(--row-line, color-mix(in srgb, var(--line) 70%, transparent)); }
+.am-table .tr > span, .am-table .tr > b { font-size: 13em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.am-table .tr > span { color: var(--soft); }
+.am-table .tr > b { color: var(--ink); }
+.am-table .tr .am-cv { width: 34em; }
+.am-table .r { text-align: right; font-variant-numeric: tabular-nums; }
+.am-table .tr.now { background: var(--active, color-mix(in srgb, var(--accent) 14%, transparent)); border-radius: 10em; border-bottom-color: transparent; }
+.am-table .tr.now > b { color: var(--ink); }
+.am-files .am-lib { padding: 16em; }
+.am-files .am-table .th, .am-files .am-table .tr { grid-template-columns: 34em minmax(0, 1fr) minmax(0, 0.7fr) 40em; gap: 10em; }
+.am-files .am-table .n, .am-files .am-table .al { display: none; }
+
+/* Expanded player: the cover's colour washes the corner, the video sits over the Song and Video switch. */
+.am-exp { position: relative; height: 448em; background: linear-gradient(135deg, color-mix(in srgb, var(--a) 34%, transparent), transparent 75%), var(--bg); }
+.am-exp .row { display: flex; justify-content: center; gap: 56em; padding: 24em 24em 0; }
+.am-exp .stage { display: flex; flex-direction: column; align-items: center; gap: 16em; width: 380em; }
+.am-exp .stage .am-tabs { border-radius: 17em; }
+.am-exp .pic { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 10em; overflow: hidden; background: color-mix(in srgb, var(--a) 70%, #fff); }
+.am-exp .pic .sun { position: absolute; left: 63%; top: 18%; width: 16%; aspect-ratio: 1; border-radius: 50%; background: var(--b); }
+.am-exp .pic::before, .am-exp .pic::after { content: ''; position: absolute; bottom: -34%; width: 90%; height: 70%; border-radius: 50%; background: color-mix(in srgb, var(--a) 45%, #000); }
+.am-exp .pic::before { left: -25%; }
+.am-exp .pic::after { right: -30%; bottom: -44%; background: color-mix(in srgb, var(--a) 28%, #000); }
+.am-exp .pic .fs { position: absolute; right: 8em; bottom: 8em; z-index: 1; display: grid; place-items: center; width: 26em; height: 26em; border-radius: 2em; background: rgb(0 0 0 / 0.45); color: #fff; }
+.am-exp .pic .fs svg { width: 14em; height: 14em; }
+.am-exp .cap { display: flex; flex-direction: column; gap: 4em; text-align: center; }
+.am-exp .cap b { font-size: 19em; font-weight: 600; }
+.am-exp .cap span { font-size: 13em; color: var(--soft); }
+.am-exp .queue { width: 360em; display: flex; flex-direction: column; gap: 4em; }
+.am-exp .queue .am-tabs { align-self: flex-start; margin-bottom: 8em; }
+.am-q { display: flex; align-items: center; gap: 10em; height: 52em; padding: 0 8em; border-radius: 10em; }
+.am-q.now { background: var(--active, color-mix(in srgb, var(--accent) 14%, transparent)); }
+.am-q .am-cv { width: 40em; }
+.am-q div { flex: 1; min-width: 0; }
+.am-q b { font-size: 13em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.am-q div span { font-size: 11em; color: var(--soft); }
+.am-q > span { font-size: 12em; color: var(--soft); font-variant-numeric: tabular-nums; }
+
+/* Sessions: the code dialog over a dimmed page, the Members panel beside it. */
+.am-ses { position: relative; display: grid; grid-template-columns: 1fr 264em; height: 372em; }
+.am-ses .back { position: relative; display: grid; place-items: center; padding: 24em; overflow: hidden; }
+.am-ses .back .ghost { position: absolute; inset: 32em 24em auto; opacity: 0.5; }
+.am-ses .back .ghost .am-tiles { grid-template-columns: repeat(2, 1fr); }
+.am-ses .back::after { content: ''; position: absolute; inset: 0; background: var(--overlay, rgb(0 0 0 / 0.55)); }
+.am-modal { position: relative; z-index: 1; width: 385em; box-sizing: border-box; padding: 24em; border-radius: 20em; border: 1em solid var(--line); background: var(--pop); box-shadow: 0 16em 40em rgb(0 0 0 / 0.45); }
+.am-modal .h2 { font-size: 16em; font-weight: 600; letter-spacing: 0; }
+.am-modal .hdg { padding-right: 36em; }
+.am-modal .hdg { display: flex; flex-direction: column; gap: 6em; }
+.am-modal .sub { margin: 0; font-size: 14em; color: var(--soft); line-height: 1.35; }
+.am-modal .x { position: absolute; top: 11em; right: 11em; display: grid; place-items: center; width: 26em; height: 26em; color: var(--soft); opacity: 0.7; }
+.am-modal .x svg { width: 16em; height: 16em; }
+.am-code { display: flex; align-items: center; gap: 8em; margin: 24em 0 0; }
+.am-code i { place-items: center; box-sizing: border-box; width: 47em; height: 47em; background: var(--surface); border: 1em solid var(--line); border-left-width: 0; font-style: normal; }
+.am-code i b { font-size: 19em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.am-code i.f { border-left-width: 1em; border-radius: 10em 0 0 10em; }
+.am-code i.l { border-radius: 0 10em 10em 0; }
+.am-code s { display: block; width: 8em; height: 2em; border-radius: 1em; background: var(--soft); }
+.am-code .grp { display: flex; }
+.am-modal .acts { display: flex; justify-content: flex-end; gap: 8em; margin-top: 24em; }
+.am-btn { display: grid; place-items: center; height: calc(32 * var(--u)); padding: 0 calc(14 * var(--u)); border-radius: calc(10 * var(--u)); font-size: calc(13 * var(--u)); font-weight: 500; background: var(--chip); color: var(--ink); }
+.am-btn.pri { background: var(--accent); color: var(--on-accent); }
+.am-mem { display: flex; flex-direction: column; border-left: 1em solid var(--side-line, var(--line)); background: var(--side); }
+.am-mem .hd { display: flex; align-items: center; height: 32em; padding: 0 8em; border-bottom: 1em solid var(--line); color: var(--soft); }
+.am-mem .hd b { font-size: 12em; font-weight: 600; }
+.am-mem .faces { display: flex; flex-direction: column; align-items: center; gap: 8em; padding: 12em; border-bottom: 1em solid var(--line); }
+.am-mem .strip { display: flex; }
+.am-mem .strip .fc { border: 2em solid var(--side); }
+.am-mem .strip .fc + .fc { margin-left: -8em; }
+.am-mem .fc { place-items: center; box-sizing: content-box; width: 32em; height: 32em; border-radius: 50%; color: #fff; font-style: normal; flex: none; }
+.am-mem .fc b { font-size: 14em; }
+.am-mem .count { font-size: 11.9em; color: var(--soft); }
+.am-mem .btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 4em; }
+.am-mem .btns span { display: flex; align-items: center; gap: 6em; height: 26em; padding: 0 8em; border-radius: 10em; }
+.am-mem .btns b { font-size: 12em; }
+.am-mem .btns svg { width: 14em; height: 14em; }
+.am-mem .list { padding: 8em; }
+.am-mem .m { display: flex; align-items: center; gap: 8em; height: 42em; padding: 0 8em; border-radius: 10em; }
+.am-mem .m .fc { width: 26em; height: 26em; }
+.am-mem .m .fc b { font-size: 12em; }
+.am-mem .m b { flex: 1; font-size: 14em; font-weight: 400; }
+.am-mem .m em { font-style: normal; font-size: 11em; padding: calc(2 * var(--u)) calc(6 * var(--u)); border-radius: 999px; background: var(--chip); color: var(--soft); }
+
+/* Appearance: theme cards, each a miniature window in its own palette, as Settings draws them. */
+.am-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20em 16em; padding: 24em; }
+.am-card { display: flex; flex-direction: column; gap: 8em; }
+.am-card b { font-size: 13em; font-weight: 500; color: var(--soft); }
+.am-card.on b { color: var(--ink); }
+.am-thumb { position: relative; container-type: inline-size; aspect-ratio: 148 / 94; box-sizing: border-box; border-radius: 10em; border: 1em solid var(--line); overflow: hidden; }
+.am-card.on .am-thumb { border-color: var(--ink); }
+.am-thumb .mini { position: absolute; inset: 0; background: var(--bg); }
+.am-thumb .mini > * { position: absolute; }
+.am-thumb .sd { left: 0; top: 0; width: 25.7%; height: 100%; background: var(--panel); }
+.am-thumb .tl { border-radius: 99px; }
+.am-thumb .tn { border-radius: calc(3 * 100cqw / 148); background: var(--chip); }
+.am-thumb .tn.a { background: color-mix(in srgb, var(--accent) 90%, transparent); }
+.am-thumb .pl { border-radius: 99px; background: var(--panel); }
+.am-thumb .pp { border-radius: 50%; background: var(--accent); }
+
+/* Narrow boxes: the sidebar goes, the real app's narrow layout keeps the chips, tiles and the bar's core. */
+@container (max-width: 640px) {
+	.am-hero .am { --w: 480 !important; } /* beats the inline width the frame sets */
+	.am-hero .am-win { grid-template-columns: 1fr; height: 600em; }
+	.am-hero .am-side, .am-hero .am-title .nv, .am-hero .am-title .tr > :not(.av), .am-hero .am-bar .rate, .am-hero .am-bar .sh, .am-hero .am-bar .rp, .am-hero .am-bar .clock, .am-hero .am-bar .end > svg, .am-hero .am-bar .vol { display: none; }
+	.am-hero .am-win > .am-main { grid-column: 1; }
+	.am-hero .am-title { grid-template-columns: 28em 1fr 36em; }
+	.am-hero .am-title .tl { padding-left: 4em; }
+	.am-hero .am-title .tr { padding-right: 8em; }
+	.am-hero .am-title .av { margin-right: 0; }
+	.am-hero .am-search kbd { display: none; }
+	.am-hero .am-tiles { grid-template-columns: repeat(2, 1fr); }
+	.am-hero .am-bar { grid-template-columns: 1fr auto 1fr; }
+	.am-hero .am-bar .mid { margin-right: 0; }
+	.am-hero .am-bar .now div { max-width: 78em; }
+}
+@container (max-width: 800px) {
+	.am-lib-crop .am { --w: 820 !important; }
+}
+@container (max-width: 520px) {
+	.am-lib-crop .am { --w: 560 !important; }
+	.am-vid .am { --w: 440 !important; }
+	.am-ses .am { --w: 440 !important; }
+	.am-vid .am-bar .rate, .am-vid .am-bar .sh, .am-vid .am-bar .rp, .am-vid .am-bar .end { display: none; }
+	.am-vid .am-bar .now div { max-width: 78em; }
+	.am-cards { grid-template-columns: 1fr 1fr; }
+	.am-ses { grid-template-columns: 1fr; }
+	.am-ses .back { padding: 16em; }
+	.am-mem { display: none; }
+	.am-exp .queue { display: none; }
+	.am-exp .row { padding-inline: 16em; }
+	.am-exp .stage { width: 100%; }
+	.am-lib-crop .am-table .th, .am-lib-crop .am-table .tr { grid-template-columns: 34em minmax(0, 1fr) minmax(0, 0.7fr) 44em; }
+	.am-lib-crop .am-table .n, .am-lib-crop .am-table .al { display: none; }
+	.am-cards .am-card:nth-child(n + 5) { display: none; }
+}
+
+/* The app sets titles in a regular weight, a touch under Inter's medium. */
+.am-tile b, .am-pick b, .am-pin b, .am-bar .now b { font-weight: 450; }

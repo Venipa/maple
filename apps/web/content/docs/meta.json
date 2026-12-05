@@ -1,0 +1,25 @@
+{
+	"title": "Docs",
+	"pages": [
+		"---Start here---",
+		"index",
+		"---Using Maple---",
+		"sources",
+		"downloads",
+		"sound",
+		"sessions",
+		"shortcuts",
+		"command-line",
+		"scrobbling",
+		"links",
+		"---Customizing---",
+		"settings",
+		"themes",
+		"---When something breaks---",
+		"logs",
+		"help",
+		"---About---",
+		"vision",
+		"roadmap"
+	]
+}
