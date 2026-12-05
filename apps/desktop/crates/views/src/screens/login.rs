@@ -196,7 +196,6 @@ impl LoginView {
     }
 
     fn abandon(&mut self, cx: &mut Context<Self>) {
-        self.acted(cx);
         self.clear_secret(cx);
         self.started_here = false;
         self.session

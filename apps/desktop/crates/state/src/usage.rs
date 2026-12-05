@@ -108,7 +108,7 @@ impl Usage {
             loaded: false,
             settled: false,
             logged_in: false,
-            consented: true,
+            consented: false,
             store: Store::new(database),
             http: reqwest::Client::new(),
             io,

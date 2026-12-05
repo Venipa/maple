@@ -13,9 +13,17 @@ The report only contains:
 
 Maple does not assign an installation identifier, device identifier, streaming account identifier, listening history, music library information, or other application data in this request.
 
-The installation report is enabled by default. Users may opt out at their discretion. Opting out does not affect Maple's functionality.
+The installation report is off by default. It is sent only when the user ticks its checkbox on the sign-in screen and then starts a sign-in; cancelling sends nothing. Leaving it off does not affect Maple's functionality.
 
 As the case with any network request, hosting and network infrastructure (Cloudflare) may process standard connection metadata such as an IP address as necessary to deliver the request. Maple does not include the IP address in the telemetry payload or use it as an application identifier.
+
+## Update checks
+
+Unless update checks are turned off in the settings, Maple asks GitHub's API (api.github.com) for the newest release when it starts and every 6 hours while it runs. GitHub receives the request's IP address and a user agent naming Maple's version. Downloading an update fetches it from GitHub as well.
+
+## Sessions
+
+When a listening session is started or joined, Maple sends the sessions server the display name and avatar URL of each member and the session's playback state: the track, the tracks queued after it, its position and whether it plays. The server keeps this in memory only, for as long as the session is open, and stores nothing on disk. Like any server it sees the connecting IP address, which it uses only to limit how many connections and sessions one address may open.
 
 ## Streaming and third-party services
 
