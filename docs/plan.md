@@ -304,4 +304,4 @@ Picked **1B 2B 3B**.
 | 1 Landing header | B: the same fumadocs header as every page (search, toggle); Download joins it once the hero button scrolls away. The header keeps dark tokens on the always-dark landing | done `42b7ef0` |
 | 2 Library section | B: a music-folder pane (`D:\Music`) beside the list, every song chipped Your files / YouTube Music | done `42b7ef0` |
 | 3 Sessions panel | B: the panel straight on the page ground, no outer box | done `42b7ef0` |
-| Fonts | Self-host Inter instead of Google Fonts | open: owner confirms the package first |
+| Fonts | Self-host Inter: `@fontsource-variable/inter` 5.3.0 on the web (owner approved); the desktop keeps its own `.ttf` files | done `4013865` |
