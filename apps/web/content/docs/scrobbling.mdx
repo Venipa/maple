@@ -1,0 +1,25 @@
+---
+title: Scrobbling
+description: Linking Last.fm, Libre.fm, ListenBrainz and Maloja, and when a play counts.
+---
+
+Link your accounts in <MenuPath steps={['Settings', 'Integrations', 'Scrobbling']} />. Every play goes to every linked service whose toggle is on. Turning a service off keeps the account linked.
+
+## Linking a service [#services]
+
+| Service | What you need |
+| --- | --- |
+| Last.fm | Your own API key and secret from last.fm/api. Maple then sends you to Last.fm to approve it. You've got five minutes, and port 8990 has to be free. |
+| Libre.fm | Nothing. Just approve Maple in the browser. |
+| ListenBrainz | The user token from your ListenBrainz settings page. |
+| Maloja | Your server address and an API key. Without a scheme, Maple assumes `https://`. |
+
+## When a play counts [#when]
+
+Normal scrobbling conventions apply. The track has to be at least 30 seconds long, and it counts at the halfway point or at four minutes, whichever comes first. A track needs both a title and an artist to be submitted.
+
+Last.fm, Libre.fm and ListenBrainz also get a now-playing update when a track starts. Maloja doesn't support that.
+
+## Offline plays get lost [#offline]
+
+Maple sends each play once. If you're offline or the service is down, that play is gone, and the [log](/docs/logs) says why. Queueing plays and sending them later might be added in the future.

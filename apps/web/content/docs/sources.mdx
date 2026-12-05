@@ -1,0 +1,44 @@
+---
+title: Sources
+description: Signing in to YouTube Music, adding local folders, and the audio quality you get.
+---
+
+Maple plays from two places: your YouTube Music account and the music files on your computer. Both sit side by side in the library, and you don't have to use either.
+
+## YouTube Music [#youtube]
+
+The first launch walks you through signing in. There are three ways to log in: a Google login window, pasting your cookies manually, or guest mode. None of them needs Premium, though Premium gives you the higher audio quality. You can add more than one account and switch between them under <MenuPath steps={['Settings', 'Account']} />.
+
+## Local files [#local-files]
+
+Add folders under <MenuPath steps={['Settings', 'Account', 'Music folders']} />. Maple scans them, subfolders and symlinks included. After the first read it only checks files whose size or date changed, so later scans are quick. It doesn't watch the folders while it runs, though. Hit <AppButton>Rescan</AppButton> after you add music.
+
+- MP3, FLAC, M4A, MP4, AAC, OGG, Opus, WAV, AIFF, WavPack, APE, WebM and MKA are supported.
+- A track with several artist tags shows each artist separately. Maple never splits a single tag on commas, ampersands or "feat.", and artist names that differ only in capitalization count as one artist.
+- Covers are loaded from the embedded art, or from `cover.*` or `folder.*` in the same folder. Use JPG, JPEG, PNG or WebP. Artist pictures come from a scanned folder whose name matches the artist, using `artist.*`, `folder.*` or `cover.*` in those formats.
+- Lyrics come from a `.ttml` or `.lrc` file next to the track, or from the tags.
+
+### Importing and exporting playlists [#local-playlists]
+
+Import an M3U or M3U8 file with **Import playlist…** on your local Playlists page, from its button or right-click menu. Songs that aren't in your library are left out. To export a local playlist, right-click it and choose **Export playlist…**. An export saved next to your music lists songs by relative path.
+
+### Editing tags [#local-tags]
+
+Right-click one local track and choose **Edit tags**. Saving writes the changes to the audio file and updates the library. The album artist tag controls album grouping. If it is missing, tracks with the same album name in the same folder stay together even when their track artists differ.
+
+### Local lyrics [#local-lyrics]
+
+Enable **Local** under <MenuPath steps={['Settings', 'Lyrics', 'Lyrics sources']} /> to use lyrics from a track's tags or a matching `.ttml` or `.lrc` file. TTML files and TTML in the lyrics tag can be timed word by word. Drag the sources to rank them. Synced lyrics beat plain text, and among synced lyrics the higher source wins, even when a lower one has them word by word.
+
+To keep your local track metadata off online lyrics services, turn off <MenuPath steps={['Settings', 'Lyrics', 'Look up lyrics for local files']} />. Lyrics from your files still work.
+
+## Audio quality [#quality]
+
+Pick a level in <MenuPath steps={['Settings', 'Playback', 'Streaming quality']} />. If your plan or the track doesn't have it, the next level down plays.
+
+| Source | Levels |
+| --- | --- |
+| YouTube Music | High: AAC up to 256 kbps with Premium. Normal: 128 kbps. Low: 48 kbps. |
+| Local files | The file as it is |
+
+To keep music for offline use, see [Downloads and offline](/docs/downloads).

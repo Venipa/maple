@@ -1,0 +1,79 @@
+---
+title: Settings file
+description: Where settings.json is, editing it by hand, and the Home Manager module.
+---
+
+Your preferences live in one JSON file. Just like [themes](/docs/themes), it's picked up on the fly.
+
+## Location [#location]
+
+| Platform | Path |
+| --- | --- |
+| Linux | `~/.config/maple/settings.json` |
+| macOS | `~/Library/Application Support/maple/settings.json` |
+| Windows | `%APPDATA%\maple\settings.json` |
+
+## Editing by hand [#editing]
+
+Missing keys use their defaults. Unknown keys are ignored, and they disappear the next time Maple saves, because it rewrites the whole file. Here is an example of a valid settings.json:
+
+```json title="settings.json"
+{
+  "gapless": true,
+  "normalisation": false,
+  "close_to_tray": true,
+  "startup": "home",
+  "local_folders": ["/home/me/Music"],
+  "lyrics_providers": ["Local", "LrcLib"],
+  "appearance": {
+    "theme": "catppuccin/mocha",
+    "adaptive_theme": false,
+    "icons": "lucide",
+    "rounding": "rounded",
+    "font_size": 14
+  }
+}
+```
+
+Break the formatting and Maple shows **Fix line N of settings.json to save changes**. It won't save anything until you do. It also won't overwrite the file if something else changed it since Maple last read it.
+
+## Backup [#backup]
+
+The previous valid version of your settings is in `maple.backup.json` next to settings.json. To restore it, quit Maple and copy it over settings.json.
+
+## What isn't in the file [#not-here]
+
+The volume, queue resume position, window layout and other runtime state are saved in `state.sqlite`. Your YouTube Music sign-ins live in the `accounts` folder in the data folder. Linked scrobbling accounts, including their tokens and secrets, are stored in `settings.json`.
+
+## Other files [#other-files]
+
+| Folder | What's in it |
+| --- | --- |
+| Data | `state.sqlite`, [downloads](/docs/downloads) and sign-ins in `accounts`, in `~/.local/share/maple`, `~/Library/Application Support/maple` or `%LOCALAPPDATA%\maple`. Deleting an account's folder in `accounts` signs you out of it. |
+| Cache | Cached lyrics, artwork and played tracks, and the local scan index, in `~/.cache/maple`, `~/Library/Caches/maple` or `%LOCALAPPDATA%\maple`. Emptying it doesn't sign you out. |
+
+<Callout>
+	On Windows, data and cache share the same folder. Deleting the whole folder also removes `state.sqlite`, including local playlists and favorites, every song you downloaded and your sign-ins.
+</Callout>
+
+## Home Manager [#home-manager]
+
+The flake has a Home Manager module. Anything under `settings` gets merged into settings.json on every switch and every launch. Keys you don't set keep whatever you picked in the app.
+
+```nix title="home.nix"
+{
+  imports = [ inputs.maple.homeModules.default ];
+  programs.maple = {
+    enable = true;
+    settings = {
+      gapless = true;
+      appearance = {
+        theme = "catppuccin/mocha";
+        adaptive_theme = false;
+      };
+    };
+  };
+}
+```
+
+Use the same preference keys as settings.json.

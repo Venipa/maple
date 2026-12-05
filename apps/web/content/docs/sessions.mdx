@@ -1,0 +1,34 @@
+---
+title: Sessions
+description: Listening with friends through Maple Sessions.
+---
+
+Listen to the same music with friends, in step. Sessions work with YouTube Music.
+
+## Maple Session [#maple-session]
+
+Press the Sessions button in the player bar and choose **Start a Session**. Share the six-digit code. Friends join with **Join a Session…** and type it in.
+
+When anyone in the Session plays a song, pauses or seeks, it happens for everyone. Everyone has to be signed in to YouTube Music. Local files are never shared.
+
+**Leave Session** takes you out. When the host leaves, the Session ends for everyone. An accent dot on the Sessions button means you're in one.
+
+## Members [#members]
+
+Open **Members** from the Sessions button to see who is listening with you. The host can remove people from there.
+
+## Settings [#settings]
+
+Turn off <MenuPath steps={['Settings', 'Playback', 'Sessions', 'Show the Sessions button']} /> to hide the button.
+
+To run Sessions through your own server, turn off **Use the official Maple Sessions server**, type the address and press **Save**. The address is saved only once the server answers. A bare host name means `wss://` and the `/ws` path.
+
+## From the command line [#command-line]
+
+`maple session` prints the Session you're in. `join` without a code opens the dialog to type one. See [Command line](/docs/command-line).
+
+```bash
+maple session start
+maple session join 123456
+maple session leave
+```
