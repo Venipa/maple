@@ -176,13 +176,15 @@ function Submit() {
 
 	return (
 		<SiteLayout>
-			<main className="mx-auto w-full max-w-6xl px-6 py-16">
-				<a href="/themes" className="text-sm text-fd-muted-foreground hover:text-fd-foreground">Community themes</a>
-				<h1 className="mt-3 mb-10 text-4xl font-semibold">Submit a theme</h1>
+			<main className="page">
+				<h1 className="page-title">Submit a theme</h1>
+				<p className="page-lede mb-(--gap-section)">
+					Send your theme to the <a className="text-fd-foreground underline underline-offset-4" href="/themes">community gallery</a> as a pull request.
+				</p>
 
 				{outcome && 'url' in outcome ? (
-					<div className="flex max-w-xl flex-col gap-4 rounded-xl border border-fd-border bg-fd-card p-6">
-						<h2 className="text-lg font-semibold">Pull request opened</h2>
+					<div className="flex max-w-xl flex-col gap-4 rounded-xl bg-fd-card p-6">
+						<h2 className="heading">Pull request opened</h2>
 						<div className="flex items-center gap-3">
 							<a className={primary} href={outcome.url}>View on GitHub</a>
 							<button className={secondary} type="button" onClick={restart}>Submit another</button>

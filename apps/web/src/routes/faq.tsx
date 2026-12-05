@@ -19,10 +19,10 @@ const a = 'underline underline-offset-4';
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
 	return (
-		<>
-			<h2 className="mt-10 mb-3 text-xl font-semibold">{title}</h2>
-			<Accordions type="single">{children}</Accordions>
-		</>
+		<section className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)] md:gap-(--gap-block)">
+			<h2 className="heading md:sticky md:top-24 md:self-start">{title}</h2>
+			<Accordions type="single" className="faq-list max-w-[46rem]">{children}</Accordions>
+		</section>
 	);
 }
 
@@ -34,13 +34,14 @@ function Answer({ children }: { children: ReactNode }) {
 function Faq() {
 	return (
 		<SiteLayout>
-			<main className="mx-auto w-full max-w-3xl px-6 py-16 leading-relaxed">
-				<h1 className="text-3xl font-semibold">Something's not working</h1>
-				<p className="mt-2 text-fd-muted-foreground">
+			<main className="page">
+				<h1 className="page-title">Something's not working</h1>
+				<p className="page-lede">
 					The problems people run into most, and what fixes them. If yours isn't here, check the{' '}
 					<a className={a} href="/docs/logs">log</a>. It usually names the culprit.
 				</p>
 
+				<div className="page-body flex flex-col gap-(--gap-section)">
 				<Group title="Installing">
 					<Accordion id="macos-damaged" title="Why does macOS say Maple is damaged?">
 						<Answer>
@@ -109,6 +110,7 @@ function Faq() {
 				<p className="mt-8">
 					Still stuck? See <a className={a} href="/docs/help">Getting help</a>.
 				</p>
+			</div>
 			</main>
 		</SiteLayout>
 	);

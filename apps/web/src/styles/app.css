@@ -48,8 +48,147 @@
 	--color-fd-muted-foreground: #b9a19a;
 }
 
+/* Type and space for the whole site: five sizes, one frame. Pages use these, never their own. */
+:root {
+	--page-width: 75rem;
+	--gutter: clamp(1rem, 3vw, 2rem);
+	--text-display: clamp(2.75rem, 1.5rem + 4.4vw, 5.25rem);
+	--text-lede: clamp(1.125rem, 1rem + 0.45vw, 1.375rem);
+	--text-heading: clamp(1.375rem, 1.15rem + 0.8vw, 1.875rem);
+	--text-body: 1.0625rem;
+	--text-small: 0.875rem;
+	--gap-section: clamp(4rem, 2rem + 7vw, 8rem);
+	--gap-block: clamp(1.5rem, 1rem + 1.5vw, 2.5rem);
+}
+
 body {
 	font-family: Inter, system-ui, -apple-system, sans-serif;
+	font-size: var(--text-body);
+	line-height: 1.6;
+	font-feature-settings: 'cv11', 'ss01';
+}
+
+/* The site header and every non-docs page share one frame, so all left edges line up. */
+#nd-home-layout {
+	--fd-layout-width: var(--page-width);
+}
+
+/* Filled buttons: maple red deepened so cream text on it reaches 4.5:1. Red text keeps the brand red. */
+:root {
+	--color-maple-action: #cf3b33;
+}
+
+/* The header is a plain bar: flat ground, no blur, no hairline. */
+#nd-nav > div {
+	border-color: transparent;
+	backdrop-filter: none;
+	background: var(--color-fd-background);
+}
+
+#nd-docs-layout header {
+	border-color: transparent;
+	backdrop-filter: none;
+	background: var(--color-fd-background);
+}
+
+/* Red text on the dark ground needs a lighter red than the brand red to reach 4.5:1. */
+.dark {
+	--color-fd-primary: #ee5a4f;
+}
+
+/* FAQ questions sit on a tone step instead of outlined rows. */
+.faq-list {
+	border: 0;
+	background: transparent;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.faq-list > * {
+	border: 0;
+	border-radius: 0.75rem;
+	background: var(--color-fd-card);
+}
+
+#nd-nav,
+#nd-subnav,
+#nd-sidebar,
+#nd-toc {
+	border-color: transparent;
+}
+
+.page {
+	width: 100%;
+	max-width: var(--page-width);
+	margin-inline: auto;
+	padding-inline: var(--gutter);
+	padding-block: clamp(3rem, 2rem + 4vw, 6rem) var(--gap-section);
+}
+
+.page-title {
+	font-size: var(--text-display);
+	font-weight: 650;
+	line-height: 0.98;
+	letter-spacing: -0.035em;
+	text-wrap: balance;
+}
+
+.page-lede {
+	margin-top: 1.25rem;
+	max-width: 40rem;
+	font-size: var(--text-lede);
+	line-height: 1.45;
+	color: var(--color-fd-muted-foreground);
+}
+
+.page-body {
+	margin-top: var(--gap-section);
+}
+
+.heading {
+	font-size: var(--text-heading);
+	font-weight: 650;
+	line-height: 1.15;
+	letter-spacing: -0.02em;
+}
+
+.small {
+	font-size: var(--text-small);
+	line-height: 1.5;
+}
+
+/* Docs: a real title, readable body, headings that sit closer to their text than to the last section. */
+#nd-page h1 {
+	font-size: clamp(2.25rem, 1.6rem + 2.2vw, 3.5rem);
+	font-weight: 650;
+	line-height: 1;
+	letter-spacing: -0.03em;
+}
+
+#nd-page .prose {
+	font-size: var(--text-body);
+	line-height: 1.65;
+	max-width: 46rem;
+}
+
+#nd-page .prose :where(h2) {
+	font-size: var(--text-heading);
+	letter-spacing: -0.02em;
+	line-height: 1.15;
+	margin-top: 3.5rem;
+	margin-bottom: 1rem;
+}
+
+#nd-page .prose :where(h3) {
+	font-size: 1.1875rem;
+	letter-spacing: -0.01em;
+	margin-top: 2.25rem;
+	margin-bottom: 0.75rem;
+}
+
+#nd-page .prose :where(td, th) {
+	font-size: var(--text-small);
 }
 
 html {

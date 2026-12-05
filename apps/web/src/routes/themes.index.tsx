@@ -73,14 +73,14 @@ function Gallery() {
 
 	return (
 		<SiteLayout>
-			<main className="mx-auto w-full max-w-6xl px-6 py-16">
-				<h1 className="text-4xl font-semibold">Community themes</h1>
-				<p className="mt-3 max-w-xl text-[15px] leading-relaxed text-fd-muted-foreground">
-					Want to contribute? <a className="text-fd-foreground underline underline-offset-4" href="/docs/themes#format">Write a theme</a>, then{' '}
+			<main className="page">
+				<h1 className="page-title">Community themes</h1>
+				<p className="page-lede">
+					Colour themes for Maple, made by people who use it. Install one in a click, or <a className="text-fd-foreground underline underline-offset-4" href="/docs/themes#format">write your own</a> and{' '}
 					<a className="text-fd-foreground underline underline-offset-4" href="/themes/submit">submit it</a>.
 				</p>
 
-				<label ref={top} className="mt-10 mb-6 flex h-10 max-w-sm scroll-mt-24 items-center gap-2 rounded-lg border border-fd-border px-3 text-fd-muted-foreground focus-within:border-fd-muted-foreground">
+				<label ref={top} className="mt-(--gap-block) mb-(--gap-block) flex h-11 max-w-sm scroll-mt-24 items-center gap-2 rounded-lg border border-fd-border px-3 text-fd-muted-foreground focus-within:border-fd-muted-foreground">
 					<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
 						<circle cx="11" cy="11" r="7" />
 						<path d="M20 20l-3.5-3.5" />
@@ -94,13 +94,13 @@ function Gallery() {
 							setQuery(e.target.value);
 							setCurrent(0);
 						}}
-						className="min-w-0 flex-1 bg-transparent text-sm text-fd-foreground outline-none placeholder:text-fd-muted-foreground"
+						className="min-w-0 flex-1 bg-transparent text-fd-foreground outline-none placeholder:text-fd-muted-foreground"
 					/>
 				</label>
 
-				{!found.length && <p className="text-sm text-fd-muted-foreground">No theme matches "{query.trim()}".</p>}
+				{!found.length && <p className="text-fd-muted-foreground">No theme matches "{query.trim()}".</p>}
 
-				<ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5 p-0">
+				<ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-x-6 gap-y-10 p-0">
 					{shown.map((theme) => {
 						const count = downloads?.[theme.id] ?? 0;
 						return (
@@ -113,7 +113,7 @@ function Gallery() {
 								onPreview={(variant) => preview(theme, variant)}
 								meta={
 									downloads && (
-										<span className="flex flex-none items-center gap-0.5 text-xs tabular-nums text-fd-muted-foreground" title={`${count} ${count === 1 ? 'download' : 'downloads'}`}>
+										<span className="small flex flex-none items-center gap-0.5 tabular-nums text-fd-muted-foreground" title={`${count} ${count === 1 ? 'download' : 'downloads'}`}>
 											<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
 												<path d="M12 5v14M6 13l6 6 6-6" />
 											</svg>

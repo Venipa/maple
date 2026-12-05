@@ -42,49 +42,49 @@ function Line({ parts }: { parts: Inline[] }) {
 function Changelog() {
 	return (
 		<SiteLayout>
-			<main className="mx-auto w-full max-w-4xl px-6 py-16">
-				<h1 className="text-3xl font-semibold">What's new in Maple</h1>
-				<p className="mt-2 text-fd-muted-foreground">Every release and what changed in it.</p>
+			<main className="page">
+				<h1 className="page-title">What's new in Maple</h1>
+				<p className="page-lede">Every release and what changed in it.</p>
 
 				{releases.length ? (
-					<div className="mt-12 flex flex-col">
+					<div className="page-body flex flex-col gap-(--gap-section)">
 						{releases.map((release, index) => (
 							<article
 								key={release.id}
 								id={release.id}
-								className="grid scroll-mt-20 gap-4 border-t border-fd-border py-8 first:border-t-0 md:grid-cols-[200px_minmax(0,1fr)] md:gap-10"
+								className="grid scroll-mt-24 gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)] md:gap-(--gap-block)"
 							>
 								<div className="flex flex-wrap items-center gap-x-4 gap-y-1 md:sticky md:top-24 md:flex-col md:items-start md:self-start">
 									<div className="flex items-center gap-2.5">
-										<a href={`#${release.id}`} className="text-lg font-semibold">{release.version}</a>
+										<a href={`#${release.id}`} className="heading">{release.version}</a>
 										{index === 0 && release.tag && (
-											<span className="rounded-full border border-fd-border px-2 py-0.5 text-xs text-fd-muted-foreground">Latest</span>
+											<span className="small text-fd-muted-foreground">Latest</span>
 										)}
 									</div>
 									{release.date && (
-										<time dateTime={release.date} className="text-sm text-fd-muted-foreground">
+										<time dateTime={release.date} className="small text-fd-muted-foreground">
 											{long.format(new Date(release.date))}
 										</time>
 									)}
 									{(release.tag || release.compare) && (
-										<div className="flex gap-3.5 text-sm text-fd-muted-foreground">
+										<div className="small flex gap-4 text-fd-muted-foreground">
 											{release.tag && <a href={release.tag} className="hover:text-fd-foreground">Release</a>}
 											{release.compare && <a href={release.compare} className="hover:text-fd-foreground">Diff</a>}
 										</div>
 									)}
 								</div>
 
-								<div className="flex min-w-0 flex-col gap-7">
+								<div className="flex min-w-0 max-w-[46rem] flex-col gap-8">
 									{release.intro.map((p, i) => (
 										<p key={i}><Line parts={p} /></p>
 									))}
 									{release.groups.map((group) => (
 										<div key={group.title} className="flex flex-col gap-3">
-											<h2 className="flex items-center gap-2.5 text-base font-semibold">
+											<h2 className="flex items-center gap-2.5 font-semibold">
 												<span className={`size-2 rounded-full ${tints[group.title.toLowerCase()] ?? 'bg-fd-muted-foreground'}`} />
 												{group.title}
 											</h2>
-											<ul className="flex list-disc flex-col gap-2 pl-5 text-[15px] leading-relaxed marker:text-fd-muted-foreground">
+											<ul className="flex list-disc flex-col gap-2.5 pl-5 marker:text-fd-muted-foreground">
 												{group.items.map((item, i) => (
 													<li key={i}><Line parts={item} /></li>
 												))}
@@ -96,7 +96,7 @@ function Changelog() {
 						))}
 					</div>
 				) : (
-					<p className="mt-12 text-fd-muted-foreground">
+					<p className="page-body text-fd-muted-foreground">
 						The changelog couldn't be loaded. Read it on <a className="underline" href={`${repo}/blob/master/apps/desktop/CHANGELOG.md`}>GitHub</a> instead.
 					</p>
 				)}
