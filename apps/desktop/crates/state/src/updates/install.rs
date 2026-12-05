@@ -8,7 +8,7 @@ use anyhow::{Context as _, Result};
 const UNINSTALLER: &str = "unins000.exe";
 /// The uninstall entry Inno Setup writes for Maple's `AppId`, under the user or the machine.
 #[cfg(target_os = "windows")]
-const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{8D65C17E-79E8-46D7-9A37-42E85E73F738}_is1";
+const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{182106BF-3C0E-4135-A742-98ACC7F3E426}_is1";
 #[cfg(target_os = "windows")]
 const INSTALLER: &str = match cfg!(target_arch = "aarch64") {
     true => "Maple-Setup-arm64.exe",
@@ -58,7 +58,10 @@ impl Install {
             #[cfg(target_os = "windows")]
             Self::Setup => asset == INSTALLER,
             #[cfg(target_os = "macos")]
-            Self::Bundle(_) => asset.ends_with("-macos.dmg"),
+            Self::Bundle(_) => asset.ends_with(match cfg!(target_arch = "aarch64") {
+                true => "-macos-arm64.dmg",
+                false => "-macos-x64.dmg",
+            }),
             #[cfg(not(any(target_os = "windows", target_os = "macos")))]
             Self::AppImage(_) => asset.ends_with(&format!("-{}.AppImage", std::env::consts::ARCH)),
             Self::Managed => false,

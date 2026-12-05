@@ -2,15 +2,16 @@ mod build;
 mod install;
 mod staged;
 
-use std::io::Write as _;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::{Context as _, Result};
+use base64::Engine as _;
 use gpui::{Context, Entity, SharedString, Subscription, Task};
 use i18n::t;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
+use tokio::io::AsyncWriteExt as _;
 
 use crate::{AppSettings, Io, join};
 use install::Install;
@@ -20,6 +21,11 @@ pub use staged::start_staged;
 
 const RELEASES: &str = "https://api.github.com/repos/Venipa/maple/releases";
 const SUMS: &str = "SHA256SUMS";
+/// The release asset holding the raw 64-byte ed25519 signature of `SUMS`.
+const SIGNATURE: &str = "SHA256SUMS.sig";
+/// The base64 of the 32-byte ed25519 public key releases are signed with. A build without one,
+/// such as a local dev build, never installs an update and only points at the release page.
+const PUBLIC_KEY: Option<&str> = option_env!("MAPLE_UPDATE_PUBKEY");
 /// The tag of the one nightly prerelease. The older `nightly` release is immutable and frozen, so
 /// its tag can never be reused.
 const NIGHTLY_TAG: &str = "nightly-build";
@@ -115,11 +121,17 @@ pub struct Release {
     /// The asset this install updates from, when the release carries one.
     package: Option<Asset>,
     sums: Option<String>,
+    /// Where the signature of `sums` is, when the release carries one.
+    signature: Option<String>,
 }
 
 impl Release {
     fn installable(&self) -> bool {
-        updates_itself() && self.package.is_some() && self.sums.is_some()
+        updates_itself()
+            && PUBLIC_KEY.is_some()
+            && self.package.is_some()
+            && self.sums.is_some()
+            && self.signature.is_some()
     }
 }
 
@@ -223,23 +235,22 @@ impl Updates {
         let Some(release) = self.offered().cloned() else {
             return;
         };
-        let (Some(package), Some(sums)) = (release.package, release.sums) else {
+        if !release.installable() {
             return;
-        };
+        }
         self.state = UpdateState::Fetching;
         cx.notify();
 
         let http = self.http.clone();
         let io = self.io.clone();
-        let version = release.version;
         self.task = Some(cx.spawn(async move |this, cx| {
-            let fetched =
-                join(io.spawn(async move { download(&http, &package, &sums, &version).await }))
-                    .await;
-            let applied = match fetched {
-                Ok(path) => join(io.spawn_blocking(move || Install::current().apply(&path))).await,
-                Err(error) => Err(error),
-            };
+            let applied = join(io.spawn(async move {
+                // a background stage prepares into the same place, so the two never overlap
+                let _staging = STAGING.lock().await;
+                let path = download(&http, &release).await?;
+                tokio::task::spawn_blocking(move || Install::current().apply(&path)).await?
+            }))
+            .await;
             this.update(cx, |this, cx| this.finish(applied, cx)).ok();
         }));
     }
@@ -420,17 +431,22 @@ async fn latest(http: &reqwest::Client, channel: Channel) -> Result<Option<Relea
         .iter()
         .find(|asset| install.wants(&asset.name))
         .cloned();
-    let sums = published
-        .assets
-        .iter()
-        .find(|asset| asset.name == SUMS)
-        .map(|asset| asset.browser_download_url.clone());
+    let url_of = |name: &str| {
+        published
+            .assets
+            .iter()
+            .find(|asset| asset.name == name)
+            .map(|asset| asset.browser_download_url.clone())
+    };
+    let sums = url_of(SUMS);
+    let signature = url_of(SIGNATURE);
 
     Ok(Some(Release {
         version,
         page: published.html_url,
         package,
         sums,
+        signature,
     }))
 }
 
@@ -466,15 +482,7 @@ async fn stage(http: &reqwest::Client, release: &Release, channel: Channel) -> R
     }
     tokio::task::spawn_blocking(Staged::clear).await?;
 
-    let package = release
-        .package
-        .as_ref()
-        .context("the release has no package")?;
-    let sums = release
-        .sums
-        .as_deref()
-        .context("the release has no checksums")?;
-    let path = download(http, package, sums, &release.version).await?;
+    let path = download(http, release).await?;
     let prepared = tokio::task::spawn_blocking(move || Install::current().prepare(&path)).await??;
     Ok(Staged {
         version: release.version.clone(),
@@ -484,25 +492,54 @@ async fn stage(http: &reqwest::Client, release: &Release, channel: Channel) -> R
     })
 }
 
-/// Streams the asset into the update folder while hashing it, and keeps it only when the hash
-/// matches the one the release lists.
-async fn download(
-    http: &reqwest::Client,
-    package: &Asset,
-    sums: &str,
-    version: &str,
-) -> Result<PathBuf> {
-    let listed = http
-        .get(sums)
+/// Fetches a small release asset whole.
+async fn fetch(http: &reqwest::Client, url: &str, what: &str) -> Result<Vec<u8>> {
+    let bytes = http
+        .get(url)
         .header("User-Agent", AGENT)
         .send()
         .await
-        .context("cannot reach the checksums")?
+        .with_context(|| format!("cannot reach the {what}"))?
         .error_for_status()
-        .context("the checksums are missing")?
-        .text()
+        .with_context(|| format!("the {what} are missing"))?
+        .bytes()
         .await
-        .context("cannot read the checksums")?;
+        .with_context(|| format!("cannot read the {what}"))?;
+    Ok(bytes.to_vec())
+}
+
+/// Checks that `signature`, a raw 64-byte ed25519 signature, signs `sums` under `key`, the
+/// base64 of a 32-byte public key.
+fn verify(sums: &[u8], signature: &[u8], key: &str) -> Result<()> {
+    let key = base64::engine::general_purpose::STANDARD
+        .decode(key.trim())
+        .context("the update key is not base64")?;
+    anyhow::ensure!(key.len() == 32, "the update key is not 32 bytes");
+    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)
+        .verify(sums, signature)
+        .map_err(|_| anyhow::anyhow!("the checksums are not signed by maple"))
+}
+
+/// Streams the asset into the update folder while hashing it, and keeps it only when the
+/// release's checksums carry a valid signature and the hash matches the one they list.
+async fn download(http: &reqwest::Client, release: &Release) -> Result<PathBuf> {
+    let key = PUBLIC_KEY.context("this build has no key to check updates with")?;
+    let package = release
+        .package
+        .as_ref()
+        .context("the release has no package")?;
+    let sums = release
+        .sums
+        .as_deref()
+        .context("the release has no checksums")?;
+    let signature = release
+        .signature
+        .as_deref()
+        .context("the release has no signature")?;
+    let listed = fetch(http, sums, "checksums").await?;
+    let signature = fetch(http, signature, "signature").await?;
+    verify(&listed, &signature, key)?;
+    let listed = String::from_utf8(listed).context("the checksums are not text")?;
     let expected = listed
         .lines()
         .filter_map(|line| line.split_once(char::is_whitespace))
@@ -520,14 +557,21 @@ async fn download(
         .context("the update is missing")?;
 
     let folder = staged::folder().unwrap_or_else(std::env::temp_dir);
-    std::fs::create_dir_all(&folder).context("cannot make the update folder")?;
-    let path = folder.join(format!("maple-{version}-{}", package.name));
-    let mut file = std::fs::File::create(&path).context("cannot keep the update")?;
+    tokio::fs::create_dir_all(&folder)
+        .await
+        .context("cannot make the update folder")?;
+    let path = folder.join(format!("maple-{}-{}", release.version, package.name));
+    let mut file = tokio::fs::File::create(&path)
+        .await
+        .context("cannot keep the update")?;
     let mut hasher = Sha256::new();
     while let Some(chunk) = response.chunk().await.context("cannot read the update")? {
         hasher.update(&chunk);
-        file.write_all(&chunk).context("cannot keep the update")?;
+        file.write_all(&chunk)
+            .await
+            .context("cannot keep the update")?;
     }
+    file.flush().await.context("cannot keep the update")?;
     drop(file);
 
     let checksum: String = hasher
@@ -536,7 +580,7 @@ async fn download(
         .map(|byte| format!("{byte:02x}"))
         .collect();
     if checksum != expected {
-        std::fs::remove_file(&path).ok();
+        tokio::fs::remove_file(&path).await.ok();
         anyhow::bail!("the update does not match its checksum");
     }
     Ok(path)
@@ -568,4 +612,27 @@ fn ordered(version: &str) -> Option<(u64, u64, u64, u64)> {
         .and_then(|date| date.parse().ok())
         .unwrap_or(0);
     Some((parts.next()??, parts.next()??, parts.next()??, date))
+}
+
+#[cfg(test)]
+mod tests {
+    use ring::signature::{Ed25519KeyPair, KeyPair as _};
+
+    use super::*;
+
+    #[test]
+    fn only_checksums_signed_by_the_release_key_pass() {
+        let pair = Ed25519KeyPair::from_seed_unchecked(&[7; 32]).unwrap();
+        let key = base64::engine::general_purpose::STANDARD.encode(pair.public_key());
+        let sums = b"abc  Maple-Setup.exe\n";
+        let signature = pair.sign(sums);
+
+        assert!(verify(sums, signature.as_ref(), &key).is_ok());
+        assert!(verify(b"abd  Maple-Setup.exe\n", signature.as_ref(), &key).is_err());
+        assert!(verify(sums, &signature.as_ref()[..63], &key).is_err());
+
+        let other = Ed25519KeyPair::from_seed_unchecked(&[8; 32]).unwrap();
+        let other = base64::engine::general_purpose::STANDARD.encode(other.public_key());
+        assert!(verify(sums, signature.as_ref(), &other).is_err());
+    }
 }

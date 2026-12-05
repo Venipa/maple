@@ -79,6 +79,8 @@ jobs:
         env:
           # Without it the C dependencies follow the SDK's version instead of Info.plist's 11.0.
           MACOSX_DEPLOYMENT_TARGET: "11.0"
+          # The key the app checks SHA256SUMS.sig with. Without it the build never installs updates.
+          MAPLE_UPDATE_PUBKEY: ${{ vars.MAPLE_UPDATE_PUBKEY }}
         run: cargo build --release --locked --package maple --target ${{ matrix.target }}
 
       - name: assemble, sign and package the app
@@ -156,6 +158,24 @@ jobs:
 
       - name: checksums
         run: cd dist && shasum -a 256 * > SHA256SUMS
+
+      # SHA256SUMS.sig is the raw 64-byte ed25519 signature of SHA256SUMS. The secret is the
+      # base64 of the 32-byte seed, wrapped here in the fixed PKCS#8 header openssl reads.
+      - name: sign the checksums
+        env:
+          MAPLE_UPDATE_SIGNING_KEY: ${{ secrets.MAPLE_UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$MAPLE_UPDATE_SIGNING_KEY" ]; then
+            echo "::error::MAPLE_UPDATE_SIGNING_KEY is not set"; exit 1
+          fi
+          key="$RUNNER_TEMP/update-key.der"
+          { printf '\x30\x2e\x02\x01\x00\x30\x05\x06\x03\x2b\x65\x70\x04\x22\x04\x20'
+            base64 -d <<< "$MAPLE_UPDATE_SIGNING_KEY"; } > "$key"
+          openssl pkeyutl -sign -rawin -keyform DER -inkey "$key" \
+            -in dist/SHA256SUMS -out dist/SHA256SUMS.sig
+          rm -f "$key"
+          test "$(wc -c < dist/SHA256SUMS.sig)" -eq 64
 
       # Commits land on master without pull requests, so GitHub's generated notes would be empty.
       # The notes list every commit since the latest published release instead, by type.

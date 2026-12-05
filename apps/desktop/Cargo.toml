@@ -205,6 +205,7 @@ percent-encoding = "2.3"
 pulseaudio = "0.3.2"
 tokio = { version = "1.54", features = [
     "rt-multi-thread",
+    "fs",
     "net",
     "io-util",
     "macros",
