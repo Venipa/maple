@@ -7,7 +7,10 @@ toast-playlist-reorder-unsupported = This service doesn't let Maple change a pla
 toast-playlist-reorder-ruled = This playlist is sorted by its rules. Change the sort in Smart rules
 toast-playlist-ruled = This playlist picks its own songs from its rules
 toast-playlist-deleted = Playlist deleted
-toast-local-delete-failed = Some track files could not be deleted
+toast-local-delete-failed = { $count ->
+    [one] { $count } of { $name } track files could not be deleted
+   *[other] { $count } of { $name } track files could not be deleted
+}
 toast-playlist-added = Playlist added to your library
 toast-playlist-removed = Playlist removed from your library
 toast-playlist-visibility = Playlist visibility changed
@@ -59,6 +62,7 @@ toast-queue-removed-tracks = { $count ->
 }
 toast-sleep-ended = Sleep timer ended
 toast-radio-failed = Could not start radio for { $name }
+toast-radio-ran-out = Radio found nothing more to play after { $name }. Press play to try again
 toast-similar-failed = Could not find tracks similar to { $name }
 toast-open-failed = Could not open { $name }
 toast-open-unsupported = { $name } is not an audio file Maple can play
@@ -166,6 +170,7 @@ toast-theme-download-failed = Maple couldn't download that theme. Check your con
 toast-theme-install-failed = Cannot install { $name }
 toast-theme-delete-failed = Cannot delete { $name }
 toast-code-copied = Code copied
+toast-session-join-busy = You are already in that session, or a join is still in progress
 toast-settings-save-failed = Settings could not be saved
 toast-settings-overwritten = settings.json changed on disk, so your last change was not saved
 toast-library-scanned = { $count ->

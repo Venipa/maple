@@ -2701,14 +2701,22 @@ impl AppSettings {
     fn save_state_quietly(&mut self, cx: &mut Context<Self>) {
         self.save_state = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SAVE_DELAY).await;
-            this.update(cx, |this, _| this.save_state_now()).ok();
+            for _ in 0..=SAVE_RETRIES {
+                match this.update(cx, |this, _| this.save_state_now()) {
+                    Ok(false) => cx.background_executor().timer(SAVE_RETRY_DELAY).await,
+                    _ => break,
+                }
+            }
         }));
     }
 
-    fn save_state_now(&self) {
-        if let Err(error) = self.store.save(&self.state) {
+    /// Writes `state.sqlite` now and says whether it worked, logging why when it did not.
+    fn save_state_now(&self) -> bool {
+        let saved = self.store.save(&self.state);
+        if let Err(error) = &saved {
             log::error!("settings: cannot save app state: {error:#}");
         }
+        saved.is_ok()
     }
 
     /// Tells the user that `settings.json` could not be written, once per run of failed saves.

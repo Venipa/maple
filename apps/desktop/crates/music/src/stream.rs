@@ -13,12 +13,14 @@
 //! reader asks for it. Everything else, the waiting and the seeking and what a broken
 //! connection does, is the same for all of them and lives here.
 
+use std::cell::OnceCell;
 use std::fs::File;
 use std::future::Future;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::ops::Range;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
 use bytes::Bytes;
@@ -33,6 +35,28 @@ pub const PREROLL: usize = 256 * 1024;
 /// thread, so a wait there is silence: bounded, because a dead connection must not hold the
 /// output for the rest of the session.
 const PATIENCE: Duration = Duration::from_secs(20);
+
+/// How long a waiting read sleeps before it looks at its thread's cancel flag again, which is
+/// how late a skip or stop can be while a download has stalled.
+const SLICE: Duration = Duration::from_millis(250);
+
+/// What a read cut short by `cancel_reads_with` fails with.
+const CANCELLED: &str = "the read was cancelled";
+
+thread_local! {
+    /// The flag that cuts short a read waiting on this thread, when one was installed.
+    static CANCEL: OnceCell<Arc<AtomicBool>> = const { OnceCell::new() };
+}
+
+/// Lets `flag` cut short any read on this thread that waits for bytes: while it is set, such a
+/// read fails with `CANCELLED` instead of waiting out a stalled download. The engine's audio
+/// thread installs one so a skip or stop reaches it at once. Only the first flag a thread is
+/// given counts.
+pub fn cancel_reads_with(flag: Arc<AtomicBool>) {
+    CANCEL.with(|cell| {
+        cell.set(flag).ok();
+    });
+}
 
 /// The most one track may spool unless its body allows more. A long album side is tens of
 /// megabytes, so this is only a ceiling on what a wrong `Content-Length` or an endless body can
@@ -508,6 +532,7 @@ impl<B: Body> Read for Reader<B> {
             return Ok(0);
         }
         let mut state = self.shared.held()?;
+        let mut deadline = Instant::now() + PATIENCE;
         loop {
             let Buffered {
                 spool,
@@ -540,16 +565,24 @@ impl<B: Body> Read for Reader<B> {
             if state.complete || ending {
                 return Ok(0);
             }
-            let (held, timed_out) = self
-                .shared
-                .filled
-                .wait_timeout(state, PATIENCE)
-                .map_err(|_| io::Error::other("the track buffer is poisoned"))?;
-            if timed_out.timed_out() {
+            if cancelled() {
+                return Err(io::Error::other(CANCELLED));
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
                     "the track stopped arriving",
                 ));
+            }
+            let (held, timed_out) = self
+                .shared
+                .filled
+                .wait_timeout(state, left.min(SLICE))
+                .map_err(|_| io::Error::other("the track buffer is poisoned"))?;
+            // anything arriving gives the read its full patience again
+            if !timed_out.timed_out() {
+                deadline = Instant::now() + PATIENCE;
             }
             state = held;
         }
@@ -573,6 +606,11 @@ impl<B: Body> Seek for Reader<B> {
         self.at = target as u64;
         Ok(self.at)
     }
+}
+
+/// Whether this thread's cancel flag is set.
+fn cancelled() -> bool {
+    CANCEL.with(|cell| cell.get().is_some_and(|flag| flag.load(Ordering::Relaxed)))
 }
 
 /// A file in Maple's cache directory with no name, so nothing is left behind however the

@@ -717,6 +717,10 @@ pub enum PlaybackEvent {
     Throttled {
         id: Option<String>,
     },
+    /// Fetching track `id` ahead failed, so asking for it again may still work.
+    PreloadFailed {
+        id: String,
+    },
     Gated,
     /// The provider refuses the network the app connects from, so no track will load until the
     /// network changes.

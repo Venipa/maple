@@ -17,6 +17,7 @@
 //! Loudness normalisation lives here too. A provider only reports how loud a track is, and the
 //! engine decides what gain that earns.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -49,6 +50,9 @@ const TARGET_LUFS: f32 = -14.0;
 const REPLAYGAIN_LUFS: f32 = -18.0;
 /// The most normalisation may raise a track, about 12 dB, whatever headroom its peak claims.
 const BOOST_CAP: f32 = 4.0;
+/// How far short of its known length a track may stop decoding and still count as ended. Any
+/// earlier, the download broke, and the track is asked for again where it stopped.
+const SHORT_END: Duration = Duration::from_secs(5);
 
 /// How loud a track is, as its source measured it. The engine compares this with
 /// `TARGET_LUFS` to decide the track's gain.
@@ -518,6 +522,9 @@ async fn engine_loop<F: Fetch>(
         analyzer: config.analyzer.clone(),
     };
     let (jobs, job_rx) = channel::<Job<F>>();
+    // set before a `Stop` so a decoder read stalled on the network gives up at once
+    let cancel = Arc::new(AtomicBool::new(false));
+    let audio_cancel = cancel.clone();
     let (joins, mut joined) = unbounded_channel::<Joined>();
 
     let audio_cue = cue.clone();
@@ -529,6 +536,7 @@ async fn engine_loop<F: Fetch>(
         .name(format!("{}-audio", fetch.name()))
         .spawn(move || {
             crate::output::raise_decoder_priority();
+            crate::stream::cancel_reads_with(audio_cancel.clone());
             audio_loop(
                 audio_fetch,
                 job_rx,
@@ -540,6 +548,7 @@ async fn engine_loop<F: Fetch>(
                 interval,
                 normalisation,
                 heard_audio,
+                audio_cancel,
             )
         });
     if let Err(error) = spawned {
@@ -554,6 +563,9 @@ async fn engine_loop<F: Fetch>(
     let mut inflight: Option<tokio::task::AbortHandle> = None;
     let mut ahead: Option<(String, F::Loaded)> = None;
     let mut preloading: Option<Preload> = None;
+    // a preload of the track a load then asked for, kept as that load's fetch rather than
+    // started again
+    let mut adopted: Option<Preload> = None;
     let mut preload_sequence = 0u64;
     // the track the audio thread is decoding, as far as the engine knows: set by a load, then
     // moved on by the audio thread's own word when a track runs out
@@ -601,7 +613,9 @@ async fn engine_loop<F: Fetch>(
                         segued = None;
                         waiting = None;
                         epoch += 1;
+                        let pending = preloading.take_if(|pending| pending.id == id);
                         preloading = None;
+                        adopted = None;
                         if let Some(handle) = inflight.take() {
                             handle.abort();
                         }
@@ -610,6 +624,7 @@ async fn engine_loop<F: Fetch>(
                         // the queue only silences what is in it; without this the old decoder
                         // keeps running, and anything that arms the cue before the fetch lands
                         // puts it back on the output.
+                        cancel.store(true, Ordering::Relaxed);
                         jobs.send(Job::Stop).ok();
                         if let Some(handle) = watching.take() {
                             handle.abort();
@@ -647,7 +662,10 @@ async fn engine_loop<F: Fetch>(
                             None => {
                                 ahead = None;
                                 awaited = Some(epoch);
-                                inflight = Some(spawn(&fetch, id, epoch, None, &fetched));
+                                match pending {
+                                    Some(pending) => adopted = Some(pending),
+                                    None => inflight = Some(spawn(&fetch, id, epoch, None, &fetched)),
+                                }
                             }
                         }
                     }
@@ -730,10 +748,16 @@ async fn engine_loop<F: Fetch>(
             }
             arrival = arrivals.recv() => {
                 let Some(Fetched { epoch: at, id, preload, result }) = arrival else { break };
-                if at != epoch {
+                // an adopted preload was asked for under the epoch before its load
+                let adoption = preload.is_some() && adopted.as_ref().map(|held| held.request) == preload;
+                if at != epoch && !adoption {
                     continue;
                 }
-                let current_load = preload.is_none() && awaited == Some(at) && current.as_deref() == Some(id.as_str());
+                let current_load = (adoption || (preload.is_none() && awaited == Some(at)))
+                    && current.as_deref() == Some(id.as_str());
+                if adoption {
+                    adopted = None;
+                }
                 let segue = match current_load {
                     true => false,
                     false => {
@@ -747,17 +771,19 @@ async fn engine_loop<F: Fetch>(
                     Ok(loaded) => loaded,
                     Err(error) => {
                         log::warn!("playback: cannot load {id}: {error:#}");
-                        if current_load {
-                            awaited = None;
-                            inflight = None;
-                            announcing = None;
-                            let refusal = match (fetch.gated(&error), fetch.blocked(&error)) {
-                                (true, _) => PlaybackEvent::Gated,
-                                (false, true) => PlaybackEvent::Blocked,
-                                (false, false) => PlaybackEvent::Unavailable { id: Some(id) },
-                            };
-                            events.send(refusal).ok();
+                        if !current_load {
+                            events.send(PlaybackEvent::PreloadFailed { id }).ok();
+                            continue;
                         }
+                        awaited = None;
+                        inflight = None;
+                        announcing = None;
+                        let refusal = match (fetch.gated(&error), fetch.blocked(&error)) {
+                            (true, _) => PlaybackEvent::Gated,
+                            (false, true) => PlaybackEvent::Blocked,
+                            (false, false) => PlaybackEvent::Unavailable { id: Some(id) },
+                        };
+                        events.send(refusal).ok();
                         continue;
                     }
                 };
@@ -991,6 +1017,9 @@ struct Playing<F: Fetch> {
     /// The track's normalisation gain, applied to every sample as it is decoded. Each track
     /// carries its own, so a gapless join changes it on the first sample of the next one.
     gain: f32,
+
+    /// Frames decoded since `base`, which says how far into the track the decoder got.
+    decoded: u64,
 }
 
 impl<F: Fetch> Playing<F> {
@@ -1032,6 +1061,7 @@ impl<F: Fetch> Playing<F> {
             base,
             offset,
             gain,
+            decoded: 0,
         })
     }
 
@@ -1059,7 +1089,13 @@ impl<F: Fetch> Playing<F> {
         for sample in self.source.by_ref().take(wanted) {
             samples.push(sample * self.gain);
         }
+        self.decoded += (samples.len() / usize::from(self.channels).max(1)) as u64;
         (!samples.is_empty()).then_some(samples)
+    }
+
+    /// How far into the track the decoder has got.
+    fn reached(&self) -> Duration {
+        self.base + Duration::from_secs_f64(self.decoded as f64 / f64::from(self.rate).max(1.0))
     }
 }
 
@@ -1155,6 +1191,7 @@ fn audio_loop<F: Fetch>(
     interval: Duration,
     normalise: bool,
     heard: Heard,
+    cancel: Arc<AtomicBool>,
 ) {
     let mut paced = match Paced::open(cue.clone(), chain, changed.clone()) {
         Ok(paced) => paced,
@@ -1273,6 +1310,7 @@ fn audio_loop<F: Fetch>(
                 }
                 Job::Queue { id, loaded } => queued = Some((id, loaded)),
                 Job::Stop => {
+                    cancel.store(false, Ordering::Relaxed);
                     current = None;
                     queued = None;
                     joining = None;
@@ -1372,6 +1410,7 @@ fn audio_loop<F: Fetch>(
                             }
                             held.base = position;
                             held.offset = 0;
+                            held.decoded = 0;
                         }
                     }
                     joining = None;
@@ -1391,6 +1430,30 @@ fn audio_loop<F: Fetch>(
 
         let buffer = paced.buffer(held.samples(CHUNK));
         let Some(samples) = held.take(CHUNK, buffer) else {
+            // a read given up for a load, whose `Stop` is next in line and drops this decoder
+            if cancel.load(Ordering::Relaxed) {
+                continue;
+            }
+            // The download broke mid-track. Ending here would skip the rest and count the
+            // track as played, so the app asks for it again from where it was heard. A track
+            // joined behind one still playing is not the app's current one yet, so a retry
+            // for it would be dropped; it ends as before.
+            if joining.is_none() && cut_short(held.reached(), fetch.length(&held.loaded)) {
+                log::warn!(
+                    "playback: {} stopped decoding at {:?}, short of its end",
+                    held.id,
+                    held.reached()
+                );
+                events
+                    .send(PlaybackEvent::Throttled {
+                        id: Some(held.id.clone()),
+                    })
+                    .ok();
+                current = None;
+                queued = None;
+                playing = false;
+                continue;
+            }
             // the decoder is done, but its last samples are still queued
             let Some(Playing {
                 id: ended, loaded, ..
@@ -1443,6 +1506,12 @@ fn audio_loop<F: Fetch>(
             Err(_) => return,
         }
     }
+}
+
+/// Whether a decoder that ran out at `reached` stopped well before a track `length` long ends,
+/// which means its download broke. With no length known the end is believed.
+fn cut_short(reached: Duration, length: Option<Duration>) -> bool {
+    length.is_some_and(|length| reached + SHORT_END < length)
 }
 
 /// The gain a track plays at: unity with normalisation off or no loudness known, and otherwise
@@ -1630,6 +1699,18 @@ mod tests {
         );
         assert_eq!(normalisation(false, measured(TARGET_LUFS + 6.0, None)), 1.0);
         assert_eq!(normalisation(true, None), 1.0);
+    }
+
+    #[test]
+    fn only_a_decoder_that_stops_well_short_has_failed() {
+        let secs = Duration::from_secs;
+        assert!(cut_short(secs(60), Some(secs(200))));
+        assert!(!cut_short(secs(197), Some(secs(200))), "within the slack");
+        assert!(!cut_short(secs(201), Some(secs(200))));
+        assert!(
+            !cut_short(secs(10), None),
+            "no length, so the end is believed"
+        );
     }
 
     #[test]
