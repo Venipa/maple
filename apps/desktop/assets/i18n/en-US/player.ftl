@@ -82,7 +82,7 @@ player-like = Like
 player-unlike = Remove like
 player-dislike = Dislike
 player-undislike = Remove dislike
-player-more = More
+player-rating = Rating
 player-quiet = Quiet player
 player-expand = Open the player
 player-collapse = Close the player
@@ -96,7 +96,6 @@ player-playing-from = Playing from
 player-playing-from-queue = Playing from your queue
 player-autoplay = Autoplay
 player-autoplay-detail = Similar songs play when the queue ends
-player-autoplay-off = Turn on Autoplay to see what plays next
 player-seek = Seek
 
 ## Expanded player: Song | Video

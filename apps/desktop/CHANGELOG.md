@@ -11,6 +11,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Search has All, Songs and Videos chips, so results can list songs only, music videos only or both, and song rows say whether they are a song or a video.
 
+### Changed
+
+- The like and dislike buttons in the YouTube Music player bar now sit beside the playback controls as a connected pair, and pop when you rate a song.
+
+### Fixed
+
+- Scrobbles that fail while offline are kept and sent again with the next one, instead of being lost.
+- Adding or removing a local folder while another is still being scanned no longer drops the first one.
+- The install report is now opt-in: it is sent only when you tick its box, and cancelling a sign-in no longer sends it.
+- Automatic updates find the macOS download again, and Windows updates install into the right place.
+- Settings changed just before quitting are saved.
+
 ## [1.1.0] - 2026-11-26
 
 ### Added

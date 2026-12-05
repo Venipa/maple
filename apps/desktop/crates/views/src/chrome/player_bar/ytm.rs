@@ -1,12 +1,14 @@
 //! The YouTube Music bar: the song on the left, transport with a round play button in the
-//! centre, the time, thumbs, volume and the player chevron on the right, and the seek line along
-//! the top edge. Clicking the bar anywhere the controls leave bare opens the expanded player and
+//! centre followed, after a gap, by the thumbs as a connected pair, the time, volume and the
+//! player chevron on the right, and the seek line along the top edge. Shuffle, repeat and the
+//! thumbs leave together below `Room::Roomy`. Clicking the bar anywhere the controls leave bare opens the expanded player and
 //! right-clicking it opens the track menu.
 
 use gpui::prelude::*;
 use gpui::{App, Context, Div, MouseButton, MouseDownEvent, Stateful, Window, div, px};
+use i18n::t;
 use state::{Maple, PlayerStyle};
-use ui::{ActiveTheme as _, Button, Room};
+use ui::{ActiveTheme as _, Button, Connected, Room};
 
 use super::{PlayerBar, VOLUME_WIDTH, Volume};
 use crate::chrome::{Chrome, Expanded};
@@ -71,6 +73,19 @@ impl PlayerBar {
             .child(next(&playback, false, cx))
             .when(room.fits(Room::Roomy), |this| {
                 this.child(repeat(&playback, false, cx))
+            })
+            .when(room.fits(Room::Roomy), |this| {
+                let (up, liked) = self.thumbs_up(cx);
+                let (down, disliked) = self.thumbs_down(cx);
+                this.child(
+                    guarded(
+                        Connected::new("track-rating")
+                            .name(t!("player-rating"))
+                            .when(rating, |this| this.half(down, disliked))
+                            .half(up, liked),
+                    )
+                    .ml_3(),
+                )
             });
 
         let sound = match room.fits(Room::Wide) {
@@ -85,18 +100,7 @@ impl PlayerBar {
             .justify_end()
             .gap_2()
             .when(room.fits(Room::Roomy), |this| {
-                this.child(self.clock.clone()).child(guarded(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .rounded_full()
-                        .bg(theme.secondary)
-                        .when(rating, |this| {
-                            this.child(self.thumbs_down(cx).rounded_full())
-                        })
-                        .child(self.thumbs_up(cx).rounded_full()),
-                ))
+                this.child(self.clock.clone())
             })
             .when(room.fits(Room::Snug), |this| {
                 this.child(guarded(sound).flex_none())
@@ -142,15 +146,15 @@ impl PlayerBar {
     }
 
     /// The thumbs-up that likes the playing track, which in YouTube Music is what puts it in
-    /// Liked songs. Liking a track takes a dislike back, since YouTube keeps one rating.
-    fn thumbs_up(&self, cx: &Context<Self>) -> Button {
-        let theme = *cx.theme();
+    /// Liked songs, with whether it is liked. Liking a track takes a dislike back, since
+    /// YouTube keeps one rating.
+    fn thumbs_up(&self, cx: &Context<Self>) -> (Button, bool) {
         let playback = self.playback.clone();
         let library = Maple::global(cx).library.clone();
         let id = playback.read(cx).shown_track(cx).and_then(|track| track.id);
         let saved = id.as_deref().is_some_and(|id| library.read(cx).saved(id));
 
-        Button::new("toggle-liked-track")
+        let button = Button::new("toggle-liked-track")
             .ghost()
             .small()
             .icon(match saved {
@@ -161,10 +165,6 @@ impl PlayerBar {
                 true => "player-unlike",
                 false => "player-like",
             })
-            .tint(match saved {
-                true => theme.foreground,
-                false => theme.muted_foreground,
-            })
             .disabled(id.is_none())
             .on_click(move |_, _, cx| {
                 let Some(track) = playback.read(cx).track().cloned() else {
@@ -174,13 +174,13 @@ impl PlayerBar {
                     playback.update(cx, |playback, cx| playback.toggle_dislike(&id, cx));
                 }
                 library.update(cx, |library, cx| library.toggle(track, cx));
-            })
+            });
+        (button, saved)
     }
 
-    /// The thumbs-down, lit while the listener has disliked the playing track. Disliking a liked
-    /// track drops the like first, since YouTube keeps one rating.
-    fn thumbs_down(&self, cx: &Context<Self>) -> Button {
-        let theme = *cx.theme();
+    /// The thumbs-down with whether the listener has disliked the playing track. Disliking a
+    /// liked track drops the like first, since YouTube keeps one rating.
+    fn thumbs_down(&self, cx: &Context<Self>) -> (Button, bool) {
         let playback = self.playback.clone();
         let library = Maple::global(cx).library.clone();
         let id = playback.read(cx).shown_track(cx).and_then(|track| track.id);
@@ -188,7 +188,7 @@ impl PlayerBar {
             .as_deref()
             .is_some_and(|id| playback.read(cx).disliked(id));
 
-        Button::new("toggle-disliked-track")
+        let button = Button::new("toggle-disliked-track")
             .ghost()
             .small()
             .icon(match disliked {
@@ -198,10 +198,6 @@ impl PlayerBar {
             .tooltip_above(match disliked {
                 true => "player-undislike",
                 false => "player-dislike",
-            })
-            .tint(match disliked {
-                true => theme.foreground,
-                false => theme.muted_foreground,
             })
             .disabled(id.is_none())
             .on_click(move |_, _, cx| {
@@ -216,7 +212,8 @@ impl PlayerBar {
                     library.update(cx, |library, cx| library.toggle(track, cx));
                 }
                 playback.update(cx, |playback, cx| playback.toggle_dislike(&id, cx));
-            })
+            });
+        (button, disliked)
     }
 }
 

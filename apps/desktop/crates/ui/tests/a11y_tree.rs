@@ -39,9 +39,9 @@ use gpui::{
     div,
 };
 use ui::{
-    ActiveTheme as _, Button, Card, Checkbox, DraggedPin, Field, Form, Glowing as _, Input,
-    OptionCard, OtpInput, Pin, PinKind, Pinnable as _, Radio, RangeScrubber, RangeState, Scrubber,
-    ScrubberState, Spot, SwitchRow, Theme, Toast,
+    ActiveTheme as _, Button, Card, Checkbox, Connected, DraggedPin, Field, Form, Glowing as _,
+    Input, OptionCard, OtpInput, Pin, PinKind, Pinnable as _, Radio, RangeScrubber, RangeState,
+    Scrubber, ScrubberState, Spot, SwitchRow, Theme, Toast,
 };
 
 /// Formats what the frame builder would put in the tree for `element`.
@@ -205,6 +205,30 @@ async fn checkbox_advertises_role_and_state(cx: &mut TestAppContext) {
     assert!(
         lines.iter().any(|line| line.contains("toggled=Some")),
         "checkbox exposes no toggled state, screen readers cannot announce on/off: {lines:?}"
+    );
+}
+
+#[gpui::test]
+async fn connected_pair_advertises_group_and_halves(cx: &mut TestAppContext) {
+    let lines = open_probe(cx, |window, cx| {
+        let element = Connected::new("rating")
+            .name("Rating")
+            .half(Button::new("down").icon("icons/thumbs-down.svg"), false)
+            .half(Button::new("up").icon("icons/thumbs-up.svg"), true)
+            .render(window, cx)
+            .into_element();
+        snapshot("connected", &element)
+    });
+    let lines = rendered(&lines, "connected");
+    assert!(
+        lines.iter().any(|line| line.contains("role=Group")),
+        "connected pair exposes no Role::Group, screen readers skip it: {lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("name=Some(\"Rating\")")),
+        "connected pair is announced without its name: {lines:?}"
     );
 }
 

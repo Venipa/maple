@@ -4,6 +4,7 @@ mod brand;
 mod button;
 mod card;
 mod checkbox;
+mod connected;
 mod controls;
 mod deck;
 mod drag;
@@ -78,6 +79,7 @@ pub use button::{Button, SMALL_INSET};
 pub use card::CARD_GROUP;
 pub use card::Card;
 pub use checkbox::Checkbox;
+pub use connected::Connected;
 pub use controls::WindowControls;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use controls::WindowFrame;
