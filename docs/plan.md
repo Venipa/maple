@@ -294,3 +294,14 @@ Picked **1B 2B 3B 4B**.
 | 2 End of a docs page | B: previous and next on a tone step, page names at heading size with their description | done `226cf01` (`src/components/docs/page-footer.tsx`) |
 | 3 Submitting a theme | B: tone-step fields, no dashed lines; live preview of the Maple window beside the form, faded Maple dark until a file drops, one chip per variant | done `5e84650` |
 | 4 Page not found | B: "This page isn't in your library." with the empty-cover tile, a focused search that opens the docs search, Docs / Themes / Home | done `226cf01` |
+
+### Refine round 4 (owner picks 2026-12-05, mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-overhaul-v4.html`)
+
+Picked **1B 2B 3B**.
+
+| Row | Pick | Status |
+|---|---|---|
+| 1 Landing header | B: the same fumadocs header as every page (search, toggle); Download joins it once the hero button scrolls away. The header keeps dark tokens on the always-dark landing | done `42b7ef0` |
+| 2 Library section | B: a music-folder pane (`D:\Music`) beside the list, every song chipped Your files / YouTube Music | done `42b7ef0` |
+| 3 Sessions panel | B: the panel straight on the page ground, no outer box | done `42b7ef0` |
+| Fonts | Self-host Inter instead of Google Fonts | open: owner confirms the package first |
