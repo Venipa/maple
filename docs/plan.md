@@ -265,8 +265,8 @@ Owner: "dont reuse sonora assets, use ours". The site was rebranded from the Son
 
 | Row | Pick | Status |
 |---|---|---|
-| 1 Colours | A: the app's own black (#0a0a0a / #171717 / #262626, ink #fafafa), with coral from the mark as the only accent; light mode uses the app's light theme | site tokens done `bde08bb`; landing open |
-| 2 First screen | B: a real capture of Maple, full width, under a one-line headline. Captures come from the owner (`public/shots/<theme>.webp`); until they exist, the drawn window stands in | open |
-| 3 Live thing | A: theme chips under the hero apply the bundled themes (real JSON values), crossfading the capture per theme in 200ms; replaces the Satie player | open |
+| 1 Colours | A: the app's own black (#0a0a0a / #171717 / #262626, ink #fafafa), with coral from the mark as the only accent; light mode uses the app's light theme | site tokens done `bde08bb`; landing done `764256e` |
+| 2 First screen | B: a real capture of Maple, full width, under a one-line headline. Captures come from the owner (`public/shots/<theme>.webp`); until they exist, the drawn window stands in | done `764256e` (list in `landing/shots.ts`, all null until captures land) |
+| 3 Live thing | A: theme chips under the hero apply the bundled themes (real JSON values), crossfading the capture per theme in 200ms; replaces the Satie player | done `764256e` |
 | 4 Docs, changelog, FAQ | B: one centred reading column (about 68 characters), 48px title, small sticky index on the right | done `bde08bb` (themes gallery keeps the wide frame; dark code blocks use vesper instead of the violet default) |
-| 5 Motion | B: the app's timings: 110ms press at scale 0.97, 200ms colour and theme swaps, section parts rising 10px at 0/60/130/210ms with ease-out-quint once, reduced-motion fallback | open |
+| 5 Motion | B: the app's timings: 110ms press at scale 0.97, 200ms colour and theme swaps, section parts rising 10px at 0/60/130/210ms with ease-out-quint once, reduced-motion fallback | done `764256e` |
