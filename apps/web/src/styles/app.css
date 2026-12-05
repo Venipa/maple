@@ -153,8 +153,9 @@ html[data-scrolled] #nd-subnav > div::before {
 		opacity 160ms ease;
 }
 
+/* Placed without motion: on load, on a new page and on resize the chip is simply there. */
 .nav-chip[data-instant] {
-	transition: opacity 160ms ease;
+	transition: none;
 }
 
 /* Styled by selector, not by the class NavMotion adds, so the server-rendered header already has its final layout. */

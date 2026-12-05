@@ -1,5 +1,5 @@
 import { useLocation } from '@tanstack/react-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 /** The header's two moves, on every page. Past the first few pixels of scroll `html[data-scrolled]` is set,
  *  and the CSS draws the plain bar in to the island. A chip sits under the link of the current page and,
@@ -24,50 +24,64 @@ export function NavMotion() {
 		};
 	}, []);
 
+	// One chip per bar for as long as the bar lives; a new path only moves it, so moving between sub-pages
+	// never takes the chip down and puts it back (which blinked).
+	const chips = useRef(new Map<HTMLElement, Chip>());
+	const path = useRef(pathname);
+	path.current = pathname;
+
 	useEffect(() => {
 		// The home header's bar and the docs header's bar; the links live in different places in each. A layout
-		// can mount after this effect (the docs route loads lazily), so set up again whenever the bars change.
-		let bars: HTMLElement[] = [];
-		let cleanups: (() => void)[] = [];
-		let frame = 0;
+		// can mount later (the docs route loads lazily), so watch for bars coming and going.
+		const live = chips.current;
 		const apply = () => {
-			frame = 0;
 			const found = [document.querySelector<HTMLElement>('#nd-nav nav'), document.querySelector<HTMLElement>('#nd-subnav > div')].filter(
 				(bar): bar is HTMLElement => bar !== null
 			);
-			if (found.length === bars.length && found.every((bar, index) => bar === bars[index])) return;
-			cleanups.forEach((cleanup) => cleanup());
-			bars = found;
-			cleanups = bars.map((bar) => chip(bar, pathname));
+			for (const [bar, controller] of live) {
+				if (!found.includes(bar)) {
+					controller.remove();
+					live.delete(bar);
+				}
+			}
+			for (const bar of found) {
+				if (!live.has(bar)) live.set(bar, chip(bar, path.current));
+			}
 		};
 		apply();
-		const watch = new MutationObserver(() => {
-			if (!frame) frame = requestAnimationFrame(apply);
-		});
+		// Mutation callbacks run before the next paint, so a header that remounts never shows without its chip.
+		const watch = new MutationObserver(apply);
 		watch.observe(document.body, { childList: true, subtree: true });
 		return () => {
 			watch.disconnect();
-			cancelAnimationFrame(frame);
-			cleanups.forEach((cleanup) => cleanup());
+			live.forEach((controller) => controller.remove());
+			live.clear();
 		};
+	}, []);
+
+	useEffect(() => {
+		chips.current.forEach((controller) => controller.go(pathname));
 	}, [pathname]);
 
 	return null;
 }
 
-function chip(bar: HTMLElement, pathname: string): () => void {
+type Chip = { go: (pathname: string) => void; remove: () => void };
+
+function chip(bar: HTMLElement, pathname: string): Chip {
 	const links = Array.from(bar.querySelectorAll<HTMLAnchorElement>('a:not(.nav-dl):not([href="/"])'));
-	if (links.length === 0) return () => {};
+	if (links.length === 0) return { go: () => {}, remove: () => {} };
 	const mark = document.createElement('span');
 	mark.className = 'nav-chip';
 	mark.setAttribute('aria-hidden', 'true');
 	bar.prepend(mark);
-	links.forEach((link) => link.classList.add('nav-link'));
 
-	const current = links.find((link) => {
-		const href = link.getAttribute('href') ?? '';
-		return pathname === href || pathname.startsWith(`${href}/`);
-	});
+	const match = (path: string) =>
+		links.find((link) => {
+			const href = link.getAttribute('href') ?? '';
+			return href.startsWith('/') && (path === href || path.startsWith(`${href}/`));
+		});
+	let current = match(pathname);
 	const place = (link: HTMLAnchorElement | undefined, animate: boolean) => {
 		links.forEach((each) => each.toggleAttribute('data-on', each === link));
 		if (!link || link.offsetParent === null) {
@@ -81,12 +95,13 @@ function chip(bar: HTMLElement, pathname: string): () => void {
 		mark.style.width = `${box.width}px`;
 		mark.style.transform = `translate(${box.left - base.left}px, ${box.top - base.top + (box.height - 32) / 2}px)`;
 	};
-	current?.setAttribute('data-current', '');
+	const markCurrent = () => links.forEach((link) => link.toggleAttribute('data-current', link === current));
+	markCurrent();
 	place(current, false);
 
 	const fine = matchMedia('(hover: hover) and (pointer: fine)');
 	const onOver = (event: Event) => {
-		const link = (event.target as Element).closest<HTMLAnchorElement>('.nav-link');
+		const link = links.find((each) => each.contains(event.target as Node));
 		if (link && (fine.matches || event.type === 'focusin')) place(link, mark.style.opacity === '1');
 	};
 	const onLeave = () => place(current, true);
@@ -101,7 +116,14 @@ function chip(bar: HTMLElement, pathname: string): () => void {
 	bar.addEventListener('focusin', onOver);
 	bar.addEventListener('pointerleave', onLeave);
 	bar.addEventListener('focusout', onFocusOut);
-	return () => {
+	const go = (path: string) => {
+		const next = match(path);
+		if (next === current) return;
+		current = next;
+		markCurrent();
+		place(current, mark.style.opacity === '1');
+	};
+	const remove = () => {
 		resize.disconnect();
 		bar.removeEventListener('pointerover', onOver);
 		bar.removeEventListener('focusin', onOver);
@@ -113,4 +135,5 @@ function chip(bar: HTMLElement, pathname: string): () => void {
 			link.removeAttribute('data-current');
 		});
 	};
+	return { go, remove };
 }
