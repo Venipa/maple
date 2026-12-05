@@ -56,16 +56,7 @@ toast-throttled = { $name } şimdilik çalmayı sınırlıyor. Birazdan yeniden 
 toast-still-throttled = { $name } hâlâ çalmayı sınırlıyor. Yeniden denemek için Çal'a bas
 toast-library-add-failed = { $name } kitaplığına eklenemedi
 toast-library-remove-failed = { $name } kitaplığından çıkarılamadı
-toast-library-added = Kitaplığına eklendi
 toast-library-removed-one = { $name } kitaplığından çıkarıldı
-toast-library-songs-removed = { $count ->
-        [one] Bir şarkı
-       *[other] { $count } şarkı
-    } kitaplığından çıkarıldı
-toast-library-albums-removed = { $count ->
-        [one] Bir albüm
-       *[other] { $count } albüm
-    } kitaplığından çıkarıldı
 toast-playlists-removed = { $count ->
         [one] Bir çalma listesi
        *[other] { $count } çalma listesi

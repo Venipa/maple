@@ -76,18 +76,7 @@ toast-throttled = { $name } пока ограничивает воспроизв
 toast-still-throttled = { $name } всё ещё ограничивает воспроизведение. Включите трек, чтобы попробовать снова
 toast-library-add-failed = Не удалось добавить { $name } в медиатеку
 toast-library-remove-failed = Не удалось удалить { $name } из медиатеки
-toast-library-added = Добавлено в медиатеку
 toast-library-removed-one = Из медиатеки удалено: { $name }
-toast-library-songs-removed = { $count ->
-        [one] Удалён { $count } трек
-        [few] Удалено { $count } трека
-       *[other] Удалено { $count } треков
-    } из медиатеки
-toast-library-albums-removed = { $count ->
-        [one] Удалён { $count } альбом
-        [few] Удалено { $count } альбома
-       *[other] Удалено { $count } альбомов
-    } из медиатеки
 toast-playlists-removed = { $count ->
         [one] Удалён { $count } плейлист
         [few] Удалено { $count } плейлиста

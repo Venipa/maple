@@ -62,16 +62,7 @@ toast-throttled = { $name } sedang membatasi pemutaran. Mencoba lagi sebentar la
 toast-still-throttled = { $name } masih membatasi pemutaran. Tekan putar untuk mencoba lagi
 toast-library-add-failed = { $name } tidak dapat ditambahkan ke koleksi Anda
 toast-library-remove-failed = { $name } tidak dapat dihapus dari koleksi Anda
-toast-library-added = Ditambahkan ke koleksi Anda
 toast-library-removed-one = { $name } dihapus dari koleksi Anda
-toast-library-songs-removed = { $count ->
-        [one] Satu lagu
-       *[other] { $count } lagu
-    } dihapus dari koleksi Anda
-toast-library-albums-removed = { $count ->
-        [one] Satu album
-       *[other] { $count } album
-    } dihapus dari koleksi Anda
 toast-playlists-removed = { $count ->
         [one] Satu playlist
        *[other] { $count } playlist

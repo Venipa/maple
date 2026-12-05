@@ -56,16 +56,7 @@ toast-throttled = { $name } begrenzt die Wiedergabe gerade. Neuer Versuch gleich
 toast-still-throttled = { $name } begrenzt die Wiedergabe weiterhin. Drücke auf Spielen, um es erneut zu versuchen
 toast-library-add-failed = { $name } konnte nicht zur Mediathek hinzugefügt werden
 toast-library-remove-failed = { $name } konnte nicht aus der Mediathek entfernt werden
-toast-library-added = Zu deiner Bibliothek hinzugefügt
 toast-library-removed-one = { $name } aus deiner Bibliothek entfernt
-toast-library-songs-removed = { $count ->
-        [one] Ein Song
-       *[other] { $count } Songs
-    } aus deiner Bibliothek entfernt
-toast-library-albums-removed = { $count ->
-        [one] Ein Album
-       *[other] { $count } Alben
-    } aus deiner Bibliothek entfernt
 toast-playlists-removed = { $count ->
         [one] Eine Playlist
        *[other] { $count } Playlists

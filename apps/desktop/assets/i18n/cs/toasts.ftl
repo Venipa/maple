@@ -76,18 +76,7 @@ toast-throttled = { $name } teď omezuje přehrávání. Za chvíli to zkusím z
 toast-still-throttled = { $name } stále omezuje přehrávání. Stiskni přehrát a zkus to znovu
 toast-library-add-failed = { $name } se nepodařilo přidat do tvé knihovny
 toast-library-remove-failed = { $name } se nepodařilo odebrat z tvé knihovny
-toast-library-added = Přidáno do tvé knihovny
 toast-library-removed-one = Odebráno z tvé knihovny: { $name }
-toast-library-songs-removed = Z tvé knihovny { $count ->
-        [one] odebrána jedna skladba
-        [few] odebrány { $count } skladby
-       *[other] odebráno { $count } skladeb
-    }
-toast-library-albums-removed = Z tvé knihovny { $count ->
-        [one] odebráno jedno album
-        [few] odebrána { $count } alba
-       *[other] odebráno { $count } alb
-    }
 toast-playlists-removed = Z tvé knihovny { $count ->
         [one] odebrán jeden playlist
         [few] odebrány { $count } playlisty

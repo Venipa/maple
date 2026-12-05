@@ -62,16 +62,7 @@ toast-throttled = { $name }에서 일시적으로 재생을 제한하고 있습�
 toast-still-throttled = { $name }에서 여전히 재생을 제한하고 있습니다. 다시 시도하려면 재생 버튼을 누르세요.
 toast-library-add-failed = { $name }을(를) 라이브러리에 추가하지 못했습니다.
 toast-library-remove-failed = { $name }을(를) 라이브러리에서 제거하지 못했습니다.
-toast-library-added = 라이브러리에 추가됨
 toast-library-removed-one = 라이브러리에서 { $name } 제거됨
-toast-library-songs-removed = 라이브러리에서 { $count ->
-        [one] 1곡
-       *[other] { $count }곡
-    } 제거됨
-toast-library-albums-removed = 라이브러리에서 앨범 { $count ->
-        [one] 1개
-       *[other] { $count }개
-    } 제거됨
 toast-playlists-removed = 라이브러리에서 플레이리스트 { $count ->
         [one] 1개
        *[other] { $count }개

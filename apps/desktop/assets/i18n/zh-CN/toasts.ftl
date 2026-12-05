@@ -56,16 +56,7 @@ toast-throttled = { $name } 暂时限制了播放。稍后将重试
 toast-still-throttled = { $name } 仍在限制播放。按播放键重试
 toast-library-add-failed = { $name } 无法添加到你的音乐库
 toast-library-remove-failed = { $name } 无法从你的音乐库中移除
-toast-library-added = 已添加到你的音乐库
 toast-library-removed-one = 已从你的音乐库中移除 { $name }
-toast-library-songs-removed = 已从你的音乐库中移除 { $count ->
-        [one] { $count } 首歌曲
-       *[other] { $count } 首歌曲
-    }
-toast-library-albums-removed = 已从你的音乐库中移除 { $count ->
-        [one] { $count } 张专辑
-       *[other] { $count } 张专辑
-    }
 toast-playlists-removed = 已从你的音乐库中移除 { $count ->
         [one] { $count } 个播放列表
        *[other] { $count } 个播放列表

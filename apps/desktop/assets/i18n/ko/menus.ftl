@@ -3,7 +3,6 @@ menu-new-playlist = 새 플레이리스트
 menu-import-playlist = 플레이리스트 가져오기…
 menu-no-playlists = 플레이리스트 없음
 menu-search-playlists = 플레이리스트 검색
-menu-save-library = 라이브러리
 menu-add-to-library = 즐겨찾기에 추가
 menu-remove-from-library = 즐겨찾기에서 제거
 menu-remove-tracks-from-playlist = { $count ->

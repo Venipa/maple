@@ -3,7 +3,6 @@ menu-new-playlist = Nowa playlista
 menu-import-playlist = Importuj playlistę…
 menu-no-playlists = Brak playlist
 menu-search-playlists = Szukaj playlisty
-menu-save-library = Biblioteka
 menu-add-to-library = Dodaj do ulubionych
 menu-remove-from-library = Usuń z ulubionych
 menu-remove-tracks-from-playlist = { $count ->

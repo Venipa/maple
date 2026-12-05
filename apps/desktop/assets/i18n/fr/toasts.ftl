@@ -57,16 +57,7 @@ toast-throttled = { $name } limite la lecture pour l'instant. Nouvel essai dans 
 toast-still-throttled = { $name } limite toujours la lecture. Appuyez sur Lecture pour réessayer
 toast-library-add-failed = { $name } n'a pas pu être ajouté à votre bibliothèque
 toast-library-remove-failed = { $name } n'a pas pu être retiré de votre bibliothèque
-toast-library-added = Ajouté à votre bibliothèque
 toast-library-removed-one = { $name } retiré de votre bibliothèque
-toast-library-songs-removed = { $count ->
-        [one] Un titre retiré
-       *[other] { $count } titres retirés
-    } de votre bibliothèque
-toast-library-albums-removed = { $count ->
-        [one] Un album retiré
-       *[other] { $count } albums retirés
-    } de votre bibliothèque
 toast-playlists-removed = { $count ->
         [one] Une playlist retirée
        *[other] { $count } playlists retirées

@@ -3,7 +3,6 @@ menu-new-playlist = Новий плейлист
 menu-import-playlist = Імпортувати плейлист…
 menu-no-playlists = Немає плейлистів
 menu-search-playlists = Пошук плейлиста
-menu-save-library = Медіатека
 menu-add-to-library = До улюбленого
 menu-remove-from-library = Прибрати з улюбленого
 menu-remove-tracks-from-playlist = { $count ->

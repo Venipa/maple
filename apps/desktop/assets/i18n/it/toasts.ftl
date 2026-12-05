@@ -56,16 +56,7 @@ toast-throttled = { $name } sta limitando la riproduzione. Nuovo tentativo tra u
 toast-still-throttled = { $name } sta ancora limitando la riproduzione. Premi Riproduci per riprovare
 toast-library-add-failed = Impossibile aggiungere { $name } alla tua libreria
 toast-library-remove-failed = Impossibile rimuovere { $name } dalla tua libreria
-toast-library-added = Aggiunto alla tua libreria
 toast-library-removed-one = { $name } rimosso dalla tua libreria
-toast-library-songs-removed = { $count ->
-        [one] Un brano rimosso
-       *[other] { $count } brani rimossi
-    } dalla tua libreria
-toast-library-albums-removed = { $count ->
-        [one] Un album rimosso
-       *[other] { $count } album rimossi
-    } dalla tua libreria
 toast-playlists-removed = { $count ->
         [one] Una playlist rimossa
        *[other] { $count } playlist rimosse

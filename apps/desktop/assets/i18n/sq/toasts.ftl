@@ -56,16 +56,7 @@ toast-throttled = { $name } po e kufizon luajtjen për momentin. Do të provohet
 toast-still-throttled = { $name } ende po e kufizon luajtjen. Shtyp luaj për të provuar përsëri
 toast-library-add-failed = { $name } nuk mund të shtohej te biblioteka
 toast-library-remove-failed = { $name } nuk mund të hiqej nga biblioteka
-toast-library-added = U shtua te biblioteka
 toast-library-removed-one = { $name } u hoq nga biblioteka jote
-toast-library-songs-removed = { $count ->
-        [one] U hoq një këngë
-       *[other] U hoqën { $count } këngë
-    } nga biblioteka jote
-toast-library-albums-removed = { $count ->
-        [one] U hoq një album
-       *[other] U hoqën { $count } albume
-    } nga biblioteka jote
 toast-playlists-removed = { $count ->
         [one] U hoq një listë luajtjeje
        *[other] U hoqën { $count } lista luajtjeje

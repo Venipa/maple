@@ -58,14 +58,7 @@ toast-throttled = { $name } đang tạm giới hạn việc phát. Sẽ thử l�
 toast-still-throttled = { $name } vẫn đang giới hạn việc phát. Nhấn phát để thử lại
 toast-library-add-failed = Không thể thêm { $name } vào thư viện của bạn
 toast-library-remove-failed = Không thể xóa { $name } khỏi thư viện của bạn
-toast-library-added = Đã thêm vào thư viện của bạn
 toast-library-removed-one = Đã xóa { $name } khỏi thư viện của bạn
-toast-library-songs-removed = Đã xóa { $count ->
-       *[other] { $count } bài hát
-    } khỏi thư viện của bạn
-toast-library-albums-removed = Đã xóa { $count ->
-       *[other] { $count } album
-    } khỏi thư viện của bạn
 toast-playlists-removed = Đã xóa { $count ->
        *[other] { $count } danh sách phát
     } khỏi thư viện của bạn

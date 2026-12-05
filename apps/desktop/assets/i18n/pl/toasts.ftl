@@ -56,18 +56,7 @@ toast-throttled = { $name } chwilowo ogranicza odtwarzanie. Ponowna próba za mo
 toast-still-throttled = { $name } nadal ogranicza odtwarzanie. Naciśnij Odtwórz, aby spróbować ponownie
 toast-library-add-failed = Nie udało się dodać { $name } do biblioteki
 toast-library-remove-failed = Nie udało się usunąć { $name } z biblioteki
-toast-library-added = Dodano do biblioteki
 toast-library-removed-one = Usunięto { $name } z biblioteki
-toast-library-songs-removed = Usunięto { $count ->
-        [one] jeden utwór
-        [few] { $count } utwory
-       *[other] { $count } utworów
-    } z biblioteki
-toast-library-albums-removed = Usunięto { $count ->
-        [one] jeden album
-        [few] { $count } albumy
-       *[other] { $count } albumów
-    } z biblioteki
 toast-playlists-removed = Usunięto { $count ->
         [one] jedną playlistę
         [few] { $count } playlisty

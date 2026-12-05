@@ -78,16 +78,7 @@ toast-still-throttled = { $name } is still limiting playback. Press play to try 
 toast-network-blocked = { $name } is refusing connections from your network. If you use a VPN, try another server or turn it off
 toast-library-add-failed = { $name } could not be added to your library
 toast-library-remove-failed = { $name } could not be removed from your library
-toast-library-added = Added to your library
 toast-library-removed-one = Removed { $name } from your library
-toast-library-songs-removed = Removed { $count ->
-        [one] one song
-       *[other] { $count } songs
-    } from your library
-toast-library-albums-removed = Removed { $count ->
-        [one] one album
-       *[other] { $count } albums
-    } from your library
 toast-playlists-removed = Removed { $count ->
         [one] one playlist
        *[other] { $count } playlists

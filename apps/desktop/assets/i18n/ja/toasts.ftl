@@ -55,14 +55,7 @@ toast-throttled = { $name } が一時的に再生を制限しています。ま�
 toast-still-throttled = { $name } はまだ再生を制限しています。再生を押してもう一度お試しください
 toast-library-add-failed = { $name } をライブラリに追加できませんでした
 toast-library-remove-failed = { $name } をライブラリから削除できませんでした
-toast-library-added = ライブラリに追加しました
 toast-library-removed-one = { $name } をライブラリから削除しました
-toast-library-songs-removed = ライブラリから{ $count ->
-       *[other] { $count }曲
-    }を削除しました
-toast-library-albums-removed = ライブラリから{ $count ->
-       *[other] { $count }枚のアルバム
-    }を削除しました
 toast-playlists-removed = ライブラリから{ $count ->
        *[other] { $count }件のプレイリスト
     }を削除しました

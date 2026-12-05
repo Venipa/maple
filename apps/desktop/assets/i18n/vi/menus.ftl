@@ -3,7 +3,6 @@ menu-new-playlist = Danh sách phát mới
 menu-import-playlist = Nhập danh sách phát…
 menu-no-playlists = Không có danh sách phát nào
 menu-search-playlists = Tìm danh sách phát
-menu-save-library = Thư viện
 menu-add-to-library = Thêm vào Yêu thích
 menu-remove-from-library = Xóa khỏi Yêu thích
 menu-remove-tracks-from-playlist = { $count ->

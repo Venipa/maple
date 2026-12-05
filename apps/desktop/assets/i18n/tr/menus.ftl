@@ -27,7 +27,6 @@ menu-play-artist = Sanatçıyı çal
 # playlist editor
 menu-copy-link-none = Bunun paylaşılacak bir bağlantısı yok
 menu-copy-link-local = Yerel sanatçıların ve çalma listelerinin bağlantısı yok
-menu-save-library = Kitaplık
 menu-go-to-playlist = Çalma listesine git
 menu-play-next = { $count ->
     [1] Sıradaki olarak çal
