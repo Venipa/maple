@@ -126,6 +126,9 @@ pub struct Track {
     pub tags: Vec<String>,
     pub languages: Vec<String>,
     pub credits: Vec<Credit>,
+    /// True for a music video rather than a song, as YouTube Music tells them apart. Search
+    /// filters on it; local files are never videos.
+    pub video: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

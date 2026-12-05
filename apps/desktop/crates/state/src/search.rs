@@ -37,6 +37,29 @@ impl Kind {
     pub const ALL: [Kind; 4] = [Kind::Song, Kind::Artist, Kind::Album, Kind::Playlist];
 }
 
+/// Which tracks the search lists: songs and music videos together, or only one of them. The
+/// search page's chips pick it and the runtime state keeps the last choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Scope {
+    #[default]
+    All,
+    Songs,
+    Videos,
+}
+
+impl Scope {
+    pub const ALL: [Scope; 3] = [Scope::All, Scope::Songs, Scope::Videos];
+
+    /// Whether a track of this kind belongs in the results.
+    pub fn keeps(self, track: &Track) -> bool {
+        match self {
+            Scope::All => true,
+            Scope::Songs => !track.video,
+            Scope::Videos => track.video,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ArtistHit {
     pub name: String,
@@ -302,6 +325,15 @@ impl Search {
         self.error.as_deref()
     }
 
+    /// Saves which of songs and videos the search lists and ranks the current answer again.
+    pub fn set_scope(&mut self, scope: Scope, cx: &mut Context<Self>) {
+        Maple::global(cx)
+            .settings
+            .clone()
+            .update(cx, |settings, cx| settings.set_search_scope(scope, cx));
+        self.rank(cx);
+    }
+
     fn forget_results(&mut self) {
         self.task = None;
         self.hinting = None;
@@ -536,6 +568,7 @@ impl Search {
             return;
         }
 
+        let scope = Maple::global(cx).settings.read(cx).search_scope();
         self.hits = {
             let held = self.library.read(cx);
             let state = held.state(Shelf::Streaming);
@@ -546,6 +579,7 @@ impl Search {
                 &self.catalog,
                 &self.portraits,
                 query,
+                scope,
             )
         };
         if let Some(linked) = &self.linked {
@@ -616,7 +650,7 @@ fn same_hit(left: &Hit, right: &Hit) -> bool {
 
 /// The hits for `asked`, best first: the provider's `catalog` and what the library holds that
 /// fits, artists drawn from both. The command line ranks with this too, so it finds what the
-/// search page finds.
+/// search page finds. `scope` narrows the song hits before they are capped.
 pub(crate) fn rank(
     library: &[Track],
     albums: &[Album],
@@ -624,13 +658,14 @@ pub(crate) fn rank(
     catalog: &Catalog,
     portraits: &HashMap<String, String>,
     asked: &str,
+    scope: Scope,
 ) -> Vec<Hit> {
     let query = Query::new(asked);
     if query.terms.is_empty() {
         return Vec::new();
     }
 
-    let mut all = songs(library, &catalog.tracks, &query);
+    let mut all = songs(library, &catalog.tracks, &query, scope);
     all.extend(artists(library, catalog, albums, portraits, &query));
     all.extend(albums_of(albums, library, catalog, &query));
     all.extend(playlists_of(playlists, &catalog.playlists, &query));
@@ -657,6 +692,7 @@ pub(crate) fn matching(
         &Catalog::default(),
         &HashMap::new(),
         asked,
+        Scope::All,
     )
     .into_iter()
     .filter(|hit| hit.kind() == kind)
@@ -664,10 +700,10 @@ pub(crate) fn matching(
     .collect()
 }
 
-fn songs(library: &[Track], catalog: &[Track], query: &Query) -> Vec<Scored> {
+fn songs(library: &[Track], catalog: &[Track], query: &Query, scope: Scope) -> Vec<Scored> {
     let mut scored: Vec<Scored> = Vec::new();
 
-    for (track, rank) in sources(library, catalog) {
+    for (track, rank) in sources(library, catalog).filter(|(track, _)| scope.keeps(track)) {
         if rank.is_some() && kept(library, track) {
             continue;
         }
@@ -1007,7 +1043,15 @@ mod tests {
             ..Catalog::default()
         };
 
-        super::rank(library, albums, &[], &catalog, &HashMap::new(), asked)
+        super::rank(
+            library,
+            albums,
+            &[],
+            &catalog,
+            &HashMap::new(),
+            asked,
+            Scope::All,
+        )
     }
 
     fn track(name: &str, artists: &str, album: &str) -> Track {
@@ -1171,6 +1215,31 @@ mod tests {
     }
 
     #[test]
+    fn scope_keeps_songs_or_videos() {
+        let mut video = track("Get Lucky", "Daft Punk", "");
+        video.id = Some("video".to_owned());
+        video.video = true;
+        let song = liked("Get Lucky", "Daft Punk", "Random Access Memories", 0);
+        let catalog = Catalog {
+            tracks: vec![song, video],
+            ..Catalog::default()
+        };
+        let videos = |scope| {
+            super::rank(&[], &[], &[], &catalog, &HashMap::new(), "get lucky", scope)
+                .into_iter()
+                .filter_map(|hit| match hit {
+                    Hit::Song(track) => Some(track.video),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(videos(Scope::All).len(), 2);
+        assert_eq!(videos(Scope::Songs), [false]);
+        assert_eq!(videos(Scope::Videos), [true]);
+    }
+
+    #[test]
     fn artist_pictures_come_from_portraits() {
         let mut portrait = track("One", "Echo", "First");
         portrait.artist_refs[0].id = Some("artist-one".to_owned());
@@ -1184,6 +1253,7 @@ mod tests {
             &Catalog::default(),
             &portraits,
             "echo",
+            Scope::All,
         );
 
         let Some(Hit::Artist(artist)) = hits.iter().find(|hit| hit.kind() == Kind::Artist) else {

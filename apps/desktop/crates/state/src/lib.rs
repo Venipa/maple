@@ -85,7 +85,7 @@ pub use remote::{Remote, attach as attach_remote};
 pub use requirements::{Requirement, Requirements};
 pub use scan::Scan;
 pub use scrobble::{ScrobbleRow, ScrobbleState, Scrobbling};
-pub use search::{AlbumHit, ArtistHit, Hit, Kind, PlaylistHit, Search};
+pub use search::{AlbumHit, ArtistHit, Hit, Kind, PlaylistHit, Scope, Search};
 pub use session::{
     Failure, LocalFolder, ProviderInfo, Session, SessionEvent, SessionState, folder_tree,
 };

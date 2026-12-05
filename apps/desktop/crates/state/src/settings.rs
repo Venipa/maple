@@ -41,6 +41,7 @@ use self::equalizer::Profile;
 use crate::equalizer::DeviceRule;
 use crate::pins::PinSort;
 use crate::queue::{Resume, gap_target};
+use crate::search::Scope;
 use crate::updates::{Channel, updates_itself};
 use crate::{Hit, Maple, Outcome, Repeat, Toasts};
 
@@ -820,6 +821,8 @@ struct StateValues {
     theme_variants: HashMap<String, String>,
     /// The search results the listener chose, newest first, without repeats.
     picks: Vec<Picked>,
+    /// Which of songs and music videos the search page lists, as last chosen.
+    search_scope: Scope,
 }
 
 impl Default for StateValues {
@@ -852,6 +855,7 @@ impl Default for StateValues {
             system_theme: ThemeKind::Dark.id().to_owned(),
             theme_variants: HashMap::new(),
             picks: Vec::new(),
+            search_scope: Scope::All,
         }
     }
 }
@@ -2281,6 +2285,19 @@ impl AppSettings {
         );
         picks.truncate(PICKS);
         self.save_state_quietly(cx);
+    }
+
+    pub fn search_scope(&self) -> Scope {
+        self.state.search_scope
+    }
+
+    /// Keeps the search page's songs/videos choice for the next search and the next start. Like
+    /// `remember_pick`, it wakes no observers; the search that changed it ranks again itself.
+    pub fn set_search_scope(&mut self, scope: Scope, cx: &mut Context<Self>) {
+        if self.state.search_scope != scope {
+            self.state.search_scope = scope;
+            self.save_state_quietly(cx);
+        }
     }
 
     /// Drops the hit with `key` from the search history. Like `remember_pick`, it wakes no

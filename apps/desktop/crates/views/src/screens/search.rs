@@ -16,14 +16,14 @@ use ui::Input;
 use crate::chrome::Chrome;
 use crate::shared::menus::{ItemMenu, album_menu, artist_menu, playlist_menu};
 use state::{
-    AlbumHit, ArtistHit, Genres, Hit, Kind, Maple, Network, Playback, PlaylistHit, Search,
+    AlbumHit, ArtistHit, Genres, Hit, Kind, Maple, Network, Playback, PlaylistHit, Scope, Search,
 };
 use ui::ActiveTheme as _;
 use ui::{
     Activate, Button, Card, Cascade, Deck, Deselect, Dismiss, Dropdown, InlineLink, InlineLinks,
     Pinnable, Popup, Room, Scrollbar, Scroller, SelectLeft, SelectNext, SelectPrevious,
-    SelectRight, Separator, Submit, Text, Theme, Unfold, VAST, clock, eyebrow, scrolled, snapped,
-    tabular, vacant,
+    SelectRight, Separator, Submit, TabBar, Text, Theme, Unfold, VAST, clock, eyebrow, scrolled,
+    snapped, tabular, vacant,
 };
 
 use crate::shared::cards;
@@ -1058,7 +1058,7 @@ impl SearchView {
 
     fn column(&self, kind: Kind, window: &Window, cx: &Context<Self>) -> AnyElement {
         let (id, title, only) = match kind {
-            Kind::Song => ("search-songs-heading", t!("nav-songs"), SONGS),
+            Kind::Song => ("search-songs-heading", songs_heading(cx), SONGS),
             Kind::Artist => ("search-artists-heading", t!("search-artists"), ARTISTS),
             Kind::Album | Kind::Playlist => (
                 "search-releases-heading",
@@ -1069,6 +1069,38 @@ impl SearchView {
         let body = self.deck(only, RAIL, None, title.clone(), window, cx);
 
         self.shell(id, title, body, RAIL, cx)
+    }
+
+    /// The All / Songs / Videos chips that pick which tracks the results list.
+    fn scopes(&self, gutter: Pixels, cx: &Context<Self>) -> AnyElement {
+        let current = Maple::global(cx).settings.read(cx).search_scope();
+        let search = self.search.clone();
+
+        div()
+            .flex_none()
+            .px(gutter)
+            .child(
+                TabBar::new("search-scopes")
+                    .name(t!("search-scopes"))
+                    .max_w_full()
+                    .reveal(Scope::ALL.iter().position(|scope| *scope == current))
+                    .items(Scope::ALL.into_iter().map(|scope| {
+                        let search = search.clone();
+                        let (id, label) = match scope {
+                            Scope::All => ("search-scope-all", t!("search-scope-all")),
+                            Scope::Songs => ("search-scope-songs", t!("nav-songs")),
+                            Scope::Videos => ("search-scope-videos", t!("search-scope-videos")),
+                        };
+                        Button::new(id)
+                            .label(label)
+                            .small()
+                            .selected(scope == current)
+                            .on_click(move |_, _, cx| {
+                                search.update(cx, |search, cx| search.set_scope(scope, cx));
+                            })
+                    })),
+            )
+            .into_any_element()
     }
 
     fn browse(&self, gutter: Pixels, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -1498,8 +1530,25 @@ fn subtitle(hit: &Hit, place: usize, compact: bool, theme: &Theme) -> AnyElement
     };
 
     let links = cells::artist_links(id, artists, fallback, muted).truncate();
+    // A song row names its kind even outside the mixed list, so songs and videos tell apart.
+    let lead = match hit {
+        Hit::Song(track) if track.video => {
+            let video = t!("kind-video");
+            t!("search-tag", kind = &video)
+        }
+        _ => tag(kind),
+    };
     if !compact {
-        return links.into_any_element();
+        return match hit {
+            Hit::Song(_) => div()
+                .flex()
+                .min_w_0()
+                .gap_1()
+                .child(div().flex_none().child(lead))
+                .child(links)
+                .into_any_element(),
+            _ => links.into_any_element(),
+        };
     }
 
     let album = match hit {
@@ -1523,12 +1572,21 @@ fn subtitle(hit: &Hit, place: usize, compact: bool, theme: &Theme) -> AnyElement
         .flex()
         .min_w_0()
         .gap_1()
-        .child(div().flex_none().child(tag(kind)))
+        .child(div().flex_none().child(lead))
         .child(links)
         .when_some(album, |this, album| {
             this.child(div().flex_none().child(BULLET)).child(album)
         })
         .into_any_element()
+}
+
+/// The Songs column's heading, which names videos too while they are listed.
+fn songs_heading(cx: &App) -> SharedString {
+    match Maple::global(cx).settings.read(cx).search_scope() {
+        Scope::All => t!("search-songs-videos"),
+        Scope::Songs => t!("nav-songs"),
+        Scope::Videos => t!("search-scope-videos"),
+    }
 }
 
 pub(crate) fn tag(kind: Kind) -> SharedString {
@@ -1629,6 +1687,7 @@ impl Render for SearchView {
             .on_action(cx.listener(Self::submit))
             .on_action(cx.listener(Self::dismiss))
             .child(self.field(gutter, window, cx))
+            .when(asked, |this| this.child(self.scopes(gutter, cx)))
             .when(!stacked, |this| {
                 this.children(self.best(cx).map(|best| div().px(gutter).child(best)))
             })

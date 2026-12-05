@@ -208,3 +208,13 @@ Mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\40567-1795712323\content\art
 | 2A search artist rows | built, unverified in the app (`shared/subscribe.rs`) |
 | 2B album + song pages | built, unverified in the app (`shared/subscribe.rs`) |
 | 3A artist menu tile | built, unverified in the app (`shared/subscribe.rs`) |
+
+## Search: video results (owner picks 2026-12-05)
+
+Mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\search-videos.html`. **Picked 1A 2C 3A**: All / Songs / Videos chips above the search results (Songs = songs only); song and video rows lead their grey line with "Song ·" / "Video ·"; starts on All and the last choice is saved.
+
+| Item | Status |
+|---|---|
+| `music::Track::video` from ytmusic `TrackKind::Video` | done (`music/src/models.rs`, `youtube/wire.rs`) |
+| Search scope in `state::Search` + saved setting | done (`state::Scope`, filtered before the 20-row cap; `StateValues::search_scope`; test `scope_keeps_songs_or_videos`) |
+| Chips + subtitle prefix in `views/src/screens/search.rs` | built, clippy + tests clean; not yet seen in the running app |

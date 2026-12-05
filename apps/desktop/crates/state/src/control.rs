@@ -497,6 +497,7 @@ impl Control {
             &catalog,
             &HashMap::new(),
             &query.text,
+            search::Scope::All,
         );
         Ok(ranked
             .into_iter()

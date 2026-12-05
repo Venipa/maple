@@ -134,6 +134,10 @@ search-no-matches = No matches
 search-results = Results
 search-artists = Artists
 search-albums-playlists = Albums & playlists
+search-songs-videos = Songs & videos
+search-scopes = Show songs or videos
+search-scope-all = All
+search-scope-videos = Videos
 search-tag = { $kind } ·
 search-saved =
     { $count ->

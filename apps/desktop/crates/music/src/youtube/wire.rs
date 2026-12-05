@@ -9,6 +9,7 @@ use crate::models::{
 const COVER_LARGE: u32 = 1200;
 
 pub fn track(source: ytmusic::Track, index: u32) -> Track {
+    let video = source.is_video();
     let artists = source
         .artists
         .iter()
@@ -50,6 +51,7 @@ pub fn track(source: ytmusic::Track, index: u32) -> Track {
         tags: Vec::new(),
         languages: Vec::new(),
         credits: Vec::new(),
+        video,
     }
 }
 
