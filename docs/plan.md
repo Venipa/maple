@@ -279,10 +279,10 @@ Picked **2A 3B 4B 5B**; row 1 (covers) not picked, so the empty-cover tiles stay
 | Item | Pick | Status |
 |---|---|---|
 | Theme download link | `maple://download/theme?url=<id>`: the app fetches `https://v2.youtube-music.app/api/theme/<id>` (id checked, 256 KiB cap, 15 s timeout) and shows the install question; the site serves each theme's file or family JSON at `/api/theme/<id>`. Submissions keep the full `maple://theme/` link so reviewers can try a theme before it is merged | done `f5e792d` `b9a8c05` |
-| 2 Download on the first screen | A: the button sits under the sentence; the header's Download is hidden on the landing until the hero scrolls away (its space reserved, 200ms fade) | open |
-| 3 Section grounds | B: black throughout, themes band on #171717, "Three steps to a first song" on a full coral field with black ink and a black Download button | open |
-| 4 Themes gallery | B: two large previews per row, no card boxes, name and author under each; Install and Download in the preview dialog and on hover/focus | open |
-| 5 Footer | B: the mark beside the wordmark across the full width | open |
+| 2 Download on the first screen | A: the button sits under the sentence; the header's Download is hidden on the landing until the hero scrolls away (its space reserved, 200ms fade) | done `8299aec` |
+| 3 Section grounds | B: black throughout, themes band on #171717, "Three steps to a first song" on a full coral field with black ink and a black Download button | done `8299aec` |
+| 4 Themes gallery | B: two large previews per row, no card boxes, name and author under each; Install and Download in the preview dialog and on hover/focus | done `5cdb9a6` |
+| 5 Footer | B: the mark beside the wordmark across the full width | done `8299aec` |
 
 ### Refine round 3 (owner picks 2026-12-05, mockup `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\site-overhaul-v3.html`)
 
