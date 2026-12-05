@@ -7,7 +7,7 @@ use gpui::{
 use i18n::t;
 use input::ToggleFullscreen;
 use router::{Destination, navigate};
-use state::{AppSettings, Maple, Playback, Queue, SideTab};
+use state::{Maple, Playback, Queue, SideTab};
 use ui::{
     ActiveTheme as _, Artwork, Button, InlineLink, InlineLinks, Motion, Room, Text, ease_out_cubic,
     snapped,
@@ -126,7 +126,6 @@ impl Expanded {
 /// over the content area on a background tinted from the cover.
 pub(crate) struct ExpandedPlayer {
     playback: Entity<Playback>,
-    settings: Entity<AppSettings>,
     up_next: Entity<Aside>,
     lyrics: Entity<Aside>,
     related: Entity<RelatedPane>,
@@ -171,58 +170,11 @@ impl ExpandedPlayer {
 
         Self {
             playback,
-            settings,
             up_next,
             lyrics,
             related,
             picture,
         }
-    }
-
-    /// The tab chips, each a pill with its icon and label.
-    fn tabs(&self, current: ExpandedTab, cx: &App) -> impl IntoElement {
-        let theme = cx.theme();
-        let lyrics = self.settings.read(cx).lyrics_enabled();
-        let tabs = [
-            (
-                ExpandedTab::UpNext,
-                "player-tab-up-next",
-                "icons/list-music.svg",
-                true,
-            ),
-            (
-                ExpandedTab::Lyrics,
-                "player-tab-lyrics",
-                "icons/mic-vocal.svg",
-                lyrics,
-            ),
-            (
-                ExpandedTab::Related,
-                "player-tab-related",
-                "icons/radio.svg",
-                true,
-            ),
-        ];
-        div()
-            .id("player-tabs")
-            .role(Role::TabList)
-            .aria_label(t!("player-expanded-tabs"))
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap_2()
-            .children(
-                tabs.into_iter()
-                    .filter(|(.., shown)| *shown)
-                    .map(|(tab, label, icon, _)| {
-                        Button::new(label)
-                            .small()
-                            .icon(icon)
-                            .label(i18n::lookup(label, None))
-                            .chip(tab == current, theme)
-                            .on_click(move |_, _, cx| Expanded::reveal(tab, cx))
-                    }),
-            )
     }
 
     /// The cover with the track's title and artists under it.
@@ -384,11 +336,7 @@ impl ExpandedPlayer {
 impl Render for ExpandedPlayer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.theme();
-        let tab = Expanded::tab(cx);
-        let tab = match tab == ExpandedTab::Lyrics && !self.settings.read(cx).lyrics_enabled() {
-            true => ExpandedTab::UpNext,
-            false => tab,
-        };
+        let tab = shown_tab(cx);
         let content = Chrome::content(window, cx);
         let side_by_side = Chrome::room(window, cx).fits(Room::Roomy);
         let pad = theme.metrics.inset;
@@ -447,12 +395,10 @@ impl Render for ExpandedPlayer {
                         .flex_col()
                         .min_w_0()
                         .min_h_0()
-                        .gap_3()
                         .map(|this| match side_by_side {
                             true => this.flex_1().max_w(px(QUEUE_MAX)),
                             false => this.flex_1(),
                         })
-                        .child(self.tabs(tab, cx))
                         .child(div().flex_1().min_h_0().child(self.pane(tab))),
                 )
             });
@@ -538,5 +484,62 @@ pub(crate) fn cover_edge(side: gpui::Pixels, scale: f32) -> u32 {
     match edge <= floor {
         true => floor,
         false => edge.div_ceil(EDGE_STEP) * EDGE_STEP,
+    }
+}
+
+/// The player's tab chips, each a pill with its icon and label. The title bar holds them while
+/// the player is open.
+pub(crate) fn tabs(cx: &App) -> impl IntoElement {
+    let current = shown_tab(cx);
+    let theme = cx.theme();
+    let lyrics = Maple::global(cx).settings.read(cx).lyrics_enabled();
+    let tabs = [
+        (
+            ExpandedTab::UpNext,
+            "player-tab-up-next",
+            "icons/list-music.svg",
+            true,
+        ),
+        (
+            ExpandedTab::Lyrics,
+            "player-tab-lyrics",
+            "icons/mic-vocal.svg",
+            lyrics,
+        ),
+        (
+            ExpandedTab::Related,
+            "player-tab-related",
+            "icons/radio.svg",
+            true,
+        ),
+    ];
+    div()
+        .id("player-tabs")
+        .role(Role::TabList)
+        .aria_label(t!("player-expanded-tabs"))
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap_2()
+        .children(
+            tabs.into_iter()
+                .filter(|(.., shown)| *shown)
+                .map(|(tab, label, icon, _)| {
+                    Button::new(label)
+                        .small()
+                        .icon(icon)
+                        .label(i18n::lookup(label, None))
+                        .chip(tab == current, theme)
+                        .on_click(move |_, _, cx| Expanded::reveal(tab, cx))
+                }),
+        )
+}
+
+/// The tab the player shows: Lyrics falls back to Up next while lyrics are turned off.
+fn shown_tab(cx: &App) -> ExpandedTab {
+    let tab = Expanded::tab(cx);
+    match tab == ExpandedTab::Lyrics && !Maple::global(cx).settings.read(cx).lyrics_enabled() {
+        true => ExpandedTab::UpNext,
+        false => tab,
     }
 }

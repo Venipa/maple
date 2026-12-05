@@ -333,3 +333,18 @@ Owner: "use scrollarea for everything instead of native overflow". Picked **1A 2
 |---|---|---|
 | 1 Thumb | A: Maple's own bar (6px pill, 4px inset, no rail, hidden at rest, 35% on hover or scroll, lingers 2s, 55% under the pointer) | done `759ff29` |
 | 2 Where | docs code blocks and tables, landing nord.json, submit page boxes, Fumadocs sidebar; Fumadocs' native-only boxes (search list, popovers, code tabs) get a thin bar hidden until hover | done `759ff29` |
+
+## App title bar modes, round 8 (owner picks 2026-12-05: 1B 2B 3B 4B)
+
+Mockup: `F:\tmp\ytm-maple-rs\.superpowers\brainstorm\49960-1796491149\content\app-topbar.html`.
+Owner note on 1B: drop the left sidebar toggle. Built as: hidden while the full sidebar shows; it
+still appears when the sidebar is closed, folded to the rail or pushed out by a narrow window,
+since it is then the only way back.
+
+| Item | Status |
+|------|--------|
+| 1B sidebar runs to the top: bar's left segment carries the sidebar's colour and edge, no rule under the bar | done (`chrome/title_bar.rs`, `SidebarLeft::column`) |
+| 2B player mode: close chevron + "Playing from", tabs in the bar, search icon + fold toggle, see-through bar | done (`chrome/title_bar.rs`, `expanded::tabs`) |
+| 3B settings mode: Done + "Settings", settings search, nothing else; rail's "Back to music" row removed | done |
+| 4B controls fade in from 4px below, 200ms ease-out, per mode; reduced motion skips it | done, without the outgoing fade and blur (GPUI draws one mode at a time) |
+| Manual checks (owner): player mode, settings mode, narrow window toggle, macOS traffic lights over the sidebar top | open |

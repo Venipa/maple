@@ -1592,6 +1592,8 @@ impl Render for Root {
             .on_action(cx.listener(|this, _: &TogglePowerbar, window, cx| {
                 // The sign-in screen stands in for every shell, so there is nothing to search.
                 if !this.signing_in {
+                    // The player's bar has no field, so searching takes the listener back to it.
+                    Expanded::close(cx);
                     Powerbar::toggle(window, cx);
                 }
             }))

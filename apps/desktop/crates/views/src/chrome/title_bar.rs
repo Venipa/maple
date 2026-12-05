@@ -2,20 +2,21 @@
 use gpui::Decorations;
 use gpui::accesskit::Role;
 use gpui::prelude::*;
-use gpui::{AnyElement, App, Window, div, px};
+use gpui::{Animation, AnimationExt as _, AnyElement, App, ElementId, Window, div, px};
 use gpui::{
     AnyView, Context, Entity, EventEmitter, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Render,
 };
 use ui::TrafficLightControls;
 use ui::WindowControls;
-use ui::{ActiveTheme as _, Button, Popovers, Spinner};
+use ui::{ActiveTheme as _, Button, Motion, Popovers, Spinner, Text, ease_out_cubic};
 
-use crate::chrome::SidebarRight;
 use crate::chrome::account_menu::AccountMenu;
 use crate::chrome::downloads::DownloadsButton;
+use crate::chrome::{Expanded, SidebarRight};
 use crate::shared::powerbar::Powerbar;
-use input::Refresh;
+use i18n::t;
+use input::{Refresh, TogglePowerbar};
 use router::{Destination, Navigation};
 use state::{AppSettings, Maple};
 
@@ -25,6 +26,8 @@ const SEGMENT_RULE: Pixels = px(1.);
 /// The least room either half of the bar's middle keeps beside the search field, so centring
 /// the field never squeezes the history buttons or the page controls.
 const MIN_SIDE: Pixels = px(120.);
+/// How far below their place a mode's controls start as they fade in.
+const LIFT: Pixels = px(4.);
 
 /// Tells whether the page a refresh reloaded is still waiting for its data.
 pub(crate) type Busy = Box<dyn Fn(&App) -> bool>;
@@ -52,6 +55,9 @@ pub(crate) struct TitleBarOptions {
     pub sidebar_open: bool,
     /// The width the left sidebar occupies, which the history buttons right-align within.
     pub sidebar_width: Pixels,
+    /// Whether the full sidebar stands beside the content, so the bar's left segment continues
+    /// it to the top and the sidebar toggle has nothing to do.
+    pub sidebar_column: bool,
     pub sidebar_right: Option<bool>,
     pub border: bool,
     pub content: Option<AnyView>,
@@ -65,12 +71,23 @@ impl Default for TitleBarOptions {
             navigation: false,
             sidebar_open: false,
             sidebar_width: Pixels::ZERO,
+            sidebar_column: false,
             sidebar_right: None,
             border: true,
             content: None,
             transparent: false,
         }
     }
+}
+
+/// What the bar is for. Each mode holds only the controls that work there: browsing has the
+/// history, search and account; the expanded player its close button, tabs and fold; settings
+/// a Done and their own search.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Browse,
+    Player,
+    Settings,
 }
 
 pub(crate) enum TitleBarEvent {
@@ -311,6 +328,63 @@ impl TitleBar {
     }
 }
 
+impl TitleBar {
+    /// The start of the bar for `mode`: the history buttons at the sidebar's edge, the way out
+    /// of settings, or the player's close button and where its music comes from.
+    fn lead(&mut self, mode: Mode, cx: &mut Context<Self>) -> AnyElement {
+        let theme = *cx.theme();
+        let lead = div().flex().flex_none().items_center().gap_1();
+        let lead = match mode {
+            Mode::Browse => lead.ml_auto().child(self.history(cx)),
+            Mode::Settings => lead
+                .gap_2()
+                .child(stopping(
+                    Button::new("settings-done")
+                        .secondary()
+                        .small()
+                        .icon("icons/chevron-left.svg")
+                        .label(t!("settings-done"))
+                        .on_click(|_, _, cx| router::leave_settings(cx)),
+                ))
+                .child(
+                    div()
+                        .text_size(theme.text(Text::Small))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .child(t!("nav-settings")),
+                ),
+            Mode::Player => {
+                let from = Maple::global(cx)
+                    .playback
+                    .read(cx)
+                    .shown_queue(cx)
+                    .origin(cx)
+                    .and_then(|origin| origin.name);
+                lead.min_w_0()
+                    .child(stopping(
+                        Button::new("player-close")
+                            .ghost()
+                            .small()
+                            .icon("icons/chevron-down.svg")
+                            .tooltip("player-collapse")
+                            .on_click(|_, _, cx| Expanded::close(cx)),
+                    ))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(theme.text(Text::Small))
+                            .text_color(theme.muted_foreground)
+                            .child(match from {
+                                Some(name) => format!("{} {name}", t!("player-playing-from")),
+                                None => t!("player-playing-from-queue").to_string(),
+                            }),
+                    )
+            }
+        };
+        lifted(lead, "title-bar-lead", mode, cx)
+    }
+}
+
 impl Render for TitleBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
@@ -338,6 +412,18 @@ impl Render for TitleBar {
             false => self.centring,
         };
         let sidebar_width = self.options.sidebar_width;
+        let mode = match (
+            crate::chrome::expanded_shown(cx),
+            self.navigation.read(cx).current().in_settings(),
+        ) {
+            _ if !navigation => Mode::Browse,
+            (true, _) => Mode::Player,
+            (false, true) => Mode::Settings,
+            (false, false) => Mode::Browse,
+        };
+        // The search field belongs to browsing and settings; the player's tabs take its place.
+        let search = search.filter(|_| mode != Mode::Player);
+        let column = navigation && self.options.sidebar_column;
         let window_fullscreen = window.is_fullscreen();
         let settings = self.settings.read(cx);
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -369,8 +455,9 @@ impl Render for TitleBar {
             .h(height)
             .flex_none()
             .when_some(radius, |this, radius| this.rounded_t(radius))
-            .map(|this| match crate::chrome::expanded_shown(cx) {
-                true => ui::backdrop_glass(this, cx),
+            // Over the expanded player the bar is see-through, so the player's wash runs to the top.
+            .map(|this| match mode == Mode::Player {
+                true => this,
                 false => this.when(!self.options.transparent && !theme.transparent, |this| {
                     this.bg(theme.background)
                 }),
@@ -409,7 +496,21 @@ impl Render for TitleBar {
                 div()
                     .flex()
                     .flex_none()
+                    .h_full()
                     .items_center()
+                    // Beside the full sidebar this segment is the sidebar's own top, its edge
+                    // and colour carried up to the window's.
+                    .when(column, |this| {
+                        this.border_r_1()
+                            .border_color(theme.sidebar_border)
+                            .when_some(radius, |this, radius| this.rounded_tl(radius))
+                            .map(|this| match mode == Mode::Player {
+                                true => ui::backdrop_glass(this, cx),
+                                false => {
+                                    this.when(!theme.transparent, |this| this.bg(theme.sidebar))
+                                }
+                            })
+                    })
                     .map(|this| match (leading, inset) {
                         (true, _) => this.pl_2(),
                         (false, Some(inset)) => this.pl(inset),
@@ -425,12 +526,13 @@ impl Render for TitleBar {
                     .when(leading, |this| {
                         this.child(window_controls(true, traffic_light))
                     })
-                    .when(navigation, |this| this.child(self.toggle(cx)))
+                    // The toggle only brings back a sidebar that is closed, folded or pushed
+                    // out by a narrow window; the full one is closed by dragging its edge.
+                    .when(navigation && !column, |this| this.child(self.toggle(cx)))
                     // The history buttons sit at the sidebar's right edge, or right after the
                     // toggle when the sidebar is closed or folded.
                     .when(navigation, |this| {
-                        this.min_w(sidebar_width)
-                            .child(div().flex_none().ml_auto().child(self.history(cx)))
+                        this.min_w(sidebar_width).child(self.lead(mode, cx))
                     }),
             )
             .child(
@@ -466,15 +568,47 @@ impl Render for TitleBar {
                     // Two equal spacers hold the search field in the middle of the gap the page
                     // controls leave, and the field narrows before it runs into them.
                     .child(div().flex_1().min_w_0())
-                    .when_some(search, |this, search| this.child(search))
+                    .when_some(search, |this, search| {
+                        this.child(lifted(
+                            div().flex().min_w_0().child(search),
+                            "title-bar-search",
+                            mode,
+                            cx,
+                        ))
+                    })
+                    .when(mode == Mode::Player, |this| {
+                        this.child(lifted(
+                            div()
+                                .flex()
+                                .flex_none()
+                                .occlude()
+                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                .child(crate::chrome::player_tabs(cx)),
+                            "title-bar-tabs",
+                            mode,
+                            cx,
+                        ))
+                    })
                     .child(div().flex_1().min_w_0())
-                    .child(
+                    .child(lifted(
                         div()
                             .flex()
                             .flex_none()
                             .items_center()
                             .gap_1()
-                            .when(navigation, |this| {
+                            .when(mode == Mode::Player, |this| {
+                                this.child(stopping(
+                                    Button::new("player-search")
+                                        .ghost()
+                                        .small()
+                                        .icon("icons/search.svg")
+                                        .tooltip("common-search")
+                                        .on_click(|_, window, cx| {
+                                            window.dispatch_action(Box::new(TogglePowerbar), cx)
+                                        }),
+                                ))
+                            })
+                            .when(mode == Mode::Browse && navigation, |this| {
                                 this.child(
                                     div()
                                         .flex_none()
@@ -485,31 +619,41 @@ impl Render for TitleBar {
                                         .child(self.downloads.clone()),
                                 )
                             })
-                            .map(|this| match (navigation, content) {
-                                (true, Some(content)) => {
+                            .map(|this| match (mode, navigation, content) {
+                                (Mode::Player, ..) => this,
+                                (Mode::Browse, true, Some(content)) => {
                                     this.child(content).child(Self::segment_rule(cx))
                                 }
-                                (_, content) => this.children(content),
+                                (_, _, content) => this.children(content),
                             }),
-                    )
+                        "title-bar-tools",
+                        mode,
+                        cx,
+                    ))
                     .map(|this| match navigation || sidebar_right.is_some() {
                         true => this.pr_1(),
                         false => this.pr_3(),
                     }),
             )
             .when(navigation || sidebar_right.is_some(), |this| {
-                this.child(
+                let sidebar_right = sidebar_right.filter(|_| mode != Mode::Settings);
+                this.child(lifted(
                     div()
                         .flex()
                         .flex_none()
                         .items_center()
                         .gap_1()
                         .pr_3()
-                        .when(navigation, |this| this.child(self.account(cx)))
+                        .when(navigation && mode == Mode::Browse, |this| {
+                            this.child(self.account(cx))
+                        })
                         .when_some(sidebar_right, |this, open| {
                             this.child(self.lyrics_toggle(open, cx))
                         }),
-                )
+                    "title-bar-end",
+                    mode,
+                    cx,
+                ))
             })
             .when(decorated && !leading, |this| {
                 this.child(
@@ -581,4 +725,34 @@ fn titlebar_double_click(window: &Window) {
     window.titlebar_double_click();
     #[cfg(not(target_os = "macos"))]
     window.zoom_window();
+}
+
+/// Lets a control in the bar take a press without the press starting a window drag.
+fn stopping(control: impl IntoElement) -> impl IntoElement {
+    div()
+        .flex_none()
+        .occlude()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(control)
+}
+
+/// Fades a group of the bar's controls in from just below its place when the bar changes
+/// mode, so the switch reads as one change. The id carries the mode, so each new mode runs the
+/// fade once; reduced motion shows the group at once.
+fn lifted(group: gpui::Div, id: &'static str, mode: Mode, cx: &App) -> AnyElement {
+    if cx.reduce_motion() {
+        return group.into_any_element();
+    }
+    group
+        .with_animation(
+            ElementId::NamedInteger(id.into(), mode as u64),
+            Animation::new(Motion::Base.span()).with_easing(ease_out_cubic),
+            |group, progress| {
+                group
+                    .relative()
+                    .top(LIFT * (1. - progress))
+                    .opacity(progress)
+            },
+        )
+        .into_any_element()
 }
