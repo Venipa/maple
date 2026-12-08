@@ -688,6 +688,12 @@ impl Detail {
             }
             Loaded::Playlist(detail) => {
                 let mut playlist = detail.playlist.clone();
+                // the page calls a playlist editable for its owner and its collaborators alike,
+                // so the library listing decides which of the two the listener is
+                if let Some(known) = self.library.read(cx).playlist(&playlist.id) {
+                    playlist.owned = known.owned;
+                    playlist.collaborative = known.collaborative;
+                }
                 if playlist.cover.is_none() {
                     playlist.cover = self.known_mosaic(&playlist, cx);
                 }

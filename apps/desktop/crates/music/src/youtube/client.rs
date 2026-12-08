@@ -275,12 +275,19 @@ impl MusicApi for YouTubeClient {
     }
 
     async fn playlists(&self) -> Result<Vec<Playlist>> {
-        Ok(self
-            .api
-            .library_playlists()
-            .await?
+        let (library, addable) = tokio::join!(
+            self.api.library_playlists(),
+            self.api.addable_playlists(PREMIUM_PROBE)
+        );
+        // a playlist that is not marked collaborative is only left out of "Add to playlist"
+        let addable = addable.unwrap_or_else(|error| {
+            log::warn!("youtube: cannot read the playlists that take tracks: {error:#}");
+            Vec::new()
+        });
+        Ok(library?
             .into_iter()
             .filter_map(|playlist| library_playlist(playlist, &self.account))
+            .map(|playlist| mark_collaborative(playlist, &addable))
             .collect())
     }
 
@@ -627,6 +634,13 @@ pub(crate) fn library_playlist(source: ytmusic::Playlist, account: &str) -> Opti
     }
 
     Some(playlist)
+}
+
+/// Marks a playlist of someone else the account may add tracks to as collaborative. `addable`
+/// is what YouTube's "Save to playlist" menu lists, which holds the account's own playlists too.
+fn mark_collaborative(mut playlist: Playlist, addable: &[String]) -> Playlist {
+    playlist.collaborative = !playlist.owned && addable.contains(&playlist.id);
+    playlist
 }
 
 /// Names an owned playlist after the account, as the library listing does. YouTube leaves the

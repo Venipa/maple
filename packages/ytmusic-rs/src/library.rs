@@ -138,6 +138,20 @@ impl YtMusic {
         Ok(playlists)
     }
 
+    /// The ids of every playlist the account may add `video_id` to, as YouTube's own "Save to
+    /// playlist" menu lists them: its own playlists and those it collaborates on. The endpoint
+    /// answers for a given video, so any playable one serves to read the list.
+    pub async fn addable_playlists(&self, video_id: &str) -> Result<Vec<String>> {
+        let response = self
+            .execute(
+                "playlist/get_add_to_playlist",
+                Client::Music,
+                json!({ "videoIds": [video_id], "excludeWatchLater": true }),
+            )
+            .await?;
+        Ok(parse::addable_playlist_ids(&response))
+    }
+
     /// Every item `read` accepts on a library grid. The grid sends about two dozen items a page,
     /// so later pages are fetched until it runs out or `MAX_PAGES` is reached, and a page that
     /// fails fails the whole list.

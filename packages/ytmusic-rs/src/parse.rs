@@ -521,6 +521,15 @@ pub fn find_renderer<'a>(response: &'a Value, key: &str) -> Option<&'a Value> {
     found.into_iter().next()
 }
 
+/// The playlist ids of a "Save to playlist" menu, in the order YouTube lists them.
+pub fn addable_playlist_ids(response: &Value) -> Vec<String> {
+    find_renderers(response, "playlistAddToOptionRenderer")
+        .into_iter()
+        .filter_map(|option| option.str_at(&["playlistId"]))
+        .map(str::to_string)
+        .collect()
+}
+
 pub fn find_renderers<'a>(response: &'a Value, key: &str) -> Vec<&'a Value> {
     let mut found = Vec::new();
     find_all(response, key, &mut found);
