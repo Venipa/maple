@@ -7,8 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-08
+
 ### Fixed
-- YouTube Music playlists you collaborate on show up in Add to playlist again.
+- YouTube Music playlists you collaborate on now show up in Add to playlist.
 - YouTube Music Recaps open as playlists you saved, not as your own.
 
 ## [1.2.4] - 2026-12-07
