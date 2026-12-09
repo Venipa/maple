@@ -7,10 +7,11 @@ use std::time::{Duration, Instant};
 
 use axum::extract::ws::{Message, WebSocket};
 use futures_util::{SinkExt as _, StreamExt as _};
+use serde_json::Value;
 use tokio::sync::mpsc;
 
 use crate::hub::{self, Hub, Place};
-use crate::protocol::{Reason, Reply, Request, VERSION};
+use crate::protocol::{Playback, Reason, Reply, Request, VERSION};
 
 /// How many replies wait for a client before newer ones are dropped.
 const BACKLOG: usize = 64;
@@ -22,8 +23,8 @@ const NAME: usize = 64;
 const SLUG: usize = 32;
 /// The longest picture address accepted, in bytes.
 const IMAGE: usize = 2048;
-/// The hosts a picture may come from: where YouTube and Google keep account pictures. Every
-/// member loads it, so any other host would learn their addresses.
+/// The hosts a picture may come from: where YouTube and Google keep account pictures and
+/// covers. Every member loads it, so any other host would learn their addresses.
 const IMAGE_HOSTS: [&str; 3] = [".googleusercontent.com", ".ggpht.com", ".ytimg.com"];
 /// How many messages a client may send per second on average, and in one burst.
 const RATE: f64 = 10.0;
@@ -151,7 +152,7 @@ pub async fn serve(socket: WebSocket, hub: Arc<Hub>, from: IpAddr) {
                 }
             }
             Request::State { state, seq } => match &place {
-                Some(place) => hub.share(place, state, seq),
+                Some(place) => hub.share(place, cleaned(state), seq),
                 None => refuse(&outbox, Reason::Invalid, None),
             },
             Request::Leave => {
@@ -200,19 +201,46 @@ fn slug(provider: String) -> Option<String> {
 /// A picture address, when it is a short https one on one of `IMAGE_HOSTS`. Anything else is
 /// dropped, since every member loads it.
 fn picture(image: Option<String>) -> Option<String> {
-    image.filter(|image| {
-        let host = image
-            .strip_prefix("https://")
-            .and_then(|rest| rest.split(['/', '?', '#']).next())
-            .unwrap_or_default();
-        image.len() <= IMAGE
-            && host.bytes().all(|byte| {
-                byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'.'
-            })
-            && IMAGE_HOSTS
-                .iter()
-                .any(|domain| host.strip_suffix(domain).is_some_and(|sub| !sub.is_empty()))
-    })
+    image.filter(|image| allowed(image))
+}
+
+/// A shared state whose tracks keep a cover, or the picture of whoever added them, only when
+/// `picture` would keep it, since every member loads those too.
+fn cleaned(mut state: Playback) -> Playback {
+    for track in state.track.iter_mut().chain(&mut state.upcoming) {
+        clean(track.get_mut("cover"));
+        clean(
+            track
+                .get_mut("added_by")
+                .and_then(|by| by.get_mut("avatar")),
+        );
+    }
+    state
+}
+
+/// Clears a picture address in a track unless it is one `picture` would keep.
+fn clean(image: Option<&mut Value>) {
+    let Some(image) = image else {
+        return;
+    };
+    if !image.as_str().is_some_and(allowed) {
+        *image = Value::Null;
+    }
+}
+
+/// Whether `image` is a short https address on one of `IMAGE_HOSTS`.
+fn allowed(image: &str) -> bool {
+    let host = image
+        .strip_prefix("https://")
+        .and_then(|rest| rest.split(['/', '?', '#']).next())
+        .unwrap_or_default();
+    image.len() <= IMAGE
+        && host.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'.'
+        })
+        && IMAGE_HOSTS
+            .iter()
+            .any(|domain| host.strip_suffix(domain).is_some_and(|sub| !sub.is_empty()))
 }
 
 #[cfg(test)]
@@ -259,5 +287,41 @@ mod tests {
         }
         let long = format!("https://yt3.ggpht.com/{}", "a".repeat(IMAGE));
         assert_eq!(picture(Some(long)), None);
+    }
+
+    #[test]
+    fn a_shared_track_keeps_only_pictures_on_avatar_hosts() {
+        let track = |cover: &str, avatar: &str| {
+            serde_json::json!({
+                "id": "abc",
+                "name": "Song",
+                "cover": cover,
+                "added_by": { "id": "u", "name": "Someone", "avatar": avatar },
+            })
+        };
+        let kept = "https://yt3.googleusercontent.com/abc=w544-h544";
+        let state = cleaned(Playback {
+            track: Some(track("https://evil.com/cover.jpg", kept)),
+            upcoming: vec![
+                track(kept, "https://evil.com/avatar.jpg"),
+                track("file:///etc/passwd", "http://yt3.ggpht.com/abc"),
+                serde_json::json!({ "id": "abc", "cover": 1, "added_by": null }),
+                serde_json::json!("abc"),
+            ],
+            playing: true,
+            position: 0,
+            at: 0,
+        });
+
+        let playing = state.track.unwrap();
+        assert_eq!(playing["cover"], Value::Null);
+        assert_eq!(playing["added_by"]["avatar"], kept);
+        assert_eq!(playing["name"], "Song");
+        assert_eq!(state.upcoming[0]["cover"], kept);
+        assert_eq!(state.upcoming[0]["added_by"]["avatar"], Value::Null);
+        assert_eq!(state.upcoming[1]["cover"], Value::Null);
+        assert_eq!(state.upcoming[1]["added_by"]["avatar"], Value::Null);
+        assert_eq!(state.upcoming[2]["cover"], Value::Null);
+        assert_eq!(state.upcoming[3], "abc");
     }
 }

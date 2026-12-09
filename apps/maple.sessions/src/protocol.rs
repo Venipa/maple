@@ -116,7 +116,7 @@ pub struct Member {
 }
 
 /// Playback as one member shares it. Tracks are the provider's own models, which the server
-/// passes on without reading beyond their ids.
+/// passes on without reading beyond their ids and the addresses of their pictures.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Playback {
     /// The track playing, or `None` while the member plays nothing that can be shared.
