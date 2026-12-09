@@ -34,6 +34,10 @@ menu-play-artist = 아티스트 재생
 # playlist editor
 menu-copy-link-none = 공유할 링크가 없습니다.
 menu-copy-link-local = 로컬 아티스트와 플레이리스트에는 링크가 없습니다.
+menu-selection-title = { $count ->
+    [one] { $count }곡
+   *[other] { $count }곡
+}
 menu-play-next = { $count ->
     [1] 바로 다음에 재생
     [one] { $count }트랙을 바로 다음에 재생
@@ -131,4 +135,8 @@ confirm-delete-track-files-title = 트랙 파일을 삭제하시겠습니까?
 confirm-delete-track-files = 파일이 디스크에서 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.
 confirm-remove-downloads-title = 모든 다운로드 항목을 제거하시겠습니까?
 confirm-remove-downloads = 모든 서비스에서 다운로드한 모든 곡이 이 컴퓨터에서 삭제됩니다. 다시 다운로드하기 전까지는 스트리밍으로 재생됩니다.
+confirm-remove-local-folder-title = 이 폴더를 제거하시겠습니까?
+confirm-remove-local-folder = { $path } 폴더가 라이브러리에서 제거됩니다. 디스크의 파일은 그대로 유지됩니다.
+confirm-reset-keybinds-title = 모든 단축키를 재설정하시겠습니까?
+confirm-reset-keybinds = 변경한 모든 단축키가 기본값으로 돌아갑니다.
 confirm-delete-named = “{ $name }”을(를) 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.

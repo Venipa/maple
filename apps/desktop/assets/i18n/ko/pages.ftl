@@ -6,6 +6,7 @@ login-restoring = 저장된 세션 확인 중…
 login-authorizing = 브라우저에서 인증을 기다리는 중…
 login-failed-title = 로그인 실패
 login-problem-network = Maple가 음악 서비스에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.
+login-problem-blocked = 음악 서비스가 현재 네트워크의 연결을 거부하고 있습니다. VPN을 사용 중이라면 다른 서버로 바꾸거나 VPN을 끄세요.
 login-problem-cancelled = 브라우저에서 로그인이 승인되지 않았거나 시간이 초과되었습니다. 완료하려면 처음부터 다시 시작하세요.
 login-sign-in = { $provider }(으)로 로그인
 login-connect-cookies = 쿠키 수동 붙여넣기
@@ -29,6 +30,23 @@ login-profile-detail = 이 계정에 두 개 이상의 프로필이 있습니다
 login-or = 또는
 login-choose-title = { $provider }에 로그인
 login-choose-detail = { $provider }에 로그인할 방법을 선택하세요.
+login-step-label = { $total }단계 중 { $step }단계
+login-step-sign-in-title = { $provider }에 로그인
+login-step-sign-in-detail = 다음 단계: 컴퓨터에 있는 음악을 추가하면 준비가 끝납니다.
+login-step-folders-title = 이 컴퓨터의 음악
+login-step-folders-detail = Maple에서 { $provider }와(과) 함께 재생합니다.
+login-step-done-title = 로그인되었습니다
+login-step-done-detail = 모든 준비가 끝났습니다.
+login-skip = 건너뛰기
+login-continue = 계속
+login-use-another = 다른 계정 사용
+login-premium = Premium
+login-free = 무료
+login-tagline = 데스크톱에서 편안하게 즐기는 YouTube Music.
+login-perks = Premium으로 누릴 수 있는 혜택
+login-perk-quality = 더 높은 음질(256kbps)
+login-perk-ads = 광고 없음, 백그라운드 재생
+login-perk-downloads = 오프라인 감상을 위한 다운로드
 
 # album and playlist pages
 
@@ -39,6 +57,11 @@ artist-monthly-listeners = { $count ->
    *[other] 월별 리스너 { $value }명
 }
 artist-popular = 인기 곡
+artist-subscribe = 구독
+artist-subscribed = 구독 중
+artist-unsubscribe = 구독 취소
+artist-subscribe-count = 구독 · { $value }
+artist-subscribed-count = 구독 중 · { $value }
 artist-popular-eyebrow = 이 아티스트 둘러보기
 artist-popular-empty = 이 아티스트의 재생 가능한 곡이 아직 없습니다.
 artist-favorite-songs = 즐겨찾기한 곡
@@ -70,6 +93,20 @@ user-playlists-empty = 공개 플레이리스트가 아직 없습니다.
 # home page
 home-quick-picks = 빠른 선곡
 home-quick-picks-empty = 몇 곡에 좋아요를 누르면 여기에 표시됩니다.
+home-greeting = { $part ->
+    [morning] 좋은 아침입니다
+    [afternoon] 좋은 오후입니다
+   *[evening] 좋은 저녁입니다
+}
+home-greeting-named = { $part ->
+    [morning] { $name } 님, 좋은 아침입니다
+    [afternoon] { $name } 님, 좋은 오후입니다
+   *[evening] { $name } 님, 좋은 저녁입니다
+}
+home-filters = 홈 필터
+home-filter-all = 전체
+home-filter-local = 로컬 파일
+home-shortcuts = 바로가기
 home-recently-added = 최근 추가됨
 home-favorite-albums = 즐겨찾기한 앨범
 home-artists = 아티스트
@@ -79,6 +116,10 @@ home-collection-albums = 내 컬렉션의 앨범
 powerbar-title = 빠른 검색
 powerbar-open = 열기
 powerbar-song = 곡으로 이동
+powerbar-start = 곡, 앨범, 아티스트, 플레이리스트 검색
+powerbar-start-detail = 검색하고 연 항목이 다음에 여기에 표시됩니다.
+search-field-hint = 곡, 앨범, 아티스트 검색
+search-top-results = 상위 검색결과
 
 # search page
 search-placeholder = 어떤 음악을 듣고 싶으신가요?
@@ -93,6 +134,10 @@ search-no-matches = 일치하는 항목 없음
 search-results = 결과
 search-artists = 아티스트
 search-albums-playlists = 앨범 및 플레이리스트
+search-songs-videos = 곡 및 동영상
+search-scopes = 곡 또는 동영상 표시
+search-scope-all = 전체
+search-scope-videos = 동영상
 search-tag = { $kind } ·
 search-saved =
     { $count ->

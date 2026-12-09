@@ -10,6 +10,7 @@ common-cancel = 취소
 common-save = 저장
 common-delete = 삭제
 common-play = 재생
+common-play-all = 모두 재생
 common-more = 더보기
 common-previous = 이전
 common-next = 다음
@@ -55,6 +56,9 @@ runtime-hours = { $hours }시간 { $minutes }분
 nav-history = 재생 기록
 nav-home = 홈
 nav-library = 내 라이브러리
+nav-explore = 둘러보기
+nav-subscriptions = 구독
+nav-uploads = 업로드
 nav-settings = 설정
 nav-songs = 곡
 nav-albums = 앨범
@@ -175,6 +179,7 @@ kind-song = 곡
 kind-artist = 아티스트
 kind-album = 앨범
 kind-playlist = 플레이리스트
+kind-video = 동영상
 
 # song languages
 language-ar = 아랍어
@@ -235,3 +240,22 @@ nav-return-top = 맨 위로 돌아가기
 
 # power
 wake-reason = 음악 재생 중
+library-source = 소스
+library-source-all = 전체
+library-source-streaming = YouTube Music
+library-source-local = 이 컴퓨터
+library-no-uploads = 아직 업로드한 곡이 없습니다. YouTube Music에 업로드한 곡이 여기에 표시됩니다.
+explore-genres = 분위기 및 장르
+explore-empty = 지금은 둘러볼 항목이 없습니다.
+spinner-loading = 불러오는 중
+
+account-switch = 계정 전환
+account-switch-to = 다음으로 전환
+account-on = 켜짐
+account-off = 꺼짐
+account-listen-together = 함께 듣기
+account-all-settings = 모든 설정
+account-theme = 테마
+account-open-settings = 설정에서 열기
+confirm-sign-out-title = 로그아웃하시겠습니까?
+confirm-sign-out = 라이브러리와 추천 항목을 보려면 다시 로그인해야 합니다.

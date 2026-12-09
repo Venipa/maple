@@ -4,10 +4,25 @@ settings-search-results = 검색 결과
 
 # where a search result lives: a drill-in page under the page it opens from
 settings-result-place = { $parent } › { $page }
+settings-page-account = 계정
+settings-page-shortcuts = 단축키
+settings-page-about-maple = Maple 정보
+settings-page-sessions = Maple Sessions
+settings-done = 완료
+settings-back = 뒤로
+settings-rail = 설정
 settings-page-appearance = 테마
 settings-page-player-bar = 플레이어 바
+settings-player-style = 플레이어 스타일
+settings-player-style-detail = YouTube Music은 바에 좋아요와 싫어요를 표시하고 콘텐츠 영역에서 플레이어를 엽니다. 간결은 클래식 바를 유지하며, 바를 클릭하면 YouTube Music 레이아웃을, 버튼을 누르면 창 전체 보기를 엽니다.
+settings-player-style-youtube-music = YouTube Music
+settings-player-style-quiet = 간결
 settings-player-bar-layout = 레이아웃
 settings-player-bar-layout-detail = 트랙 정보, 재생 컨트롤 및 진행률 표시줄 배치 방식
+settings-player-bar-youtube-music-2026 = YouTube Music 2026
+settings-player-bar-youtube-music-2025 = YouTube Music 2025
+settings-player-bar-floating = 플로팅
+settings-player-bar-material = Material 3
 settings-player-bar-classic = 클래식
 settings-player-bar-compact = 컴팩트
 settings-player-bar-centered = 가운데 정렬
@@ -15,9 +30,16 @@ settings-player-bar-surface = 표면 스타일
 settings-player-bar-transparent = 투명 플레이어 바
 settings-player-bar-transparent-detail = 반투명 플레이어 바 아래로 페이지와 사이드바가 스크롤되도록 합니다.
 settings-player-bar-transparent-needs-blur = 반투명 플레이어 바 아래로 페이지가 스크롤되게 하려면 UI 블러 효과를 켜세요.
+settings-seek = 진행률 표시줄
+settings-seek-style = 진행률 표시줄 스타일
+settings-seek-style-detail = 플레이어 바와 확장 플레이어에서 곡의 진행률 표시줄이 표시되는 모양
+settings-seek-style-line = 선
+settings-seek-style-material = Material
+settings-seek-style-wavy = 물결
 settings-player-bar-time = 시간 표시
 settings-player-bar-time-left = 남은 시간 표시
 settings-player-bar-time-left-detail = 전체 길이 대신 곡의 남은 시간을 카운트다운으로 표시합니다.
+settings-page-immersive = 몰입 모드
 settings-page-lyrics = 가사
 settings-page-playback = 재생
 settings-page-sound = 사운드
@@ -52,12 +74,16 @@ keybind-toggle-powerbar = 빠른 검색
 keybind-open-filter = 페이지 필터링
 keybind-open-settings = 설정 열기
 keybind-refresh = 새로고침
+keybind-toggle-immersive = 몰입 모드
+keybind-toggle-video-fullscreen = 창 전체 동영상
+keybind-toggle-sidebar = 사이드바 표시/숨기기
 keybind-toggle-queue = 재생 목록 표시
 keybind-toggle-lyrics = 가사 표시
 keybind-toggle-window-fullscreen = 전체 화면 창
 keybind-increase-font-size = 글자 크게
 keybind-decrease-font-size = 글자 작게
 keybind-reset-font-size = 기본 글자 크기
+settings-group-account = YouTube Music
 settings-group-local-files = 로컬 파일
 settings-group-background = 배경
 settings-group-controls = 컨트롤
@@ -97,9 +123,11 @@ settings-theme-unavailable = 이 테마는 적응형 테마가 비활성화된 �
 settings-adaptive = 적응형 테마
 settings-adaptive-detail = 재생 중인 앨범의 아트워크 색상으로 팔레트를 물들입니다.
 settings-ambient = 앰비언트 배경
+settings-ambient-detail = 커버에서 추출한 색상으로 몰입 모드를 채웁니다.
 settings-ambient-motion = 앰비언트 모션
 settings-ambient-motion-detail = 앰비언트 배경 색상을 고정하지 않고 부드럽게 흐르도록 합니다.
 settings-visualizer = 비주얼라이저
+settings-visualizer-detail = 몰입 모드에서 플레이어 뒤에 스펙트럼이 그려지는 방식
 settings-visualizer-style-none = 끔
 settings-visualizer-style-bars = 막대형
 settings-visualizer-style-wave = 파형
@@ -110,7 +138,9 @@ settings-preview-title = 곡 제목
 settings-preview-artist = 아티스트
 settings-preview-album = 앨범
 settings-immersive-controls-autohide = 컨트롤 숨기기
+settings-immersive-controls-autohide-detail = 몰입 모드에서 포인터가 멈춰 있으면 재생 컨트롤을 서서히 숨깁니다.
 settings-os-fullscreen = OS 전체 화면 사용
+settings-os-fullscreen-detail = F11 키를 누른 것처럼 몰입 모드가 전체 화면을 채우도록 합니다.
 settings-icons = 아이콘 팩
 settings-icons-detail = 인터페이스에 사용할 아이콘 세트 선택
 settings-motion = 동작 줄이기
@@ -167,6 +197,8 @@ settings-close-to-tray = 백그라운드에서 계속 실행
 settings-close-to-tray-detail = 창을 닫은 후에도 Maple가 계속 실행되고 음악을 재생하도록 유지합니다.
 settings-tray-icon = 시스템 트레이에 표시
 settings-tray-icon-detail = 시스템 트레이에 재생 컨트롤이 포함된 아이콘을 표시합니다.
+settings-expanded-on-file-open = 파일을 열 때 확장 플레이어 표시
+settings-expanded-on-file-open-detail = 파일 관리자에서 파일을 열면 확장 플레이어를 엽니다.
 settings-taskbar-progress = 작업 표시줄에 진행률 표시
 settings-taskbar-progress-detail = 트랙 재생 진행률에 따라 Maple 작업 표시줄 버튼을 채웁니다. 끄면 앱 아이콘만 표시됩니다.
 settings-discord = Discord에 표시
@@ -181,6 +213,19 @@ settings-discord-name-album-artist = 앨범 아티스트
 settings-discord-name-artist-title = 아티스트 - 제목
 settings-discord-show-paused = 일시정지 시에도 표시
 settings-discord-show-paused-detail = 트랙이 일시정지된 동안에도 Discord 프로필에 상태를 유지합니다.
+settings-discord-preview-playing = 재생 중
+settings-discord-preview-paused = 일시정지됨
+settings-discord-pause-timeout = 일시정지 시 연결 해제
+settings-discord-pause-timeout-detail = 트랙이 이 시간 동안 일시정지 상태로 있으면 상태를 지우고 Discord 연결을 해제합니다.
+settings-discord-pause-never = 안 함
+settings-discord-pause-seconds = { $count ->
+    [one] { $count }초
+   *[other] { $count }초
+}
+settings-discord-pause-minutes = { $count ->
+    [one] { $count }분
+   *[other] { $count }분
+}
 settings-discord-anonymous = 세부 정보 숨기기
 settings-discord-anonymous-detail = 제목, 아티스트 또는 아트워크 없이 음악을 재생 중이라는 사실만 표시합니다.
 settings-discord-buttons = 버튼
@@ -211,6 +256,18 @@ settings-cache-size = 캐시 크기
 settings-cache-size-detail = 재생한 트랙이 차지할 수 있는 최대 용량입니다. 가장 오래전에 재생한 곡부터 먼저 삭제되며, 다운로드 항목은 이 용량에 포함되지 않습니다.
 settings-cache-used-detail = 재생 후 이 컴퓨터에 보관된 트랙이 차지하는 공간입니다. 비워도 다운로드한 항목은 유지됩니다.
 settings-cache-clear = 비우기
+settings-cache-location = 위치
+settings-cache-location-detail = 재생한 트랙을 보관하는 폴더입니다. 다른 드라이브로 옮길 수 있습니다.
+settings-cache-change = 변경…
+settings-cache-place-title = 재생한 트랙을 보관할 위치
+settings-cache-place-listing = 드라이브 찾는 중…
+settings-cache-place-other = 다른 폴더…
+settings-cache-place-move = 이동
+settings-cache-place-same = 재생한 트랙이 현재 여기에 보관되어 있습니다.
+settings-cache-place-saved = { $path }에 저장됨 · 재생한 트랙 { $size }이(가) 그곳으로 이동합니다
+settings-cache-place-saved-measuring = { $path }에 저장됨
+settings-cache-drive-free = { $total }GB 중 { $free }GB 사용 가능
+settings-cache-drive-full = 재생한 트랙을 보관할 여유 공간이 부족합니다.
 settings-downloads-used-detail = 다운로드한 곡이 이 컴퓨터에서 차지하는 공간입니다.
 settings-offline-mode = 오프라인 모드
 settings-offline-mode-detail = 다운로드한 항목만 표시하고 재생합니다.
@@ -259,6 +316,7 @@ settings-signal-path = 신호 경로
 settings-sleep = 취침 타이머
 settings-sleep-detail = 설정한 시간이 지나면 음악이 자동으로 멈춰 잠들기 전 음악을 들을 수 있습니다.
 settings-stay-awake = 재생 중 화면 켜짐 유지
+settings-stay-awake-detail = 재생 중 절전 모드 전환을 방지하고 몰입 모드가 열려 있는 동안 화면을 켠 상태로 유지합니다.
 settings-sleep-off = 끔
 settings-sleep-end-of-track = 현재 트랙 종료 시
 settings-sleep-minutes = { $count }분
@@ -282,6 +340,8 @@ settings-lyrics = 가사 표시
 settings-lyrics-detail = 끄면 모든 곳에서 가사를 숨기고 가사 검색을 중단합니다.
 settings-panel-lyrics-size = 패널 내 글자 크기
 settings-panel-lyrics-size-detail = 기본 글꼴 크기에 더해지는 측면 패널 가사 텍스트의 크기
+settings-fullscreen-lyrics-size = 확장 플레이어 글자 크기
+settings-fullscreen-lyrics-size-detail = 기본 글꼴 크기에 더해지는 확장 플레이어 가사 텍스트의 크기
 settings-lyrics-for-local-files = 로컬 파일 가사 찾기
 settings-lyrics-for-local-files-detail = 로컬 파일의 메타데이터를 사용하여 인터넷에서 가사를 가져옵니다.
 settings-artwork-for-local-files = 로컬 파일 아트워크 찾기
@@ -327,6 +387,14 @@ settings-sessions-official = 공식 Maple 세션 서버 사용
 settings-sessions-server-hint = wss://sessions.example.com
 settings-adaptive-menu = 적응형 컨텍스트 메뉴
 settings-adaptive-menu-detail = 앨범이나 아티스트처럼 해당 행에 이미 표시된 항목은 메뉴에서 제외합니다.
+settings-profile-premium = Premium
+settings-profile-free = 무료
+settings-profile-guest = 게스트로 둘러보는 중
+settings-profile-signed-in = Google 계정으로 로그인됨
+settings-sign-in = 로그인
+settings-switch-account = 채널 전환
+settings-stream-quality-premium = Premium은 최대 256kbps로 스트리밍
+settings-autoplay-detail = 재생 목록이 끝나면 비슷한 곡을 재생합니다. '다음 재생할 곡'의 스위치와 같습니다.
 settings-profile-account = { $provider } · { $account }
 settings-sign-out = 로그아웃
 settings-lastfm = Last.fm
@@ -355,7 +423,11 @@ settings-add-folder = 폴더 추가
 settings-remove-folder = 폴더 제거
 settings-open-folder = 폴더 열기
 settings-rescan = 다시 스캔
+settings-folder-more = 이 폴더에 대한 추가 옵션
+settings-local-empty-title = 이 컴퓨터의 음악 재생
+settings-local-empty = 음악을 보관하는 폴더를 추가하세요. Maple에서 곡을 찾아 라이브러리의 '이 컴퓨터' 아래에 표시합니다.
 settings-scan-walking = 스캔 중…
+settings-folder-scanned = 스캔됨
 settings-scan-done = { $seconds }초 만에 완료됨
 
 # A nightly's version followed by the shortened hash of the commit it was built from.
@@ -393,6 +465,16 @@ update-notes = 새로운 기능
 update-now = 업데이트
 update-working = 업데이트 다운로드 중…
 update-failed = 업데이트를 설치하지 못했습니다. 릴리스 페이지에서 다시 시도하세요.
+update-ready = Maple { $version } 준비 완료
+update-ready-detail = 현재 버전은 { $running }입니다. 새 버전은 다음에 Maple을 시작할 때 설치됩니다. 지금 다시 시작하면 바로 전환됩니다.
+update-restart = 지금 다시 시작
+update-running = 현재 버전은 { $running }입니다.
+update-later = 나중에
+update-chip-working = 다운로드 중
+update-chip-ready = 다시 시작하여 업데이트
+update-chip-failed = 업데이트 실패
+requirement-audio-bridge-chip = 소리가 꺼져 있음
+requirement-web-engine-chip = 브라우저 로그인 불가
 notice-never = 다시 표시 안 함
 requirement-audio-bridge-title = Maple가 사운드 서버에 연결할 수 없습니다.
 requirement-audio-bridge = { $server ->
@@ -406,6 +488,8 @@ requirement-web-engine = 브라우저 창에서 YouTube Music에 로그인하려
 requirement-help = 설치할 항목
 settings-check-updates = 업데이트 확인
 settings-check-updates-detail = 시작 시 GitHub에서 새 버전 출시 여부를 한 번 확인합니다. 패키지 관리자로 업데이트를 관리하는 경우 변경 내역을 안내하며, 그렇지 않은 경우 Maple가 직접 업데이트를 설치합니다.
+settings-auto-update = 업데이트 자동 설치
+settings-auto-update-detail = 새 버전을 백그라운드에서 다운로드하고 다음에 Maple을 시작할 때 설치합니다. 끄면 Maple에서 업데이트를 안내만 합니다.
 settings-update-channel = 릴리스 채널
 settings-update-channel-detail = Stable은 정식 릴리스를 따릅니다. Nightly는 매일 밤 생성되는 main 브랜치 빌드를 따르며, 변경 사항을 가장 먼저 받아볼 수 있지만 테스트가 덜 진행되었을 수 있습니다.
 update-channel-stable = Stable
@@ -417,3 +501,64 @@ settings-log-open = 로그 열기
 settings-music-folders = 음악 폴더
 
 settings-space-used = 사용 중인 공간
+settings-add-account = 계정 추가
+settings-folder-songs = { $songs ->
+    [one] { $songs }곡
+   *[other] { $songs }곡
+    }
+settings-folder-songs-only = { $folders ->
+    [one] 하위 폴더 { $folders }개
+   *[other] 하위 폴더 { $folders }개
+    }에 { $songs ->
+    [one] { $songs }곡
+   *[other] { $songs }곡
+    }
+settings-folder-only = { $folders ->
+    [one] 하위 폴더 { $folders }개
+   *[other] 하위 폴더 { $folders }개
+    }
+wizard-folder-title = 폴더 추가
+wizard-folder-whole = 폴더 전체 추가
+wizard-folder-whole-detail = 새 하위 폴더가 자동으로 포함됩니다.
+wizard-folder-choose = 하위 폴더 선택
+wizard-folder-choose-detail = 선택한 폴더만 추가됩니다.
+wizard-folder-tree = 하위 폴더
+wizard-folder-counting = 곡 수 세는 중…
+wizard-folder-songs = { $count ->
+    [one] { $count }곡이 추가됩니다
+   *[other] { $count }곡이 추가됩니다
+    }
+wizard-folder-count = { $count }
+wizard-folder-back = 뒤로
+wizard-folder-add = 추가
+settings-other-accounts = 다른 계정
+settings-switch-to = 다음으로 전환
+settings-account-more = 더보기
+settings-account-remove = 계정 제거
+settings-account-active = 사용 중
+settings-about-version = 버전 { $version }
+settings-about-version-commit = 버전 { $version } · 커밋 { $commit }
+settings-about-updates = 업데이트
+settings-about-links = 링크
+settings-about-contributors = 기여자
+settings-website = 웹사이트
+settings-website-detail = Maple 웹사이트
+settings-issues = 문제 신고
+settings-issues-detail = GitHub에서 이슈 트래커 열기
+settings-contributor-commits = { $count ->
+    [one] 커밋 { $count }개
+   *[other] 커밋 { $count }개
+}
+
+settings-group-videos = 동영상
+settings-videos = 뮤직비디오
+settings-videos-detail = 확장 플레이어의 곡 | 동영상 전환으로 곡을 뮤직비디오로 바꿔 영상을 표시합니다. 로그인한 계정이 필요합니다.
+settings-videos-unsupported = Linux에서는 아직 동영상을 지원하지 않습니다.
+settings-video-height = 해상도
+settings-video-height-detail = 뮤직비디오를 스트리밍하는 최대 화질입니다. 자동은 720p까지 사용합니다.
+settings-video-height-auto = 자동(720p)
+settings-video-height-480 = 480p
+settings-video-height-720 = 720p
+settings-video-height-1080 = 1080p
+settings-video-metered = 데이터 통신 연결에서는 오디오만 재생
+settings-video-metered-detail = 데이터 통신 Wi-Fi, 핫스팟 또는 모바일 요금제에서는 소리만 재생하여 동영상이 데이터를 소모하지 않도록 합니다.
