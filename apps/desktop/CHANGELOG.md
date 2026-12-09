@@ -7,6 +7,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.2.6] - 2026-12-09
+
+### Fixed
+- Korean is fully translated, so no screen falls back to English.
+
 ## [1.2.5] - 2026-12-08
 
 ### Fixed
