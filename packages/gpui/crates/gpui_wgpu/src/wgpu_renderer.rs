@@ -2529,7 +2529,10 @@ impl WgpuRenderer {
             return;
         };
         let resources = &mut core.resources;
-        resources.filter_targets.get_mut().release_idle_at(Instant::now());
+        resources
+            .filter_targets
+            .get_mut()
+            .release_idle_at(Instant::now());
         // A dropped texture is only freed when the device is next maintained, which a frame
         // does on submit. With no frame coming, the device is polled here instead, which also
         // frees whatever the last frame released.

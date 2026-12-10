@@ -196,7 +196,11 @@ impl Scene {
             }
         }
         lines.extend(self.shadows.iter().map(|shadow| format!("{shadow:?}")));
-        lines.extend(self.backdrops.iter().map(|backdrop| format!("{backdrop:?}")));
+        lines.extend(
+            self.backdrops
+                .iter()
+                .map(|backdrop| format!("{backdrop:?}")),
+        );
         lines.extend(self.quads.iter().map(|quad| format!("{quad:?}")));
         lines.extend(self.shaders.iter().map(|shader| format!("{shader:?}")));
         lines.extend(
@@ -747,7 +751,10 @@ impl OpenAround {
         use crate::scene::PaintOperation;
         let closes = |open: &mut Vec<OpenOperation>, is: fn(&OpenOperation) -> bool, what| {
             let index = open.iter().rposition(is);
-            anyhow::ensure!(index.is_some(), "the source scene closes a {what} that is not open");
+            anyhow::ensure!(
+                index.is_some(),
+                "the source scene closes a {what} that is not open"
+            );
             open.remove(index.unwrap());
             Ok(())
         };

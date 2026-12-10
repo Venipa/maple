@@ -218,7 +218,11 @@ fn glyph(
     let layout = platform.layout_line(
         std::str::from_utf8(text).ok()?,
         font_size,
-        &[FontRun { len: 1, font_id, letter_spacing: Default::default() }],
+        &[FontRun {
+            len: 1,
+            font_id,
+            letter_spacing: Default::default(),
+        }],
     );
     let glyph = match layout.runs.as_slice() {
         [run] if run.font_id == font_id => match &run.glyphs[..] {
@@ -259,7 +263,11 @@ fn kerning(
     let layout = platform.layout_line(
         std::str::from_utf8(&text).ok()?,
         font_size,
-        &[FontRun { len: 2, font_id, letter_spacing: Default::default() }],
+        &[FontRun {
+            len: 2,
+            font_id,
+            letter_spacing: Default::default(),
+        }],
     );
     let kerning = match layout.runs.as_slice() {
         [run] if run.font_id == font_id => match &run.glyphs[..] {

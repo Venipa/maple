@@ -729,7 +729,10 @@ impl TaffyLayoutEngine {
             return;
         }
         node.style_fingerprint = fingerprint;
-        self.apply_style(id, style.to_taffy(rem_size, PixelGrid::new(scale_factor, style.pixel_snap)));
+        self.apply_style(
+            id,
+            style.to_taffy(rem_size, PixelGrid::new(scale_factor, style.pixel_snap)),
+        );
     }
 
     fn note_pixel_snap(&mut self, id: LayoutId, snap: Option<bool>) {
@@ -1257,7 +1260,8 @@ fn request_measured_node(
                 _ => None,
             };
             let style_fingerprint = layout_fingerprint(style, rem_size, scale_factor);
-            let taffy_style = style.to_taffy(rem_size, PixelGrid::new(scale_factor, style.pixel_snap));
+            let taffy_style =
+                style.to_taffy(rem_size, PixelGrid::new(scale_factor, style.pixel_snap));
             engine.retention.stats.nodes_created += 1;
             engine.retention.layout_changes += 1;
             let id: LayoutId = engine

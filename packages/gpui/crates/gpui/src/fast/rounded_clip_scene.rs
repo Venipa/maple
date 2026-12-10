@@ -34,7 +34,9 @@ fn flat_scopes(operations: &[PaintOperation]) -> Vec<bool> {
             PaintOperation::FastRoundedClip(ClipOperation::End) => {
                 open.pop();
             }
-            PaintOperation::Primitive(crate::Primitive::Backdrop(_) | crate::Primitive::Shader(_))
+            PaintOperation::Primitive(
+                crate::Primitive::Backdrop(_) | crate::Primitive::Shader(_),
+            )
             | PaintOperation::StartFilter(..) => {
                 for &begin in &open {
                     flat[begin] = true;

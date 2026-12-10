@@ -1955,7 +1955,15 @@ mod tests {
                 ..Default::default()
             })?;
             for font_size in [px(12.0), px(24.0)] {
-                fonts.layout_line("abc", font_size, &[FontRun { font_id, len: 3, letter_spacing: Default::default() }]);
+                fonts.layout_line(
+                    "abc",
+                    font_size,
+                    &[FontRun {
+                        font_id,
+                        len: 3,
+                        letter_spacing: Default::default(),
+                    }],
+                );
                 entry_count += 1;
                 let interval = {
                     let state = fonts.state.read();
@@ -2339,7 +2347,11 @@ mod tests {
         for lengths in [&[text.len()][..], &["aא".len(), "בb".len()]] {
             let runs: Vec<_> = lengths
                 .iter()
-                .map(|&len| FontRun { len, font_id, letter_spacing: Default::default() })
+                .map(|&len| FontRun {
+                    len,
+                    font_id,
+                    letter_spacing: Default::default(),
+                })
                 .collect();
             let layout = system.layout_line(text, px(16.), &runs);
             let glyphs: Vec<_> = layout.runs.iter().flat_map(|run| &run.glyphs).collect();
@@ -2363,7 +2375,15 @@ mod tests {
         })?;
         let font_size = px(16.0);
         let tab_interval = platform_text_system
-            .layout_line("    ", font_size, &[FontRun { font_id, len: 4, letter_spacing: Default::default() }])
+            .layout_line(
+                "    ",
+                font_size,
+                &[FontRun {
+                    font_id,
+                    len: 4,
+                    letter_spacing: Default::default(),
+                }],
+            )
             .width;
         // Each case lists the logical character positions in left-to-right visual
         // order. Lines have a left-to-right base direction.

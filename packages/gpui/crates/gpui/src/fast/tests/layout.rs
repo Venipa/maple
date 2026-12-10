@@ -950,12 +950,9 @@ impl Render for OffGrid {
             .flex_col()
             .child(div().h(px(10.3)))
             .child(canvas(move |bounds, _, _| snapped.set(bounds), |_, _, _, _| {}).h(px(5.3)))
-            .child(
-                div().pixel_snap(false).h(px(5.3)).child(
-                    canvas(move |bounds, _, _| off_grid.set(bounds), |_, _, _, _| {})
-                        .size_full(),
-                ),
-            )
+            .child(div().pixel_snap(false).h(px(5.3)).child(
+                canvas(move |bounds, _, _| off_grid.set(bounds), |_, _, _, _| {}).size_full(),
+            ))
     }
 }
 

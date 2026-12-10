@@ -2525,14 +2525,16 @@ impl Interactivity {
                                             .tooltip_source_bounds
                                             .get_or_insert_with(Default::default)
                                             .set(
-                                                hitbox.bounds.intersect(&hitbox.content_mask.bounds),
+                                                hitbox
+                                                    .bounds
+                                                    .intersect(&hitbox.content_mask.bounds),
                                             );
                                     }
 
                                     let scroll_offset =
                                         self.clamp_scroll_position(bounds, &style, window, cx);
-                                    let result =
-                                        window.with_element_opacity(style.opacity, |window| {
+                                    let result = window
+                                        .with_element_opacity(style.opacity, |window| {
                                             f(&style, scroll_offset, hitbox, window, cx)
                                         });
                                     (result, element_state)

@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, Corners, Edges, HitboxId, Hsla,
-    NativeViewId, Path, PathTiles, Pixels, Point, Radians, ScaledPixels, ShaderId, Size, TimedTransformation,
-    bounds_tree::BoundsTree, point,
+    NativeViewId, Path, PathTiles, Pixels, Point, Radians, ScaledPixels, ShaderId, Size,
+    TimedTransformation, bounds_tree::BoundsTree, point,
 };
 use gpui_util::collections::FxHashMap;
 use smallvec::SmallVec;

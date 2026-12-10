@@ -625,11 +625,7 @@ impl ToTaffy<f32> for AbsoluteLength {
 }
 
 impl ToTaffy<taffy::style::LengthPercentageAuto> for Length {
-    fn to_taffy(
-        &self,
-        rem_size: Pixels,
-        grid: PixelGrid,
-    ) -> taffy::prelude::LengthPercentageAuto {
+    fn to_taffy(&self, rem_size: Pixels, grid: PixelGrid) -> taffy::prelude::LengthPercentageAuto {
         match self {
             Length::Definite(length) => length.to_taffy(rem_size, grid),
             Length::Auto => taffy::prelude::LengthPercentageAuto::auto(),

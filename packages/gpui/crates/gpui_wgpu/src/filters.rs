@@ -316,9 +316,8 @@ impl Filters<'_> {
     /// `load_mask(0)`.
     fn params<T: Copy>(&self, label: &str, value: &T) -> wgpu::BindGroup {
         // SAFETY: the parameter records are `#[repr(C)]` plain data without padding.
-        let bytes = unsafe {
-            std::slice::from_raw_parts(value as *const T as *const u8, size_of::<T>())
-        };
+        let bytes =
+            unsafe { std::slice::from_raw_parts(value as *const T as *const u8, size_of::<T>()) };
         let buffer = self
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {

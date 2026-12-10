@@ -59,7 +59,15 @@ fn fallback_m(
     if platform.glyph_for_char(font_id, 'm').is_some() {
         return None;
     }
-    let layout = platform.layout_line("m", font_size, &[FontRun { len: 1, font_id, letter_spacing: Default::default() }]);
+    let layout = platform.layout_line(
+        "m",
+        font_size,
+        &[FontRun {
+            len: 1,
+            font_id,
+            letter_spacing: Default::default(),
+        }],
+    );
     layout
         .runs
         .iter()

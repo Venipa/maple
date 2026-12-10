@@ -32,11 +32,11 @@ use gpui::{
 };
 
 use crate::WgpuAtlas;
-use crate::filters::{FilterTargets, Filters, LAYER_DEPTH};
 use crate::fast::bind_groups::BindGroupCache;
 use crate::fast::globals::{DepthTargets, SceneGlobals};
 use crate::fast::layers::{TileCache, composite, raster};
 use crate::fast::pass_state::PassState;
+use crate::filters::{FilterTargets, Filters, LAYER_DEPTH};
 use crate::wgpu_renderer::{
     GlobalParams, InstanceData, WgpuBindGroupLayouts, WgpuPipelines, WgpuRendererCore,
 };
