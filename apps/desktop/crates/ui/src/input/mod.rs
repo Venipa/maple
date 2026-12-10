@@ -282,6 +282,8 @@ pub struct Input {
     compact: bool,
     tucked: bool,
     blurred: bool,
+    /// Whether the field sits on a dark scrim, see [`Input::shaded`].
+    shaded: bool,
     /// Whether the field draws no fill or border of its own, for one that is the whole surface
     /// it sits on.
     bare: bool,
@@ -331,6 +333,7 @@ impl Input {
             compact: false,
             tucked: false,
             blurred: false,
+            shaded: false,
             bare: false,
             clearable: false,
             masked: false,
@@ -377,6 +380,13 @@ impl Input {
     /// `blurring` itself at render.
     pub fn blurred(mut self) -> Self {
         self.blurred = true;
+        self
+    }
+
+    /// Fills the field with the theme's dark scrim at 60%, so it reads over whatever passes
+    /// under a see-through title bar.
+    pub fn shaded(mut self) -> Self {
+        self.shaded = true;
         self
     }
 

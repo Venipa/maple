@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- The search field in the title bar sits on a dark backdrop, so it reads over any page.
+
+### Fixed
+- Clicking the see-through title bar no longer clicks what scrolls under it.
+
 ## [1.2.6] - 2026-12-09
 
 ### Fixed

@@ -114,6 +114,7 @@ impl Powerbar {
                 let input = cx.new(|cx| {
                     Input::new("search-field-hint", cx)
                         .compact()
+                        .shaded()
                         .name("powerbar-title")
                         .icon("icons/search.svg")
                         .shortcut(match cfg!(target_os = "macos") {

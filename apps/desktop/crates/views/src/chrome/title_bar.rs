@@ -501,6 +501,8 @@ impl Render for TitleBar {
                 true => theme.title_bar_border,
                 false => gpui::transparent_black(),
             })
+            // A floating bar lies over the page, so its area takes the pointer from what passes under.
+            .occlude()
             .window_control_area(gpui::WindowControlArea::Drag)
             .on_mouse_down(
                 MouseButton::Left,

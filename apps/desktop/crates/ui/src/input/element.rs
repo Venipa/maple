@@ -1,8 +1,9 @@
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, BoxShadow, ContentMask, Context, CursorStyle, Element, ElementInputHandler,
-    Entity, GlobalElementId, InspectorElementId, LayoutId, MouseButton, PaintQuad, Pixels, Point,
-    ShapedLine, Style, TextRun, UnderlineStyle, Window, div, fill, point, px, relative, size, svg,
+    Entity, GlobalElementId, Hsla, InspectorElementId, LayoutId, MouseButton, PaintQuad, Pixels,
+    Point, ShapedLine, Style, TextRun, UnderlineStyle, Window, div, fill, point, px, relative,
+    size, svg,
 };
 
 use i18n::t;
@@ -16,11 +17,13 @@ use crate::input::{
 use crate::menu::{Menu, MenuItem};
 use crate::motion::mix;
 use crate::popup::Popup;
-use crate::theme::ActiveTheme as _;
+use crate::theme::{ActiveTheme as _, Theme};
 
 /// How much of the foreground a field takes as its fill and as its edge, and how much of the
 /// muted foreground and of the danger colour the ring a focused or turned down field wears.
 const FILL: f32 = 0.045;
+/// How opaque a [`shaded`](super::Input::shaded) field's scrim is.
+const SHADE: f32 = 0.6;
 const EDGE: f32 = 0.15;
 const RING: f32 = 0.4;
 /// How far that ring reaches past the field.
@@ -72,8 +75,8 @@ impl Element for Text {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let theme = *cx.theme();
         let input = self.input.read(cx);
+        let theme = palette(*cx.theme(), input.shaded);
         let empty = input.content.is_empty();
         let style = window.text_style();
 
@@ -264,7 +267,7 @@ impl Element for Text {
 
 impl Render for Input {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = *cx.theme();
+        let theme = palette(*cx.theme(), self.shaded);
         let height = match (self.bare, self.compact) {
             (true, _) => theme.metrics.list_row,
             (false, true) => theme.metrics.control_small,
@@ -394,11 +397,16 @@ impl Render for Input {
             .h(height)
             .px_3()
             .rounded(radius)
+            .when(self.shaded, |this| this.text_color(theme.foreground))
             // a field tucked into a frosted menu takes the menu's own translucent row fill, since
             // a flat one would sit on the frost as a solid slab
             .map(
                 |this| match (self.bare, self.blurred, self.tucked, blurring(cx)) {
                     (true, ..) => this,
+                    _ if self.shaded => this.bg(Hsla {
+                        a: SHADE,
+                        ..theme.overlay
+                    }),
                     (false, true, _, true) => glass(this, cx),
                     (false, false, true, true) => this.bg(theme.secondary_hover),
                     _ => this.bg(theme.foreground.opacity(FILL)),
@@ -493,4 +501,14 @@ impl Render for Input {
             )
             .when_some(context_menu, |this, menu| this.child(menu))
     }
+}
+
+/// The theme a field paints with. A [`shaded`](super::Input::shaded) one sits on the dark scrim,
+/// so its text, hint and caret take the scrim's foreground in light themes too.
+fn palette(mut theme: Theme, shaded: bool) -> Theme {
+    if shaded {
+        theme.foreground = theme.overlay_foreground;
+        theme.muted_foreground = theme.overlay_foreground.opacity(SHADE);
+    }
+    theme
 }
