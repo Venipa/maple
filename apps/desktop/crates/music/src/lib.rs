@@ -1,6 +1,7 @@
 mod aac;
 pub mod artwork;
 mod audio;
+pub mod betterlyrics;
 pub mod binimum;
 mod book;
 pub mod cover;

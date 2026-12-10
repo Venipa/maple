@@ -22,6 +22,8 @@ fn providers() -> Vec<Arc<dyn LyricsProvider>> {
     vec![
         Arc::new(music::youtube::YouTubeLyrics::new()),
         Arc::new(binimum::Binimum::new()),
+        Arc::new(music::betterlyrics::BetterLyrics::new()),
+        Arc::new(music::betterlyrics::Unison::new()),
         Arc::new(musixmatch::Musixmatch::new()),
         Arc::new(lrclib::LrcLib::new()),
         Arc::new(kugou::Kugou::new()),

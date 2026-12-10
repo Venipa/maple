@@ -130,6 +130,8 @@ fn main() -> ExitCode {
             Arc::new(music::local::LocalLyrics),
             Arc::new(music::youtube::YouTubeLyrics::new()),
             Arc::new(music::binimum::Binimum::new()),
+            Arc::new(music::betterlyrics::BetterLyrics::new()),
+            Arc::new(music::betterlyrics::Unison::new()),
             Arc::new(music::musixmatch::Musixmatch::new()),
             Arc::new(music::lrclib::LrcLib::new()),
             Arc::new(music::kugou::Kugou::new()),

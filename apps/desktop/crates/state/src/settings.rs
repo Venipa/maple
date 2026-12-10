@@ -280,11 +280,13 @@ const DEFAULT_STARTUP: &str = "home";
 pub const SYSTEM_FONT: &str = "auto";
 /// Every lyrics source Maple knows by the name its provider reports, in the order a fresh
 /// install prefers them.
-pub const LYRICS_SOURCES: [&str; 6] = [
+pub const LYRICS_SOURCES: [&str; 8] = [
     LOCAL,
     "YouTube Music",
     "Musixmatch",
     "LrcLib",
+    "Better Lyrics",
+    "Unison",
     "Kugou",
     "NetEase",
 ];
@@ -744,7 +746,7 @@ impl Default for Values {
             lyrics_enabled: true,
             lyrics_provider_priority: lyrics_priority(&[]),
             // Kugou and NetEase, the last two, start switched off.
-            lyrics_providers: LYRICS_SOURCES[..4]
+            lyrics_providers: LYRICS_SOURCES[..6]
                 .iter()
                 .map(|name| name.to_string())
                 .collect(),
@@ -3482,6 +3484,8 @@ mod tests {
                 "YouTube Music",
                 "Musixmatch",
                 "LrcLib",
+                "Better Lyrics",
+                "Unison",
                 "Kugou",
                 "NetEase"
             ]
@@ -3506,7 +3510,7 @@ mod tests {
     fn lyrics_priority_ignores_unknown_and_duplicate_sources_and_appends_missing_ones() {
         let order = lyrics_priority(&["LrcLib".into(), "unknown".into(), "LrcLib".into()]);
         assert_eq!(order[0], "LrcLib");
-        assert_eq!(order.len(), 6);
+        assert_eq!(order.len(), LYRICS_SOURCES.len());
         assert!(!order.iter().any(|name| name == "unknown"));
         assert_eq!(order.iter().filter(|name| *name == "LrcLib").count(), 1);
     }

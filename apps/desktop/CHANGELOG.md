@@ -7,6 +7,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Lyrics from Better Lyrics and from Unison, its community-voted lyrics, both on by default.
+
 ### Changed
 - The search field in the title bar sits on a dark backdrop, so it reads over any page.
 
