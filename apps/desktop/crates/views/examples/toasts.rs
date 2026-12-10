@@ -269,7 +269,7 @@ fn main() {
                     cx.new(Page::new)
                 },
             )
-            .expect("cannot open the window");
+            .detach();
 
             cx.activate(true);
         });

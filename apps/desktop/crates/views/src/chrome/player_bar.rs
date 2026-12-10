@@ -224,7 +224,7 @@ impl PlayerBar {
             .flex_none()
             .items_center()
             .gap_1()
-            .on_scroll_wheel(cx.listener(turn_volume))
+            .on_scroll(cx.listener(turn_volume))
             .child(
                 Button::new("volume")
                     .ghost()

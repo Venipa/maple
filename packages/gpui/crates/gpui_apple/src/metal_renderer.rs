@@ -1,55 +1,59 @@
+#[path = "fast/frame.rs"]
+mod fast_frame;
 use crate::metal_atlas::MetalAtlas;
 use anyhow::{Context as _, Result};
 use block2::RcBlock;
-use collections::FxHashMap;
-use core_graphics::geometry::CGSize;
 use gpui::{
-    AtlasTextureId, Background, BlurPasses, Bounds, ContentMask, DevicePixels, GAUSSIAN_REACH,
-    KAWASE_LEVELS, Kawase, LayerEffect, PaintSurface, Path, Point, PrimitiveBatch, ScaledPixels,
-    Scene, ShaderId, Size, point, size,
+    AtlasTextureId, BlurPasses, Bounds, ContentMask, DevicePixels, GAUSSIAN_REACH, KAWASE_LEVELS,
+    Kawase, LayerEffect, PaintSurface, PaintedPath, PrimitiveBatch, ScaledPixels, Scene, ShaderId,
+    Size, point, quad_depth, quad_depth_scale, size,
 };
 #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
 use image::RgbaImage;
-use objc2::runtime::AnyObject;
-
-use core_graphics::color_space::{CGColorSpace, kCGColorSpaceDisplayP3};
-use foreign_types::{ForeignType, ForeignTypeRef};
-use metal::{
-    CAMetalLayer, CommandQueue, MTLGPUFamily, MTLPixelFormat, MTLResourceOptions, NSRange,
-    NSUInteger,
-};
-use objc2_core_foundation::CFRetained;
+use objc2::{Message, rc::Retained, runtime::ProtocolObject};
+use objc2_core_foundation::{CFRetained, CGSize};
+use objc2_core_graphics::{CGColorSpace, kCGColorSpaceDisplayP3};
 use objc2_core_video::{
     CVMetalTexture, CVMetalTextureCache, CVMetalTextureGetTexture, CVPixelBufferGetHeight,
     CVPixelBufferGetHeightOfPlane, CVPixelBufferGetPixelFormatType, CVPixelBufferGetWidth,
     CVPixelBufferGetWidthOfPlane, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVReturnSuccess,
 };
+use objc2_foundation::{NSRange, NSString};
+#[cfg(any(test, feature = "bench-support"))]
+use objc2_metal::MTLCommandBufferStatus;
+#[cfg(target_os = "macos")]
+use objc2_metal::MTLCopyAllDevices;
+use objc2_metal::{
+    MTLBlendFactor, MTLBlendOperation, MTLBuffer, MTLClearColor, MTLCommandBuffer,
+    MTLCommandEncoder, MTLCommandQueue, MTLCompareFunction, MTLCreateSystemDefaultDevice,
+    MTLDepthStencilDescriptor, MTLDepthStencilState, MTLDevice, MTLDrawable, MTLGPUFamily,
+    MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder,
+    MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState,
+    MTLResourceOptions, MTLScissorRect, MTLStorageMode, MTLStoreAction, MTLTexture,
+    MTLTextureDescriptor, MTLTextureUsage, MTLViewport,
+};
+#[cfg(any(test, feature = "bench-support", feature = "test-support"))]
+use objc2_metal::{MTLBlitCommandEncoder, MTLOrigin, MTLRegion, MTLSize};
+use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
 use parking_lot::Mutex;
 
+#[cfg(feature = "bench-support")]
+use std::collections::VecDeque;
 use std::{
     cell::Cell,
-    ffi::c_void,
+    collections::HashMap,
     mem,
     mem::MaybeUninit,
     ops::Range,
     ptr, slice,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
-    },
+    sync::Arc,
     time::{Duration, Instant},
 };
-
-// Exported to metal
-pub(crate) type PointF = gpui::Point<f32>;
 
 #[cfg(not(feature = "runtime_shaders"))]
 const SHADERS_METALLIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shaders.metallib"));
 #[cfg(feature = "runtime_shaders")]
 const SHADERS_SOURCE_FILE: &str = include_str!(concat!(env!("OUT_DIR"), "/stitched_shaders.metal"));
-// Use 4x MSAA, all devices support it.
-// https://developer.apple.com/documentation/metal/mtldevice/1433355-supportstexturesamplecount
-const PATH_SAMPLE_COUNT: u32 = 4;
 /// Metal requires the offset a buffer is bound at to be 256-byte aligned.
 const INSTANCE_BUFFER_ALIGNMENT: usize = 256;
 const MAX_INSTANCE_BUFFER_SIZE: usize = 256 * 1024 * 1024;
@@ -57,32 +61,42 @@ const INITIAL_INSTANCE_BUFFER_SIZE: usize = 2 * 1024 * 1024;
 /// How long the instance buffer pool watches its peak use before deciding whether to shrink.
 const INSTANCE_BUFFER_SETTLE: Duration = Duration::from_secs(5);
 /// How long an offscreen target may go unused before its memory is given back. A frame with a
-/// blur, layer or path on screen touches its targets every time, so only targets that nothing
-/// on screen draws through are released.
+/// blur or layer on screen touches its targets every time, so only targets that nothing on
+/// screen draws through are released.
 const IDLE_RELEASE: Duration = Duration::from_secs(2);
 /// How deeply filtered layers can nest before the innermost ones stop being filtered.
 const LAYER_DEPTH: usize = 4;
-/// How long a frame may stay on the GPU before the window draws again without waiting for it, so a
-/// completion that never arrives cannot freeze the window.
-const FRAME_STALL: Duration = Duration::from_millis(250);
+/// The depth every primitive of a filtered frame is drawn at. It only has to pass the depth test
+/// against the cleared buffer, as the children of a rounded clip do.
+const PAINTER_DEPTH: f64 = 1.0;
+const TRANSPARENT: MTLClearColor = MTLClearColor {
+    red: 0.,
+    green: 0.,
+    blue: 0.,
+    alpha: 0.,
+};
+
+type MetalTexture = Retained<ProtocolObject<dyn MTLTexture>>;
+type RenderEncoder = Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>;
 
 pub type Context = Arc<Mutex<InstanceBufferPool>>;
 pub type Renderer = MetalRenderer;
 
-pub unsafe fn new_renderer(
+pub fn new_renderer(
     context: self::Context,
-    _native_window: *mut c_void,
-    _native_view: *mut c_void,
-    _bounds: gpui::Size<f32>,
     transparent: bool,
     use_display_p3: bool,
-) -> Renderer {
+) -> Result<Renderer> {
     MetalRenderer::new(context, transparent, use_display_p3)
+}
+
+pub fn new_overlay_renderer(context: self::Context, base: &Renderer) -> Result<Renderer> {
+    crate::fast::composition::new_overlay_renderer(context, base)
 }
 
 pub struct InstanceBufferPool {
     buffer_size: usize,
-    buffers: Vec<metal::Buffer>,
+    buffers: Vec<InstanceBuffer>,
     /// The most any frame has written since `window` began.
     peak: usize,
     window: Instant,
@@ -100,9 +114,12 @@ impl Default for InstanceBufferPool {
 }
 
 pub(crate) struct InstanceBuffer {
-    metal_buffer: metal::Buffer,
+    metal_buffer: Retained<ProtocolObject<dyn MTLBuffer>>,
     size: usize,
 }
+
+// SAFETY: Each buffer has one CPU writer and returns to the mutex-protected pool only after GPU completion.
+unsafe impl Send for InstanceBuffer {}
 
 impl InstanceBufferPool {
     pub(crate) fn reset(&mut self, buffer_size: usize) {
@@ -110,32 +127,34 @@ impl InstanceBufferPool {
         self.buffers.clear();
     }
 
-    pub(crate) fn acquire(
+    fn acquire(
         &mut self,
-        device: &metal::Device,
+        device: &ProtocolObject<dyn MTLDevice>,
         unified_memory: bool,
-    ) -> InstanceBuffer {
-        let buffer = self.buffers.pop().unwrap_or_else(|| {
-            let options = if unified_memory {
-                MTLResourceOptions::StorageModeShared
-                    // Buffers are write only which can benefit from the combined cache
-                    // https://developer.apple.com/documentation/metal/mtlresourceoptions/cpucachemodewritecombined
-                    | MTLResourceOptions::CPUCacheModeWriteCombined
-            } else {
-                MTLResourceOptions::StorageModeManaged
-            };
-
-            device.new_buffer(self.buffer_size as u64, options)
-        });
-        InstanceBuffer {
+    ) -> Result<InstanceBuffer> {
+        if let Some(buffer) = self.buffers.pop() {
+            return Ok(buffer);
+        }
+        let options = if unified_memory {
+            MTLResourceOptions::StorageModeShared
+                // Buffers are write only which can benefit from the combined cache
+                // https://developer.apple.com/documentation/metal/mtlresourceoptions/cpucachemodewritecombined
+                | MTLResourceOptions::CPUCacheModeWriteCombined
+        } else {
+            MTLResourceOptions::StorageModeManaged
+        };
+        let buffer = device
+            .newBufferWithLength_options(self.buffer_size, options)
+            .with_context(|| format!("allocating {}-byte instance buffer", self.buffer_size))?;
+        Ok(InstanceBuffer {
             metal_buffer: buffer,
             size: self.buffer_size,
-        }
+        })
     }
 
     pub(crate) fn release(&mut self, buffer: InstanceBuffer) {
         if buffer.size == self.buffer_size {
-            self.buffers.push(buffer.metal_buffer)
+            self.buffers.push(buffer)
         }
     }
 
@@ -164,86 +183,56 @@ impl InstanceBufferPool {
 }
 
 pub struct MetalRenderer {
-    device: metal::Device,
-    layer: Option<metal::MetalLayer>,
+    pub(crate) device: Retained<ProtocolObject<dyn MTLDevice>>,
+    pub(crate) layer: Option<Retained<CAMetalLayer>>,
     is_apple_gpu: bool,
-    is_unified_memory: bool,
+    pub(crate) is_unified_memory: bool,
     presents_with_transaction: bool,
     /// For headless rendering, tracks whether output should be opaque
     opaque: bool,
-    command_queue: CommandQueue,
-    paths_rasterization_pipeline_state: metal::RenderPipelineState,
-    path_sprites_pipeline_state: metal::RenderPipelineState,
-    shadows_pipeline_state: metal::RenderPipelineState,
-    quads_pipeline_state: metal::RenderPipelineState,
-    underlines_pipeline_state: metal::RenderPipelineState,
-    monochrome_sprites_pipeline_state: metal::RenderPipelineState,
-    polychrome_sprites_pipeline_state: metal::RenderPipelineState,
-    surfaces_pipeline_state: metal::RenderPipelineState,
-    backdrops_pipeline_state: metal::RenderPipelineState,
-    backdrop_punch_pipeline_state: metal::RenderPipelineState,
-    gaussian_pipeline_state: metal::RenderPipelineState,
-    kawase_down_pipeline_state: metal::RenderPipelineState,
-    kawase_up_pipeline_state: metal::RenderPipelineState,
-    blit_pipeline_state: metal::RenderPipelineState,
+    /// Whether the last scene drawn to the layer let native views show through it.
+    shows_native_views: bool,
+    pub(crate) fast_layers: crate::fast::layers::TileCache,
+    pub(crate) fast_missed_present: crate::fast::missed_present::MissedPresent,
+    pub(crate) command_queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
+    path_tiles_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    shadows_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    quads_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    opaque_quads_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    underlines_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    monochrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    // Shared with fast::layers when drawing sprites backed by tile textures.
+    pub(crate) polychrome_sprites_pipeline_state:
+        Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    surfaces_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    native_views_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    backdrops_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    backdrop_punch_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    gaussian_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    kawase_down_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    kawase_up_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    blit_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     /// Writes transparent black under a scissor, for wiping the part of a layer target in use.
-    clear_pipeline_state: metal::RenderPipelineState,
-    composite_pipeline_state: metal::RenderPipelineState,
-    masked_pipeline_state: metal::RenderPipelineState,
+    clear_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    composite_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    masked_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     /// A pipeline per custom shader, built from its MSL translation the first time a frame draws
     /// it. A shader that failed to build is kept as `None`, so it is not built again every frame.
-    custom_pipeline_states: FxHashMap<ShaderId, Option<metal::RenderPipelineState>>,
-    unit_vertices: metal::Buffer,
-    #[allow(clippy::arc_with_non_send_sync)]
-    instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>,
-    sprite_atlas: Arc<MetalAtlas>,
-    core_video_texture_cache: CFRetained<CVMetalTextureCache>,
-    path_targets: Option<PathTargets>,
-    path_sample_count: u32,
+    custom_pipeline_states:
+        HashMap<ShaderId, Option<Retained<ProtocolObject<dyn MTLRenderPipelineState>>>>,
     filter_targets: FilterTargets,
-    /// Frames `draw` has committed that the GPU has not finished yet, and what wakes the window
-    /// once they are done.
-    frame_pacing: Arc<FramePacing>,
-    /// When `draw` last committed a frame.
-    committed_at: Instant,
     /// When the frame being encoded started, which stamps every offscreen target it touches.
     frame_time: Instant,
+    depth_write_state: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
+    depth_test_state: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
+    depth_texture: Option<Retained<ProtocolObject<dyn MTLTexture>>>,
+    pub(crate) instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>,
+    pub(crate) sprite_atlas: Arc<MetalAtlas>,
+    core_video_texture_cache: CFRetained<CVMetalTextureCache>,
     /// Offscreen render target reused across `render_scene` calls when
     /// rendering headlessly without reading pixels back.
     #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
-    headless_render_target: Option<metal::Texture>,
-}
-
-/// Frames on the GPU and the window's request for one more. The window skips a display tick
-/// while a frame is still running, and the frame that finishes asks for the one it held back.
-#[derive(Default)]
-struct FramePacing {
-    in_flight: AtomicUsize,
-    waiting: AtomicBool,
-    wake: Mutex<Option<FrameWaker>>,
-}
-
-/// Asks the window for a frame from a Metal completion thread.
-type FrameWaker = Box<dyn Fn() + Send + Sync>;
-
-impl FramePacing {
-    /// Counts a frame off the GPU and asks for the frame a skipped display tick held back.
-    fn frame_done(&self) {
-        self.in_flight.fetch_sub(1, Ordering::SeqCst);
-        if self.waiting.swap(false, Ordering::SeqCst)
-            && let Some(wake) = self.wake.lock().as_ref()
-        {
-            wake();
-        }
-    }
-}
-
-#[repr(C)]
-pub struct PathRasterizationVertex {
-    pub xy_position: Point<ScaledPixels>,
-    pub st_position: Point<f32>,
-    pub color: Background,
-    pub bounds: Bounds<ScaledPixels>,
+    headless_render_target: Option<Retained<ProtocolObject<dyn MTLTexture>>>,
 }
 
 impl MetalRenderer {
@@ -252,9 +241,9 @@ impl MetalRenderer {
         instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>,
         transparent: bool,
         use_display_p3: bool,
-    ) -> Self {
-        let device = Self::create_device();
-        let layer = metal::MetalLayer::new();
+    ) -> Result<Self> {
+        let device = Self::create_device()?;
+        let layer = CAMetalLayer::new();
         Self::configure_layer(&layer, &device, transparent, use_display_p3);
         Self::new_internal(device, Some(layer), !transparent, instance_buffer_pool)
     }
@@ -264,63 +253,46 @@ impl MetalRenderer {
     /// `CAMetalLayer`. The renderer retains the layer.
     pub fn from_layer(
         instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>,
-        layer: &objc2_quartz_core::CAMetalLayer,
+        layer: &CAMetalLayer,
         transparent: bool,
-    ) -> Self {
-        let device = Self::create_device();
-        // Both types bind the same Objective-C class, so this only changes which
-        // Rust wrapper views the live layer. `to_owned` retains it.
-        let layer = unsafe {
-            metal::MetalLayerRef::from_ptr(ptr::from_ref(layer).cast_mut().cast::<CAMetalLayer>())
-        }
-        .to_owned();
+    ) -> Result<Self> {
+        let device = Self::create_device()?;
+        let layer = layer.retain();
         Self::configure_layer(&layer, &device, transparent, false);
         Self::new_internal(device, Some(layer), !transparent, instance_buffer_pool)
     }
 
-    fn configure_layer(
-        layer: &metal::MetalLayerRef,
-        device: &metal::DeviceRef,
+    pub(crate) fn configure_layer(
+        layer: &CAMetalLayer,
+        device: &ProtocolObject<dyn MTLDevice>,
         transparent: bool,
         use_display_p3: bool,
     ) {
-        layer.set_device(device);
-        layer.set_pixel_format(MTLPixelFormat::BGRA8Unorm);
-        // metal-rs doesn't bind these setters, so view the same object through
-        // objc2's typed CAMetalLayer binding.
-        let objc2_layer: &objc2_quartz_core::CAMetalLayer = unsafe { &*layer.as_ptr().cast() };
+        layer.setDevice(Some(device));
+        layer.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
         if use_display_p3 {
             // SAFETY: The constant is extern, from Core Graphics
             let display_p3_name = unsafe { kCGColorSpaceDisplayP3 };
-            if let Some(display_p3_color_space) = CGColorSpace::create_with_name(display_p3_name) {
-                // SAFETY: `layer` is a CAMetalLayer and the color space remains valid for the call.
-                // 'metal-rs' does not expose CAMetalLayer's typed `colorspace` setter.
-                // Could be replaced with a native binding via objc2-* in future
-                unsafe {
-                    let _: () = objc2::msg_send![
-                        objc2_layer,
-                        setColorspace: display_p3_color_space.as_ptr().cast::<c_void>()
-                    ];
-                }
+            if let Some(display_p3_color_space) = CGColorSpace::with_name(Some(display_p3_name)) {
+                layer.setColorspace(Some(&display_p3_color_space));
             } else {
                 log::error!("unable to create the Display P3 color space");
             }
         }
         // Support direct-to-display rendering if the window is not transparent
         // https://developer.apple.com/documentation/metal/managing-your-game-window-for-metal-in-macos
-        layer.set_opaque(!transparent);
-        layer.set_maximum_drawable_count(3);
+        layer.setOpaque(!transparent);
+        layer.setMaximumDrawableCount(3);
         // Allow texture reading for visual tests and UI automation screenshots
         // (captures without ScreenCaptureKit). Only debug builds pay the
         // presentation cost, even when `test-support` is compiled in.
         #[cfg(all(feature = "test-support", debug_assertions))]
-        layer.set_framebuffer_only(false);
-        objc2_layer.setAllowsNextDrawableTimeout(false);
-        objc2_layer.setNeedsDisplayOnBoundsChange(true);
+        layer.setFramebufferOnly(false);
+        layer.setNeedsDisplayOnBoundsChange(true);
         // UIKit sizes a view's backing layer itself; only AppKit-hosted
         // layers need to track their superlayer's bounds.
         #[cfg(target_os = "macos")]
-        objc2_layer.setAutoresizingMask(
+        layer.setAutoresizingMask(
             objc2_quartz_core::CAAutoresizingMask::LayerWidthSizable
                 | objc2_quartz_core::CAAutoresizingMask::LayerHeightSizable,
         );
@@ -331,21 +303,21 @@ impl MetalRenderer {
     /// This renderer can render scenes to images without requiring a CAMetalLayer,
     /// window, or AppKit. Use `render_scene_to_image()` to render scenes.
     #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
-    pub fn new_headless(instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>) -> Self {
-        let device = Self::create_device();
+    pub fn new_headless(instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>) -> Result<Self> {
+        let device = Self::create_device()?;
         Self::new_internal(device, None, true, instance_buffer_pool)
     }
 
     #[cfg(target_os = "macos")]
-    fn create_device() -> metal::Device {
+    fn create_device() -> Result<Retained<ProtocolObject<dyn MTLDevice>>> {
         // Prefer low‐power integrated GPUs on Intel Mac. On Apple
         // Silicon, there is only ever one GPU, so this is equivalent to
         // `metal::Device::system_default()`.
-        if let Some(d) = metal::Device::all()
-            .into_iter()
-            .min_by_key(|d| (d.is_removable(), !d.is_low_power()))
+        if let Some(device) = MTLCopyAllDevices()
+            .iter()
+            .min_by_key(|device| (device.isRemovable(), !device.isLowPower()))
         {
-            d
+            Ok(device)
         } else {
             // For some reason `all()` can return an empty list, see https://github.com/zed-industries/zed/issues/37689
             // In that case, we fall back to the system default device.
@@ -357,86 +329,52 @@ impl MetalRenderer {
     }
 
     #[cfg(target_os = "ios")]
-    fn create_device() -> metal::Device {
+    fn create_device() -> Result<Retained<ProtocolObject<dyn MTLDevice>>> {
         Self::system_default_device()
     }
 
-    fn system_default_device() -> metal::Device {
-        metal::Device::system_default().unwrap_or_else(|| {
-            log::error!("unable to access a compatible graphics device");
-            std::process::exit(1);
-        })
+    fn system_default_device() -> Result<Retained<ProtocolObject<dyn MTLDevice>>> {
+        MTLCreateSystemDefaultDevice().context("accessing a compatible Metal device")
     }
 
-    fn new_internal(
-        device: metal::Device,
-        layer: Option<metal::MetalLayer>,
+    pub(crate) fn new_internal(
+        device: Retained<ProtocolObject<dyn MTLDevice>>,
+        layer: Option<Retained<CAMetalLayer>>,
         opaque: bool,
         instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>,
-    ) -> Self {
+    ) -> Result<Self> {
         #[cfg(feature = "runtime_shaders")]
         let library = device
-            .new_library_with_source(&SHADERS_SOURCE_FILE, &metal::CompileOptions::new())
-            .expect("error building metal library");
+            .newLibraryWithSource_options_error(
+                &NSString::from_str(SHADERS_SOURCE_FILE),
+                Some(&objc2_metal::MTLCompileOptions::new()),
+            )
+            .context("building Metal library")?;
         #[cfg(not(feature = "runtime_shaders"))]
         let library = device
-            .new_library_with_data(SHADERS_METALLIB)
-            .expect("error building metal library");
-
-        fn to_float2_bits(point: PointF) -> u64 {
-            let mut output = point.y.to_bits() as u64;
-            output <<= 32;
-            output |= point.x.to_bits() as u64;
-            output
-        }
+            .newLibraryWithData_error(&dispatch2::DispatchData::from_static_bytes(
+                SHADERS_METALLIB,
+            ))
+            .context("loading Metal library")?;
 
         // Shared memory can be used only if CPU and GPU share the same memory space.
         // https://developer.apple.com/documentation/metal/setting-resource-storage-modes
         // iOS does not support managed resources. Its simulator may report a
         // non-unified host GPU even though resources must still use shared storage.
-        let is_unified_memory = cfg!(target_os = "ios") || device.has_unified_memory();
-        // Apple GPU families support memoryless textures, which can significantly reduce
-        // memory usage by keeping render targets in on-chip tile memory instead of
-        // allocating backing store in system memory.
+        let is_unified_memory = cfg!(target_os = "ios") || device.hasUnifiedMemory();
+        // Only Apple GPUs can create shared-storage textures on macOS.
         // https://developer.apple.com/documentation/metal/mtlgpufamily
-        let is_apple_gpu = device.supports_family(MTLGPUFamily::Apple1);
+        let is_apple_gpu = device.supportsFamily(MTLGPUFamily::Apple1);
 
-        let unit_vertices = [
-            to_float2_bits(point(0., 0.)),
-            to_float2_bits(point(1., 0.)),
-            to_float2_bits(point(0., 1.)),
-            to_float2_bits(point(0., 1.)),
-            to_float2_bits(point(1., 0.)),
-            to_float2_bits(point(1., 1.)),
-        ];
-        let unit_vertices = device.new_buffer_with_data(
-            unit_vertices.as_ptr() as *const c_void,
-            mem::size_of_val(&unit_vertices) as u64,
-            if is_unified_memory {
-                MTLResourceOptions::StorageModeShared
-                    | MTLResourceOptions::CPUCacheModeWriteCombined
-            } else {
-                MTLResourceOptions::StorageModeManaged
-            },
-        );
-
-        let paths_rasterization_pipeline_state = build_path_rasterization_pipeline_state(
+        let path_tiles_pipeline_state = build_pipeline_state(
             &device,
             &library,
-            "paths_rasterization",
-            "path_rasterization_vertex",
-            "path_rasterization_fragment",
+            "path_tiles",
+            "path_tile_vertex",
+            "path_tile_fragment",
             MTLPixelFormat::BGRA8Unorm,
-            PATH_SAMPLE_COUNT,
-        );
-        let path_sprites_pipeline_state = build_path_sprite_pipeline_state(
-            &device,
-            &library,
-            "path_sprites",
-            "path_sprite_vertex",
-            "path_sprite_fragment",
-            MTLPixelFormat::BGRA8Unorm,
-        );
+            true,
+        )?;
         let shadows_pipeline_state = build_pipeline_state(
             &device,
             &library,
@@ -444,7 +382,8 @@ impl MetalRenderer {
             "shadow_vertex",
             "shadow_fragment",
             MTLPixelFormat::BGRA8Unorm,
-        );
+            true,
+        )?;
         let quads_pipeline_state = build_pipeline_state(
             &device,
             &library,
@@ -452,7 +391,17 @@ impl MetalRenderer {
             "quad_vertex",
             "quad_fragment",
             MTLPixelFormat::BGRA8Unorm,
-        );
+            true,
+        )?;
+        let opaque_quads_pipeline_state = build_pipeline_state(
+            &device,
+            &library,
+            "opaque_quads",
+            "opaque_quad_vertex",
+            "opaque_quad_fragment",
+            MTLPixelFormat::BGRA8Unorm,
+            false,
+        )?;
         let underlines_pipeline_state = build_pipeline_state(
             &device,
             &library,
@@ -460,7 +409,8 @@ impl MetalRenderer {
             "underline_vertex",
             "underline_fragment",
             MTLPixelFormat::BGRA8Unorm,
-        );
+            true,
+        )?;
         let monochrome_sprites_pipeline_state = build_pipeline_state(
             &device,
             &library,
@@ -468,7 +418,8 @@ impl MetalRenderer {
             "monochrome_sprite_vertex",
             "monochrome_sprite_fragment",
             MTLPixelFormat::BGRA8Unorm,
-        );
+            true,
+        )?;
         let polychrome_sprites_pipeline_state = build_pipeline_state(
             &device,
             &library,
@@ -476,7 +427,8 @@ impl MetalRenderer {
             "polychrome_sprite_vertex",
             "polychrome_sprite_fragment",
             MTLPixelFormat::BGRA8Unorm,
-        );
+            true,
+        )?;
         let surfaces_pipeline_state = build_pipeline_state(
             &device,
             &library,
@@ -484,132 +436,132 @@ impl MetalRenderer {
             "surface_vertex",
             "surface_fragment",
             MTLPixelFormat::BGRA8Unorm,
-        );
+            true,
+        )?;
+        let native_views_pipeline_state = build_pipeline_state(
+            &device,
+            &library,
+            "native_views",
+            "native_view_vertex",
+            "native_view_fragment",
+            MTLPixelFormat::BGRA8Unorm,
+            true, // fast rounded clips blend partially covered native-view holes.
+        )?;
 
         // A backdrop mixes the blurred copy into what it covers rather than laying it over:
         // the punch scales the destination by `1 - k`, the draw after it adds `blurred * k`.
         // Laying it over cost a see-through window its transparency.
-        let backdrops_pipeline_state = build_filter_pipeline_state(
-            &device,
-            &library,
+        let filter_pipeline = |label, vertex, fragment, blend, in_frame| {
+            build_filter_pipeline_state(&device, &library, label, vertex, fragment, blend, in_frame)
+        };
+        let backdrops_pipeline_state = filter_pipeline(
             "backdrops",
             "backdrop_vertex",
             "backdrop_fragment",
-            MTLPixelFormat::BGRA8Unorm,
             FilterBlend::Add,
-        );
-        let backdrop_punch_pipeline_state = build_filter_pipeline_state(
-            &device,
-            &library,
+            true,
+        )?;
+        let backdrop_punch_pipeline_state = filter_pipeline(
             "backdrop_punch",
             "backdrop_vertex",
             "backdrop_punch_fragment",
-            MTLPixelFormat::BGRA8Unorm,
             FilterBlend::Punch,
-        );
-        let gaussian_pipeline_state = build_filter_pipeline_state(
-            &device,
-            &library,
+            true,
+        )?;
+        let gaussian_pipeline_state = filter_pipeline(
             "gaussian",
             "filter_vertex",
             "gaussian_fragment",
-            MTLPixelFormat::BGRA8Unorm,
             FilterBlend::Replace,
-        );
-        let kawase_down_pipeline_state = build_filter_pipeline_state(
-            &device,
-            &library,
+            false,
+        )?;
+        let kawase_down_pipeline_state = filter_pipeline(
             "kawase_down",
             "filter_vertex",
             "kawase_down_fragment",
-            MTLPixelFormat::BGRA8Unorm,
             FilterBlend::Replace,
-        );
-        let kawase_up_pipeline_state = build_filter_pipeline_state(
-            &device,
-            &library,
+            false,
+        )?;
+        let kawase_up_pipeline_state = filter_pipeline(
             "kawase_up",
             "filter_vertex",
             "kawase_up_fragment",
-            MTLPixelFormat::BGRA8Unorm,
             FilterBlend::Replace,
-        );
-        let blit_pipeline_state = build_filter_pipeline_state(
-            &device,
-            &library,
+            false,
+        )?;
+        let blit_pipeline_state = filter_pipeline(
             "blit",
             "filter_vertex",
             "blit_fragment",
-            MTLPixelFormat::BGRA8Unorm,
             FilterBlend::Replace,
-        );
-        let clear_pipeline_state = build_filter_pipeline_state(
-            &device,
-            &library,
+            false,
+        )?;
+        let clear_pipeline_state = filter_pipeline(
             "clear",
             "filter_vertex",
             "clear_fragment",
-            MTLPixelFormat::BGRA8Unorm,
             FilterBlend::Replace,
-        );
-        let composite_pipeline_state = build_filter_pipeline_state(
-            &device,
-            &library,
+            true,
+        )?;
+        let composite_pipeline_state = filter_pipeline(
             "composite",
             "filter_vertex",
             "mask_fragment",
-            MTLPixelFormat::BGRA8Unorm,
             FilterBlend::Over,
-        );
-        let masked_pipeline_state = build_filter_pipeline_state(
-            &device,
-            &library,
+            true,
+        )?;
+        let masked_pipeline_state = filter_pipeline(
             "masked",
             "filter_vertex",
             "mask_fragment",
-            MTLPixelFormat::BGRA8Unorm,
             FilterBlend::Over,
-        );
+            true,
+        )?;
 
-        let command_queue = device.new_command_queue();
+        let depth_write_state = build_depth_stencil_state(&device, true)?;
+        let depth_test_state = build_depth_stencil_state(&device, false)?;
+
+        let command_queue = crate::fast::dynamic_textures::command_queue(&device)?;
         let supports_shared_storage = cfg!(target_os = "ios") || is_apple_gpu;
+        #[expect(
+            clippy::arc_with_non_send_sync,
+            reason = "PlatformWindow::sprite_atlas requires Arc, not Send or Sync"
+        )]
         let sprite_atlas = Arc::new(MetalAtlas::new(device.clone(), supports_shared_storage));
-        // metal and objc2-metal expose the same Objective-C device; the borrowed
-        // protocol object remains valid while `device` owns it.
-        let core_video_texture_cache = unsafe {
-            let mut cache = ptr::null_mut();
-            let status = CVMetalTextureCache::create(
-                None,
-                None,
-                &*device
-                    .as_ptr()
-                    .cast::<objc2::runtime::ProtocolObject<dyn objc2_metal::MTLDevice>>(),
-                None,
-                ptr::NonNull::from(&mut cache),
-            );
-            assert_eq!(
-                status, kCVReturnSuccess,
-                "failed to create CoreVideo Metal texture cache"
-            );
-            CFRetained::from_raw(ptr::NonNull::new(cache).expect("CoreVideo returned a null cache"))
+        crate::fast::dynamic_textures::init(device.clone(), supports_shared_storage);
+        let mut cache = ptr::null_mut();
+        // SAFETY: The output pointer is writable and both optional attribute dictionaries are absent.
+        let status = unsafe {
+            CVMetalTextureCache::create(None, None, &device, None, ptr::NonNull::from(&mut cache))
         };
+        anyhow::ensure!(
+            status == kCVReturnSuccess,
+            "creating CoreVideo Metal texture cache: status {status}"
+        );
+        let cache = ptr::NonNull::new(cache).context("retrieving CoreVideo Metal texture cache")?;
+        // SAFETY: The successful create call transfers ownership of this non-null cache.
+        let core_video_texture_cache = unsafe { CFRetained::from_raw(cache) };
 
-        Self {
+        Ok(Self {
             device,
             layer,
             presents_with_transaction: false,
             is_apple_gpu,
             is_unified_memory,
             opaque,
+            shows_native_views: false,
+            fast_layers: Default::default(),
+            fast_missed_present: crate::fast::missed_present::MissedPresent::default(),
             command_queue,
-            paths_rasterization_pipeline_state,
-            path_sprites_pipeline_state,
+            path_tiles_pipeline_state,
             shadows_pipeline_state,
             quads_pipeline_state,
+            opaque_quads_pipeline_state,
             underlines_pipeline_state,
             monochrome_sprites_pipeline_state,
             polychrome_sprites_pipeline_state,
             surfaces_pipeline_state,
+            native_views_pipeline_state,
             backdrops_pipeline_state,
             backdrop_punch_pipeline_state,
             gaussian_pipeline_state,
@@ -619,30 +571,28 @@ impl MetalRenderer {
             clear_pipeline_state,
             composite_pipeline_state,
             masked_pipeline_state,
-            custom_pipeline_states: FxHashMap::default(),
-            unit_vertices,
+            custom_pipeline_states: HashMap::default(),
+            filter_targets: FilterTargets::default(),
+            frame_time: Instant::now(),
+            depth_write_state,
+            depth_test_state,
+            depth_texture: None,
             instance_buffer_pool,
             sprite_atlas,
             core_video_texture_cache,
-            path_targets: None,
-            path_sample_count: PATH_SAMPLE_COUNT,
-            filter_targets: FilterTargets::default(),
-            frame_pacing: Arc::default(),
-            committed_at: Instant::now(),
-            frame_time: Instant::now(),
             #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
             headless_render_target: None,
-        }
+        })
     }
 
-    pub fn layer(&self) -> Option<&metal::MetalLayerRef> {
-        self.layer.as_ref().map(|l| l.as_ref())
+    pub fn layer(&self) -> Option<&CAMetalLayer> {
+        self.layer.as_deref()
     }
 
     pub fn layer_ptr(&self) -> *mut CAMetalLayer {
         self.layer
             .as_ref()
-            .map(|l| l.as_ptr())
+            .map(|layer| Retained::as_ptr(layer).cast_mut())
             .unwrap_or(ptr::null_mut())
     }
 
@@ -650,87 +600,27 @@ impl MetalRenderer {
         &self.sprite_atlas
     }
 
+    pub fn presents_with_transaction(&self) -> bool {
+        self.presents_with_transaction
+    }
+
     pub fn set_presents_with_transaction(&mut self, presents_with_transaction: bool) {
         self.presents_with_transaction = presents_with_transaction;
         if let Some(layer) = &self.layer {
-            layer.set_presents_with_transaction(presents_with_transaction);
+            layer.setPresentsWithTransaction(presents_with_transaction);
         }
     }
 
     pub fn update_drawable_size(&mut self, size: Size<DevicePixels>) {
+        crate::fast::layers::TileCache::clear(&mut self.fast_layers);
         if let Some(layer) = &self.layer {
-            layer.set_drawable_size(CGSize::new(size.width.0 as f64, size.height.0 as f64));
+            layer.setDrawableSize(CGSize::new(size.width.0 as f64, size.height.0 as f64));
         }
         // Targets made for the old size are freed now rather than held until the next frame
-        // that draws a path or a filter rebuilds them.
-        if self
-            .path_targets
-            .as_ref()
-            .is_some_and(|targets| targets.size != size)
-        {
-            self.path_targets = None;
-        }
+        // that draws a filter rebuilds them.
         if self.filter_targets.size != size {
             self.filter_targets = FilterTargets::default();
         }
-    }
-
-    /// The textures paths are rasterized through at `size`, created if no frame has drawn a
-    /// path at that size since they were last released. None for an empty drawable, which
-    /// happens before the first layout and cannot back a texture.
-    fn path_targets(
-        &mut self,
-        size: Size<DevicePixels>,
-    ) -> Option<(metal::Texture, Option<metal::Texture>)> {
-        // We are uncertain when this happens, but sometimes size can be 0 here. Most likely before
-        // the layout pass on window creation. Zero-sized texture creation causes SIGABRT.
-        // https://github.com/zed-industries/zed/issues/36229
-        if size.width.0 <= 0 || size.height.0 <= 0 {
-            return None;
-        }
-
-        if self
-            .path_targets
-            .as_ref()
-            .is_none_or(|targets| targets.size != size)
-        {
-            let texture_descriptor = metal::TextureDescriptor::new();
-            texture_descriptor.set_width(size.width.0 as u64);
-            texture_descriptor.set_height(size.height.0 as u64);
-            texture_descriptor.set_pixel_format(metal::MTLPixelFormat::BGRA8Unorm);
-            texture_descriptor.set_storage_mode(metal::MTLStorageMode::Private);
-            texture_descriptor.set_usage(
-                metal::MTLTextureUsage::RenderTarget | metal::MTLTextureUsage::ShaderRead,
-            );
-            let intermediate = self.device.new_texture(&texture_descriptor);
-
-            let msaa = (self.path_sample_count > 1).then(|| {
-                // https://developer.apple.com/documentation/metal/choosing-a-resource-storage-mode-for-apple-gpus
-                // Rendering MSAA textures are done in a single pass, so we can use memory-less storage on Apple Silicon
-                let storage_mode = if self.is_apple_gpu {
-                    metal::MTLStorageMode::Memoryless
-                } else {
-                    metal::MTLStorageMode::Private
-                };
-
-                let msaa_descriptor = texture_descriptor;
-                msaa_descriptor.set_texture_type(metal::MTLTextureType::D2Multisample);
-                msaa_descriptor.set_storage_mode(storage_mode);
-                msaa_descriptor.set_sample_count(self.path_sample_count as _);
-                self.device.new_texture(&msaa_descriptor)
-            });
-
-            self.path_targets = Some(PathTargets {
-                size,
-                intermediate,
-                msaa,
-                used: self.frame_time,
-            });
-        }
-
-        let targets = self.path_targets.as_mut()?;
-        targets.used = self.frame_time;
-        Some((targets.intermediate.clone(), targets.msaa.clone()))
     }
 
     /// One filter target for a drawable of `viewport_size`, created if no frame has drawn
@@ -739,35 +629,37 @@ impl MetalRenderer {
         &mut self,
         target: FilterTarget,
         viewport_size: Size<DevicePixels>,
-    ) -> metal::Texture {
+    ) -> Result<MetalTexture> {
         if self.filter_targets.size != viewport_size {
             self.filter_targets = FilterTargets {
                 size: viewport_size,
                 ..FilterTargets::default()
             };
         }
-        let shrink = target.shrink() as u64;
-        let width = (i32::from(viewport_size.width).max(1) as u64 / shrink).max(1);
-        let height = (i32::from(viewport_size.height).max(1) as u64 / shrink).max(1);
+        let shrink = target.shrink() as usize;
+        let width = (i32::from(viewport_size.width).max(1) as usize / shrink).max(1);
+        let height = (i32::from(viewport_size.height).max(1) as usize / shrink).max(1);
         let now = self.frame_time;
-        let device = &self.device;
-        let scratch = self.filter_targets.slot(target).get_or_insert_with(|| {
-            let descriptor = metal::TextureDescriptor::new();
-            descriptor.set_texture_type(metal::MTLTextureType::D2);
-            descriptor.set_pixel_format(MTLPixelFormat::BGRA8Unorm);
-            descriptor.set_width(width);
-            descriptor.set_height(height);
-            descriptor.set_storage_mode(metal::MTLStorageMode::Private);
-            descriptor.set_usage(
-                metal::MTLTextureUsage::RenderTarget | metal::MTLTextureUsage::ShaderRead,
-            );
-            Scratch {
-                texture: device.new_texture(&descriptor),
-                used: now,
+        let slot = self.filter_targets.slot(target);
+        if slot.is_none() {
+            let descriptor = MTLTextureDescriptor::new();
+            // SAFETY: Both sides are at least one pixel and at most the drawable's.
+            unsafe {
+                descriptor.setWidth(width);
+                descriptor.setHeight(height);
             }
-        });
+            descriptor.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
+            descriptor.setStorageMode(MTLStorageMode::Private);
+            descriptor.setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
+            let texture = self
+                .device
+                .newTextureWithDescriptor(&descriptor)
+                .context("allocating filter target")?;
+            *slot = Some(Scratch { texture, used: now });
+        }
+        let scratch = slot.as_mut().context("filter target")?;
         scratch.used = now;
-        scratch.texture.clone()
+        Ok(scratch.texture.clone())
     }
 
     /// Frees offscreen targets that no frame has drawn through for `IDLE_RELEASE`. Every frame
@@ -780,16 +672,11 @@ impl MetalRenderer {
     /// `now`. A command buffer retains what it encodes, so a target an earlier frame still uses
     /// on the GPU stays alive until that frame completes.
     fn release_targets_idle_at(&mut self, now: Instant) {
-        let idle = |used: Instant| now.duration_since(used) >= IDLE_RELEASE;
-        if self
-            .path_targets
-            .as_ref()
-            .is_some_and(|targets| idle(targets.used))
-        {
-            self.path_targets = None;
-        }
         for slot in self.filter_targets.slots() {
-            if slot.as_ref().is_some_and(|scratch| idle(scratch.used)) {
+            if slot
+                .as_ref()
+                .is_some_and(|scratch| now.duration_since(scratch.used) >= IDLE_RELEASE)
+            {
                 *slot = None;
             }
         }
@@ -798,7 +685,7 @@ impl MetalRenderer {
     pub fn update_transparency(&mut self, transparent: bool) {
         self.opaque = !transparent;
         if let Some(layer) = &self.layer {
-            layer.set_opaque(!transparent);
+            layer.setOpaque(self.opaque && !self.shows_native_views);
         }
     }
 
@@ -816,22 +703,31 @@ impl MetalRenderer {
                 return;
             }
         };
-        let viewport_size = layer.drawable_size();
-        let viewport_size: Size<DevicePixels> = size(
-            (viewport_size.width.ceil() as i32).into(),
-            (viewport_size.height.ceil() as i32).into(),
-        );
-        let drawable = if let Some(drawable) = layer.next_drawable() {
-            drawable
-        } else {
+        // Native views sit beneath the layer, so it can only be opaque, and
+        // eligible for direct-to-display presentation, while none are showing.
+        let shows_native_views = !scene.native_views.is_empty();
+        if shows_native_views != self.shows_native_views {
+            self.shows_native_views = shows_native_views;
+            layer.setOpaque(self.opaque && !shows_native_views);
+        }
+        let Some(drawable) = layer.nextDrawable() else {
             log::error!(
                 "failed to retrieve next drawable, drawable size: {:?}",
-                viewport_size
+                layer.drawableSize()
             );
+            crate::fast::missed_present::no_drawable(&self.fast_missed_present, &layer);
             return;
         };
+        crate::fast::missed_present::got_drawable(&self.fast_missed_present);
+        // The drawable was sized when the layer handed it out, which can be
+        // before a resize the layer has since taken.
+        let texture = drawable.texture();
+        let viewport_size: Size<DevicePixels> = size(
+            (texture.width() as i32).into(),
+            (texture.height() as i32).into(),
+        );
 
-        let command_buffer = match self.render_frame(scene, drawable.texture(), viewport_size) {
+        let command_buffer = match self.render_frame(scene, &drawable.texture(), viewport_size) {
             Ok(command_buffer) => command_buffer,
             Err(error) => {
                 log::error!("failed to render: {error:#}");
@@ -839,63 +735,32 @@ impl MetalRenderer {
             }
         };
 
-        self.frame_pacing.in_flight.fetch_add(1, Ordering::SeqCst);
-        let pacing = self.frame_pacing.clone();
-        let block = RcBlock::new(move |_: ptr::NonNull<AnyObject>| pacing.frame_done());
-        // SAFETY: Both pointee types are opaque views of the same Objective-C block pointer ABI.
-        unsafe {
-            command_buffer.add_completed_handler(&*RcBlock::as_ptr(&block).cast());
-        }
-        self.committed_at = Instant::now();
-
         if self.presents_with_transaction {
             command_buffer.commit();
-            command_buffer.wait_until_scheduled();
+            command_buffer.waitUntilScheduled();
             drawable.present();
         } else {
-            command_buffer.present_drawable(drawable);
+            command_buffer.presentDrawable(ProtocolObject::from_ref(&*drawable));
             command_buffer.commit();
         }
     }
 
-    /// Whether the GPU is still running the last frame `draw` committed. Drawing another one now
-    /// would queue it behind that frame and block in `next_drawable` once the drawables run out,
-    /// which holds input back by every frame in the queue. A `true` arms the waker set with
-    /// `set_frame_waker`, so the window draws as soon as the GPU is done rather than a whole
-    /// display tick later.
-    pub fn gpu_behind(&self) -> bool {
-        if self.committed_at.elapsed() >= FRAME_STALL {
-            return false;
-        }
-        let pacing = &self.frame_pacing;
-        pacing.waiting.store(true, Ordering::SeqCst);
-        if pacing.in_flight.load(Ordering::SeqCst) == 0 {
-            pacing.waiting.store(false, Ordering::SeqCst);
-            return false;
-        }
-        true
-    }
-
-    /// Sets what asks the window for a frame once a frame `gpu_behind` held back has finished on
-    /// the GPU. It runs on a Metal completion thread.
-    pub fn set_frame_waker(&self, wake: impl Fn() + Send + Sync + 'static) {
-        *self.frame_pacing.wake.lock() = Some(Box::new(wake));
-    }
-
-    fn render_frame(
+    pub(crate) fn render_frame(
         &mut self,
         scene: &Scene,
-        texture: &metal::TextureRef,
+        texture: &ProtocolObject<dyn MTLTexture>,
         viewport_size: Size<DevicePixels>,
-    ) -> Result<metal::CommandBuffer> {
+    ) -> Result<Retained<ProtocolObject<dyn MTLCommandBuffer>>> {
+        self.frame_time = Instant::now();
+        crate::fast::layers::raster::rasterize_tiles(self, scene);
         let mut writer = InstanceBufferWriter::new(
             &self.device,
             &self.instance_buffer_pool,
             self.is_unified_memory,
-        );
+        )?;
         let instance_bindings = write_instances(scene, &mut writer).with_context(|| {
             format!(
-                "scene too large: {} paths, {} shadows, {} quads, {} underlines, {} mono, {} poly, {} surfaces",
+                "writing instance data: {} paths, {} shadows, {} quads, {} underlines, {} mono, {} poly, {} surfaces",
                 scene.paths.len(),
                 scene.shadows.len(),
                 scene.quads.len(),
@@ -905,26 +770,49 @@ impl MetalRenderer {
                 scene.surfaces.len(),
             )
         })?;
-        let command_buffer = self.draw_primitives_to_texture(
-            scene,
-            &instance_bindings,
-            &mut writer,
-            texture,
-            viewport_size,
-        )?;
+        let mut surface_textures = Vec::new();
+        let filtered =
+            filters_enabled() && (!scene.effects.is_empty() || !scene.backdrops.is_empty());
+        let command_buffer = if filtered {
+            self.draw_filtered(
+                scene,
+                &instance_bindings,
+                &mut writer,
+                texture,
+                viewport_size,
+                &mut surface_textures,
+            )?
+        } else {
+            self.fast_frame(
+                scene,
+                &instance_bindings,
+                &mut writer, // fast child scenes append their own instance bindings.
+                texture,
+                viewport_size,
+                &mut surface_textures,
+            )?
+        };
+        self.release_targets_idle_at(self.frame_time);
 
         let instance_buffer_pool = self.instance_buffer_pool.clone();
-        let used = writer.offset;
-        let instance_buffer = Cell::new(Some(writer.finish()));
+        let used = writer.written();
         instance_buffer_pool.lock().settle(used);
-        let block = RcBlock::new(move |_: ptr::NonNull<AnyObject>| {
-            if let Some(instance_buffer) = instance_buffer.take() {
-                instance_buffer_pool.lock().release(instance_buffer);
-            }
-        });
-        // SAFETY: Both pointee types are opaque views of the same Objective-C block pointer ABI.
+        let atlas_frame = self.sprite_atlas.begin_frame();
+        let frame_resources = Cell::new(Some((writer.finish(), surface_textures, atlas_frame)));
+        let block = RcBlock::new(
+            move |_: ptr::NonNull<ProtocolObject<dyn MTLCommandBuffer>>| {
+                if let Some((instance_buffer, _surface_textures, atlas_frame)) =
+                    frame_resources.take()
+                {
+                    drop(atlas_frame);
+                    instance_buffer_pool.lock().release(instance_buffer);
+                }
+            },
+        );
+        // SAFETY: Metal copies the live block and invokes it once after this frame completes.
+        // Its captures own the frame resources and use the pool mutex when returning the buffer.
         unsafe {
-            command_buffer.add_completed_handler(&*RcBlock::as_ptr(&block).cast());
+            command_buffer.addCompletedHandler(RcBlock::as_ptr(&block));
         }
 
         Ok(command_buffer)
@@ -942,22 +830,14 @@ impl MetalRenderer {
             .layer
             .clone()
             .ok_or_else(|| anyhow::anyhow!("render_to_image requires a layer-backed renderer"))?;
-        let viewport_size = layer.drawable_size();
+        let viewport_size = layer.drawableSize();
         let viewport_size: Size<DevicePixels> = size(
             (viewport_size.width.ceil() as i32).into(),
             (viewport_size.height.ceil() as i32).into(),
         );
-        let drawable = layer
-            .next_drawable()
-            .ok_or_else(|| anyhow::anyhow!("Failed to get drawable for render_to_image"))?;
-
-        let command_buffer = self.render_frame(scene, drawable.texture(), viewport_size)?;
-
-        // Commit and wait for completion without presenting
-        command_buffer.commit();
-        command_buffer.wait_until_completed();
-
-        read_texture_to_image(drawable.texture())
+        // Taking a drawable would cost the window one of its few drawables,
+        // so render into a texture we own.
+        self.render_offscreen(scene, viewport_size)
     }
 
     /// Renders a scene to an image without requiring a window or CAMetalLayer.
@@ -976,43 +856,55 @@ impl MetalRenderer {
 
         // Headless callers do not have a Cocoa event-loop pool to release
         // autoreleased command buffers and render-pass descriptors.
-        objc2::rc::autoreleasepool(|_| {
-            // Update path intermediate textures for this size
-            // Create an offscreen texture as render target
-            let texture_descriptor = metal::TextureDescriptor::new();
-            texture_descriptor.set_width(size.width.0 as u64);
-            texture_descriptor.set_height(size.height.0 as u64);
-            texture_descriptor.set_pixel_format(MTLPixelFormat::BGRA8Unorm);
-            texture_descriptor.set_usage(
-                metal::MTLTextureUsage::RenderTarget | metal::MTLTextureUsage::ShaderRead,
-            );
-            // Like the atlas, only Apple GPUs can create shared textures on macOS;
-            // Intel Macs cannot, even with unified memory. iOS has no managed storage.
-            let uses_shared_storage = cfg!(target_os = "ios") || self.is_apple_gpu;
-            texture_descriptor.set_storage_mode(if uses_shared_storage {
-                metal::MTLStorageMode::Shared
-            } else {
-                metal::MTLStorageMode::Managed
-            });
-            let target_texture = self.device.new_texture(&texture_descriptor);
+        objc2::rc::autoreleasepool(|_| self.render_offscreen(scene, size))
+    }
 
-            let command_buffer = self.render_frame(scene, &target_texture, size)?;
+    /// Renders a scene into a new offscreen texture of `size` and reads it
+    /// back, without presenting anything.
+    #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
+    fn render_offscreen(&mut self, scene: &Scene, size: Size<DevicePixels>) -> Result<RgbaImage> {
+        if size.width.0 <= 0 || size.height.0 <= 0 {
+            anyhow::bail!("Invalid size for render_offscreen: {:?}", size);
+        }
 
-            // Managed textures require an explicit blit synchronize before the CPU
-            // can read back the rendered data. Without this, get_bytes returns
-            // stale zeros.
-            if !uses_shared_storage {
-                let blit = command_buffer.new_blit_command_encoder();
-                blit.synchronize_resource(&target_texture);
-                blit.end_encoding();
-            }
+        let texture_descriptor = MTLTextureDescriptor::new();
+        // SAFETY: The dimensions are positive and this descriptor creates a 2D texture.
+        unsafe {
+            texture_descriptor.setWidth(size.width.0 as usize);
+            texture_descriptor.setHeight(size.height.0 as usize);
+        }
+        texture_descriptor.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
+        texture_descriptor.setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
+        // Like the atlas, only Apple GPUs can create shared textures on macOS;
+        // Intel Macs cannot, even with unified memory. iOS has no managed storage.
+        let uses_shared_storage = cfg!(target_os = "ios") || self.is_apple_gpu;
+        texture_descriptor.setStorageMode(if uses_shared_storage {
+            MTLStorageMode::Shared
+        } else {
+            MTLStorageMode::Managed
+        });
+        let target_texture = self
+            .device
+            .newTextureWithDescriptor(&texture_descriptor)
+            .context("allocating offscreen render target")?;
 
-            // Commit and wait for completion
-            command_buffer.commit();
-            command_buffer.wait_until_completed();
+        let command_buffer = self.render_frame(scene, &target_texture, size)?;
 
-            read_texture_to_image(&target_texture)
-        })
+        // Managed textures require an explicit blit synchronize before the CPU
+        // can read back the rendered data. Without this, get_bytes returns
+        // stale zeros.
+        if !uses_shared_storage {
+            let blit = command_buffer
+                .blitCommandEncoder()
+                .context("creating blit command encoder")?;
+            blit.synchronizeResource(ProtocolObject::from_ref(&*target_texture));
+            blit.endEncoding();
+        }
+
+        command_buffer.commit();
+        command_buffer.waitUntilCompleted();
+
+        read_texture_to_image(&target_texture)
     }
 
     /// Renders a scene to a reused offscreen texture without reading pixels
@@ -1023,37 +915,47 @@ impl MetalRenderer {
     /// headless benchmark rendering, where the produced pixels are never
     /// inspected.
     #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
-    pub fn render_scene(&mut self, scene: &Scene, size: Size<DevicePixels>) -> Result<()> {
+    pub fn render_scene(
+        &mut self,
+        scene: &Scene,
+        size: Size<DevicePixels>,
+    ) -> Result<Retained<ProtocolObject<dyn MTLCommandBuffer>>> {
         if size.width.0 <= 0 || size.height.0 <= 0 {
             anyhow::bail!("Invalid size for render_scene: {:?}", size);
         }
 
         objc2::rc::autoreleasepool(|_| {
             let needs_new_target = self.headless_render_target.as_ref().is_none_or(|texture| {
-                texture.width() != size.width.0 as u64 || texture.height() != size.height.0 as u64
+                texture.width() != size.width.0 as usize
+                    || texture.height() != size.height.0 as usize
             });
             if needs_new_target {
-                let texture_descriptor = metal::TextureDescriptor::new();
-                texture_descriptor.set_width(size.width.0 as u64);
-                texture_descriptor.set_height(size.height.0 as u64);
-                texture_descriptor.set_pixel_format(MTLPixelFormat::BGRA8Unorm);
-                texture_descriptor.set_usage(
-                    metal::MTLTextureUsage::RenderTarget | metal::MTLTextureUsage::ShaderRead,
+                let texture_descriptor = MTLTextureDescriptor::new();
+                unsafe {
+                    texture_descriptor.setWidth(size.width.0 as usize);
+                    texture_descriptor.setHeight(size.height.0 as usize);
+                }
+                texture_descriptor.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
+                texture_descriptor
+                    .setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
+                texture_descriptor.setStorageMode(MTLStorageMode::Private);
+                self.headless_render_target = Some(
+                    self.device
+                        .newTextureWithDescriptor(&texture_descriptor)
+                        .context("allocating headless render target")?,
                 );
-                texture_descriptor.set_storage_mode(metal::MTLStorageMode::Private);
-                self.headless_render_target = Some(self.device.new_texture(&texture_descriptor));
             }
             let target_texture = self
                 .headless_render_target
                 .clone()
-                .expect("just ensured the render target exists");
+                .context("retrieving headless render target")?;
 
             let command_buffer = self.render_frame(scene, &target_texture, size)?;
 
             // Commit without waiting, mirroring presentation to a real window where
             // the CPU doesn't block on the GPU.
             command_buffer.commit();
-            Ok(())
+            Ok(command_buffer)
         })
     }
 
@@ -1061,31 +963,687 @@ impl MetalRenderer {
         &mut self,
         scene: &Scene,
         instance_bindings: &InstanceBindings,
-        writer: &mut InstanceBufferWriter,
-        texture: &metal::TextureRef,
+        texture: &ProtocolObject<dyn MTLTexture>,
         viewport_size: Size<DevicePixels>,
-    ) -> Result<metal::CommandBuffer> {
-        self.frame_time = Instant::now();
+        surface_textures: &mut Vec<CFRetained<CVMetalTexture>>,
+    ) -> Result<Retained<ProtocolObject<dyn MTLCommandBuffer>>> {
         let command_queue = self.command_queue.clone();
-        let command_buffer = command_queue.new_command_buffer();
+        let command_buffer = command_queue
+            .commandBuffer()
+            .context("creating command buffer")?;
+        crate::fast::dynamic_textures::encode_uploads(&command_buffer);
         let alpha = if self.opaque { 1. } else { 0. };
-        let filtered =
-            filters_enabled() && (!scene.effects.is_empty() || !scene.backdrops.is_empty());
-        // Backdrops read what the frame has drawn so far, which a drawable cannot be sampled from,
-        // so a frame carrying them is drawn offscreen and blitted back at the end.
-        let mirrored = filtered && !scene.backdrops.is_empty();
-        let main_texture = match mirrored {
-            true => self.filter_texture(FilterTarget::Frame, viewport_size),
-            false => texture.to_owned(),
-        };
+        let depth_texture = self.depth_texture_matching(texture)?;
 
-        let mut command_encoder = new_command_encoder_for_texture(
-            command_buffer,
+        let command_encoder = new_command_encoder_for_texture(
+            &command_buffer,
+            texture,
+            &depth_texture,
+            viewport_size,
+            MTLClearColor {
+                red: 0.,
+                green: 0.,
+                blue: 0.,
+                alpha,
+            },
+        )?;
+        crate::fast::rounded_clip::default_mask(&command_encoder);
+        let depth_scale = quad_depth_scale(scene.quads.len());
+        // SAFETY: Metal copies both values, which match every vertex shader's
+        // `GlobalInputIndex_ViewportSize` and `GlobalInputIndex_DepthScale` arguments.
+        unsafe {
+            command_encoder.setVertexBytes_length_atIndex(
+                ptr::NonNull::from(&viewport_size).cast(),
+                mem::size_of_val(&viewport_size),
+                GlobalInputIndex::ViewportSize as usize,
+            );
+            command_encoder.setVertexBytes_length_atIndex(
+                ptr::NonNull::from(&depth_scale).cast(),
+                mem::size_of_val(&depth_scale),
+                GlobalInputIndex::DepthScale as usize,
+            );
+        }
+
+        self.draw_opaque_quads(scene.quads.len(), instance_bindings, &command_encoder);
+        command_encoder.setDepthStencilState(Some(&self.depth_test_state));
+
+        let mut quad_cursor: u32 = 0;
+        let mut path_tile_cursor = 0;
+        for batch in scene.batches() {
+            // Quad shaders assign each quad its own depth.
+            // In every other batch type, the depth is fixed to the position of the quad cursor.
+            let (znear, zfar) = if matches!(&batch, PrimitiveBatch::Quads(_)) {
+                (0.0, 1.0)
+            } else {
+                let depth = quad_depth(quad_cursor, depth_scale) as f64;
+                (depth, depth)
+            };
+            command_encoder.setViewport(MTLViewport {
+                originX: 0.0,
+                originY: 0.0,
+                width: i32::from(viewport_size.width) as f64,
+                height: i32::from(viewport_size.height) as f64,
+                znear,
+                zfar,
+            });
+
+            match batch {
+                PrimitiveBatch::Shadows(range) => {
+                    self.draw_shadows(range, instance_bindings, &command_encoder)
+                }
+                PrimitiveBatch::Quads(range) => {
+                    quad_cursor += range.len() as u32;
+                    self.draw_quads(range, instance_bindings, &command_encoder)
+                }
+                PrimitiveBatch::Paths(range) => {
+                    let tiles_start = path_tile_cursor;
+                    path_tile_cursor += scene.paths[range]
+                        .iter()
+                        .map(PaintedPath::tile_count)
+                        .sum::<usize>();
+                    self.draw_path_tiles(
+                        tiles_start..path_tile_cursor,
+                        instance_bindings,
+                        &command_encoder,
+                    )
+                }
+                PrimitiveBatch::Underlines(range) => {
+                    self.draw_underlines(range, instance_bindings, &command_encoder)
+                }
+                PrimitiveBatch::MonochromeSprites { texture_id, range } => self
+                    .draw_monochrome_sprites(
+                        texture_id,
+                        range,
+                        instance_bindings,
+                        &command_encoder,
+                    ),
+                PrimitiveBatch::PolychromeSprites { texture_id, range } => self
+                    .draw_polychrome_sprites(
+                        texture_id,
+                        range,
+                        instance_bindings,
+                        &command_encoder,
+                    ),
+                PrimitiveBatch::Surfaces(range) => {
+                    if let Err(error) = self.draw_surfaces(
+                        &scene.surfaces[range.clone()],
+                        range.start,
+                        instance_bindings,
+                        &command_encoder,
+                        surface_textures,
+                    ) {
+                        command_encoder.endEncoding();
+                        return Err(error);
+                    }
+                }
+                PrimitiveBatch::NativeViews(range) => {
+                    self.draw_native_views(range, instance_bindings, &command_encoder)
+                }
+                PrimitiveBatch::Shaders { shader, range } => self.draw_custom_shaders(
+                    shader,
+                    range,
+                    instance_bindings,
+                    viewport_size,
+                    depth_scale,
+                    &command_encoder,
+                ),
+                // Only `draw_filtered` can sample what lies under a backdrop. A frame gets here
+                // with backdrops only when filters are switched off.
+                PrimitiveBatch::Backdrops(_) => {}
+                PrimitiveBatch::SubpixelSprites { .. } => unreachable!(),
+            }
+        }
+
+        command_encoder.endEncoding();
+
+        Ok(command_buffer)
+    }
+
+    fn depth_texture_matching(
+        &mut self,
+        target: &ProtocolObject<dyn MTLTexture>,
+    ) -> Result<Retained<ProtocolObject<dyn MTLTexture>>> {
+        if let Some(depth_texture) = &self.depth_texture
+            && depth_texture.width() == target.width()
+            && depth_texture.height() == target.height()
+        {
+            return Ok(depth_texture.clone());
+        }
+        let descriptor = MTLTextureDescriptor::new();
+        // SAFETY: The size is the size of an existing render target, which the device supports.
+        unsafe {
+            descriptor.setWidth(target.width());
+            descriptor.setHeight(target.height());
+        }
+        descriptor.setPixelFormat(MTLPixelFormat::Depth32Float);
+        descriptor.setUsage(MTLTextureUsage::RenderTarget);
+        // The depth buffer never leaves its render pass, so Apple GPUs can keep
+        // it in tile memory without allocating any backing store.
+        descriptor.setStorageMode(if self.is_apple_gpu {
+            MTLStorageMode::Memoryless
+        } else {
+            MTLStorageMode::Private
+        });
+        let depth_texture = self
+            .device
+            .newTextureWithDescriptor(&descriptor)
+            .context("allocating depth texture")?;
+        self.depth_texture = Some(depth_texture.clone());
+        Ok(depth_texture)
+    }
+
+    fn draw_opaque_quads(
+        &self,
+        quad_count: usize,
+        instance_bindings: &InstanceBindings,
+        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+    ) {
+        if quad_count == 0 {
+            return;
+        }
+        let quad_count_value = quad_count as u32;
+
+        command_encoder.setRenderPipelineState(&self.opaque_quads_pipeline_state);
+        command_encoder.setDepthStencilState(Some(&self.depth_write_state));
+        // SAFETY: The scene's quads and the copied count match the shader layouts and slots.
+        // Metal retains the buffer, and writer.finish publishes its writes.
+        unsafe {
+            command_encoder.setVertexBuffer_offset_atIndex(
+                Some(&instance_bindings.quads.buffer),
+                instance_bindings.quads.offset,
+                QuadInputIndex::Quads as usize,
+            );
+            command_encoder.setVertexBytes_length_atIndex(
+                ptr::NonNull::from(&quad_count_value).cast(),
+                mem::size_of_val(&quad_count_value),
+                QuadInputIndex::QuadCount as usize,
+            );
+            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                MTLPrimitiveType::TriangleStrip,
+                0,
+                4,
+                quad_count,
+                0,
+            );
+        }
+    }
+
+    fn draw_native_views(
+        &self,
+        native_views: Range<usize>,
+        instance_bindings: &InstanceBindings,
+        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+    ) {
+        if native_views.is_empty() {
+            return;
+        }
+
+        command_encoder.setRenderPipelineState(&self.native_views_pipeline_state);
+        // SAFETY: The SurfaceBounds instances match the shader layout and slot.
+        // Metal retains the buffer, and writer.finish publishes its writes.
+        unsafe {
+            command_encoder.setVertexBuffer_offset_atIndex(
+                Some(&instance_bindings.native_views.buffer),
+                instance_bindings.native_views.offset,
+                SurfaceInputIndex::Surfaces as usize,
+            );
+            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                MTLPrimitiveType::TriangleStrip,
+                0,
+                4,
+                native_views.len(),
+                native_views.start,
+            );
+        }
+    }
+
+    fn draw_path_tiles(
+        &self,
+        tiles: Range<usize>,
+        instance_bindings: &InstanceBindings,
+        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+    ) {
+        if tiles.is_empty() {
+            return;
+        }
+
+        command_encoder.setRenderPipelineState(&self.path_tiles_pipeline_state);
+        // SAFETY: The scene's tile range and its curves and paints match the uploaded shader layouts and slots.
+        // Metal retains the buffers, and writer.finish publishes their writes.
+        unsafe {
+            command_encoder.setVertexBuffer_offset_atIndex(
+                Some(&instance_bindings.path_tiles.buffer),
+                instance_bindings.path_tiles.offset,
+                PathTileInputIndex::Tiles as usize,
+            );
+            command_encoder.setVertexBuffer_offset_atIndex(
+                Some(&instance_bindings.path_paints.buffer),
+                instance_bindings.path_paints.offset,
+                PathTileInputIndex::Paints as usize,
+            );
+            command_encoder.setFragmentBuffer_offset_atIndex(
+                Some(&instance_bindings.path_tiles.buffer),
+                instance_bindings.path_tiles.offset,
+                PathTileInputIndex::Tiles as usize,
+            );
+            command_encoder.setFragmentBuffer_offset_atIndex(
+                Some(&instance_bindings.path_curves.buffer),
+                instance_bindings.path_curves.offset,
+                PathTileInputIndex::Curves as usize,
+            );
+            command_encoder.setFragmentBuffer_offset_atIndex(
+                Some(&instance_bindings.path_paints.buffer),
+                instance_bindings.path_paints.offset,
+                PathTileInputIndex::Paints as usize,
+            );
+            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                MTLPrimitiveType::TriangleStrip,
+                0,
+                4,
+                tiles.len(),
+                tiles.start,
+            );
+        }
+    }
+
+    fn draw_shadows(
+        &self,
+        shadows: Range<usize>,
+        instance_bindings: &InstanceBindings,
+        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+    ) {
+        if shadows.is_empty() {
+            return;
+        }
+
+        command_encoder.setRenderPipelineState(&self.shadows_pipeline_state);
+        // SAFETY: The scene's shadow range matches the uploaded shader layouts and slots.
+        // Metal retains the buffers, and writer.finish publishes their writes.
+        unsafe {
+            command_encoder.setVertexBuffer_offset_atIndex(
+                Some(&instance_bindings.shadows.buffer),
+                instance_bindings.shadows.offset,
+                ShadowInputIndex::Shadows as usize,
+            );
+            command_encoder.setFragmentBuffer_offset_atIndex(
+                Some(&instance_bindings.shadows.buffer),
+                instance_bindings.shadows.offset,
+                ShadowInputIndex::Shadows as usize,
+            );
+            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                MTLPrimitiveType::TriangleStrip,
+                0,
+                4,
+                shadows.len(),
+                shadows.start,
+            );
+        }
+    }
+
+    fn draw_quads(
+        &self,
+        quads: Range<usize>,
+        instance_bindings: &InstanceBindings,
+        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+    ) {
+        if quads.is_empty() {
+            return;
+        }
+
+        command_encoder.setRenderPipelineState(&self.quads_pipeline_state);
+        // SAFETY: The scene's quad range matches the uploaded shader layouts and slots.
+        // Metal retains the buffers, and writer.finish publishes their writes.
+        unsafe {
+            command_encoder.setVertexBuffer_offset_atIndex(
+                Some(&instance_bindings.quads.buffer),
+                instance_bindings.quads.offset,
+                QuadInputIndex::Quads as usize,
+            );
+            command_encoder.setFragmentBuffer_offset_atIndex(
+                Some(&instance_bindings.quads.buffer),
+                instance_bindings.quads.offset,
+                QuadInputIndex::Quads as usize,
+            );
+            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                MTLPrimitiveType::TriangleStrip,
+                0,
+                4,
+                quads.len(),
+                quads.start,
+            );
+        }
+    }
+
+    fn draw_underlines(
+        &self,
+        underlines: Range<usize>,
+        instance_bindings: &InstanceBindings,
+        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+    ) {
+        if underlines.is_empty() {
+            return;
+        }
+
+        command_encoder.setRenderPipelineState(&self.underlines_pipeline_state);
+        // SAFETY: The scene's underline range matches the uploaded shader layouts and slots.
+        // Metal retains the buffers, and writer.finish publishes their writes.
+        unsafe {
+            command_encoder.setVertexBuffer_offset_atIndex(
+                Some(&instance_bindings.underlines.buffer),
+                instance_bindings.underlines.offset,
+                UnderlineInputIndex::Underlines as usize,
+            );
+            command_encoder.setFragmentBuffer_offset_atIndex(
+                Some(&instance_bindings.underlines.buffer),
+                instance_bindings.underlines.offset,
+                UnderlineInputIndex::Underlines as usize,
+            );
+            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                MTLPrimitiveType::TriangleStrip,
+                0,
+                4,
+                underlines.len(),
+                underlines.start,
+            );
+        }
+    }
+
+    fn draw_monochrome_sprites(
+        &self,
+        texture_id: AtlasTextureId,
+        sprites: Range<usize>,
+        instance_bindings: &InstanceBindings,
+        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+    ) {
+        if sprites.is_empty() {
+            return;
+        }
+
+        let Some(texture) = crate::fast::dynamic_textures::metal_texture(&self.device, texture_id)
+            .or_else(|| self.sprite_atlas.metal_texture(texture_id))
+        else {
+            return;
+        };
+        let texture_size = size(
+            DevicePixels(texture.width() as i32),
+            DevicePixels(texture.height() as i32),
+        );
+        command_encoder.setRenderPipelineState(&self.monochrome_sprites_pipeline_state);
+        // SAFETY: The scene's sprite range and copied sizes match the shader layouts and slots.
+        // Metal retains the buffers and texture, and writer.finish publishes the instance writes.
+        unsafe {
+            command_encoder.setVertexBuffer_offset_atIndex(
+                Some(&instance_bindings.monochrome_sprites.buffer),
+                instance_bindings.monochrome_sprites.offset,
+                SpriteInputIndex::Sprites as usize,
+            );
+            command_encoder.setVertexBytes_length_atIndex(
+                ptr::NonNull::from(&texture_size).cast(),
+                mem::size_of_val(&texture_size),
+                SpriteInputIndex::AtlasTextureSize as usize,
+            );
+            command_encoder.setFragmentBuffer_offset_atIndex(
+                Some(&instance_bindings.monochrome_sprites.buffer),
+                instance_bindings.monochrome_sprites.offset,
+                SpriteInputIndex::Sprites as usize,
+            );
+            command_encoder.setFragmentTexture_atIndex(
+                Some(&texture),
+                SpriteInputIndex::AtlasTexture as usize,
+            );
+            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                MTLPrimitiveType::TriangleStrip,
+                0,
+                4,
+                sprites.len(),
+                sprites.start,
+            );
+        }
+    }
+
+    fn draw_polychrome_sprites(
+        &self,
+        texture_id: AtlasTextureId,
+        sprites: Range<usize>,
+        instance_bindings: &InstanceBindings,
+        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+    ) {
+        if sprites.is_empty() {
+            return;
+        }
+
+        if crate::fast::layers::composite::draw_tiles(
+            self,
+            texture_id,
+            &sprites,
+            instance_bindings,
+            command_encoder,
+        ) {
+            return;
+        }
+        let Some(texture) = crate::fast::dynamic_textures::metal_texture(&self.device, texture_id)
+            .or_else(|| self.sprite_atlas.metal_texture(texture_id))
+        else {
+            return;
+        };
+        let texture_size = size(
+            DevicePixels(texture.width() as i32),
+            DevicePixels(texture.height() as i32),
+        );
+        command_encoder.setRenderPipelineState(&self.polychrome_sprites_pipeline_state);
+        // SAFETY: The scene's sprite range and copied sizes match the shader layouts and slots.
+        // Metal retains the buffers and texture, and writer.finish publishes the instance writes.
+        unsafe {
+            command_encoder.setVertexBuffer_offset_atIndex(
+                Some(&instance_bindings.polychrome_sprites.buffer),
+                instance_bindings.polychrome_sprites.offset,
+                SpriteInputIndex::Sprites as usize,
+            );
+            command_encoder.setVertexBytes_length_atIndex(
+                ptr::NonNull::from(&texture_size).cast(),
+                mem::size_of_val(&texture_size),
+                SpriteInputIndex::AtlasTextureSize as usize,
+            );
+            command_encoder.setFragmentBuffer_offset_atIndex(
+                Some(&instance_bindings.polychrome_sprites.buffer),
+                instance_bindings.polychrome_sprites.offset,
+                SpriteInputIndex::Sprites as usize,
+            );
+            command_encoder.setFragmentTexture_atIndex(
+                Some(&texture),
+                SpriteInputIndex::AtlasTexture as usize,
+            );
+            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                MTLPrimitiveType::TriangleStrip,
+                0,
+                4,
+                sprites.len(),
+                sprites.start,
+            );
+        }
+    }
+
+    fn draw_surfaces(
+        &mut self,
+        surfaces: &[PaintSurface],
+        first_surface: usize,
+        instance_bindings: &InstanceBindings,
+        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+        surface_textures: &mut Vec<CFRetained<CVMetalTexture>>,
+    ) -> Result<()> {
+        if surfaces.is_empty() {
+            return Ok(());
+        }
+
+        command_encoder.setRenderPipelineState(&self.surfaces_pipeline_state);
+        // SAFETY: The SurfaceBounds instances match the shader layout and slot.
+        // Metal retains the buffers, and writer.finish publishes CPU writes before submission.
+        unsafe {
+            command_encoder.setVertexBuffer_offset_atIndex(
+                Some(&instance_bindings.surfaces.buffer),
+                instance_bindings.surfaces.offset,
+                SurfaceInputIndex::Surfaces as usize,
+            );
+        }
+
+        for (index, surface) in surfaces.iter().enumerate() {
+            let image_buffer = &surface.image_buffer;
+            let texture_size = size(
+                DevicePixels::from(CVPixelBufferGetWidth(image_buffer) as i32),
+                DevicePixels::from(CVPixelBufferGetHeight(image_buffer) as i32),
+            );
+
+            let pixel_format = CVPixelBufferGetPixelFormatType(image_buffer);
+            anyhow::ensure!(
+                pixel_format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+                "unsupported surface pixel format: {pixel_format:#x}"
+            );
+
+            let plane_texture = |plane, format| -> Result<CFRetained<CVMetalTexture>> {
+                let width = CVPixelBufferGetWidthOfPlane(image_buffer, plane);
+                let height = CVPixelBufferGetHeightOfPlane(image_buffer, plane);
+                let mut texture = ptr::null_mut();
+                // SAFETY: The buffer has two planes matching these formats and dimensions, and the output pointer is writable.
+                let status = unsafe {
+                    CVMetalTextureCache::create_texture_from_image(
+                        None,
+                        &self.core_video_texture_cache,
+                        image_buffer,
+                        None,
+                        format,
+                        width,
+                        height,
+                        plane,
+                        ptr::NonNull::from(&mut texture),
+                    )
+                };
+                anyhow::ensure!(
+                    status == kCVReturnSuccess,
+                    "creating CoreVideo Metal texture for plane {plane}: status {status}"
+                );
+                let texture =
+                    ptr::NonNull::new(texture).context("retrieving CoreVideo Metal texture")?;
+                // SAFETY: The successful create call transfers ownership of this non-null texture.
+                Ok(unsafe { CFRetained::from_raw(texture) })
+            };
+            let y_texture = plane_texture(0, MTLPixelFormat::R8Unorm)?;
+            let cb_cr_texture = plane_texture(1, MTLPixelFormat::RG8Unorm)?;
+            let y_metal_texture =
+                CVMetalTextureGetTexture(&y_texture).context("retrieving luma Metal texture")?;
+            let cb_cr_metal_texture = CVMetalTextureGetTexture(&cb_cr_texture)
+                .context("retrieving chroma Metal texture")?;
+
+            // SAFETY: The size is copied from a live value, and both planes match their shader texture slots.
+            // The frame completion handler retains the CoreVideo wrappers until GPU reads finish.
+            unsafe {
+                command_encoder.setVertexBytes_length_atIndex(
+                    ptr::NonNull::from(&texture_size).cast(),
+                    mem::size_of_val(&texture_size),
+                    SurfaceInputIndex::TextureSize as usize,
+                );
+                command_encoder.setFragmentTexture_atIndex(
+                    Some(&y_metal_texture),
+                    SurfaceInputIndex::YTexture as usize,
+                );
+                command_encoder.setFragmentTexture_atIndex(
+                    Some(&cb_cr_metal_texture),
+                    SurfaceInputIndex::CbCrTexture as usize,
+                );
+            }
+            surface_textures.extend([y_texture, cb_cr_texture]);
+
+            // SAFETY: This draws one instance within the uploaded scene's surface range.
+            unsafe {
+                command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                    MTLPrimitiveType::TriangleStrip,
+                    0,
+                    4,
+                    1,
+                    first_surface + index,
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+impl MetalRenderer {
+    /// Draws a frame that carries filtered layers or backdrops. Their passes cut the frame into
+    /// pieces that the depth-sorted single pass cannot reorder across, so the whole frame is drawn
+    /// in painter's order at `PAINTER_DEPTH`, the way the children of a rounded clip are.
+    fn draw_filtered(
+        &mut self,
+        scene: &Scene,
+        instance_bindings: &InstanceBindings,
+        writer: &mut InstanceBufferWriter,
+        texture: &ProtocolObject<dyn MTLTexture>,
+        viewport_size: Size<DevicePixels>,
+        surface_textures: &mut Vec<CFRetained<CVMetalTexture>>,
+    ) -> Result<Retained<ProtocolObject<dyn MTLCommandBuffer>>> {
+        let command_queue = self.command_queue.clone();
+        let command_buffer = command_queue
+            .commandBuffer()
+            .context("creating command buffer")?;
+        crate::fast::dynamic_textures::encode_uploads(&command_buffer);
+        // Backdrops read what the frame has drawn so far, which a drawable cannot be sampled
+        // from, so a frame carrying them is drawn offscreen and blitted back at the end.
+        let mirrored = !scene.backdrops.is_empty();
+        let main_texture = match mirrored {
+            true => self.filter_texture(FilterTarget::Frame, viewport_size)?,
+            false => texture.retain(),
+        };
+        let alpha = if self.opaque { 1. } else { 0. };
+        let mut encoder = Some(self.begin_pass(
+            &command_buffer,
             &main_texture,
             viewport_size,
-            Some(metal::MTLClearColor::new(0., 0., 0., alpha)),
+            MTLLoadAction::Clear,
+            MTLClearColor {
+                alpha,
+                ..TRANSPARENT
+            },
+        )?);
+        let result = self.encode_filtered(
+            scene,
+            instance_bindings,
+            writer,
+            &main_texture,
+            viewport_size,
+            &command_buffer,
+            &mut encoder,
+            surface_textures,
         );
+        end_pass(&mut encoder);
+        result?;
 
+        if mirrored {
+            self.filter_pass(
+                &command_buffer,
+                &self.blit_pipeline_state,
+                &main_texture,
+                texture,
+                None,
+                None,
+            )?;
+        }
+        Ok(command_buffer)
+    }
+
+    /// Encodes the batches of a filtered frame, with the passes its layers and backdrops need
+    /// between them. `encoder` holds the open pass, which this replaces as it goes.
+    #[allow(clippy::too_many_arguments)]
+    fn encode_filtered(
+        &mut self,
+        scene: &Scene,
+        instance_bindings: &InstanceBindings,
+        writer: &mut InstanceBufferWriter,
+        main_texture: &ProtocolObject<dyn MTLTexture>,
+        viewport_size: Size<DevicePixels>,
+        command_buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+        encoder: &mut Option<RenderEncoder>,
+        surface_textures: &mut Vec<CFRetained<CVMetalTexture>>,
+    ) -> Result<()> {
+        self.fast_layers.note_composited(scene);
         let mut stack: Vec<usize> = Vec::new();
         // What each open layer will be composited through: neighbours that ask for the same filter
         // share one target, so a list of separately blurred rows costs one pass, not one per row.
@@ -1093,11 +1651,11 @@ impl MetalRenderer {
         // The part of each open layer's target that was wiped when it opened. A neighbour may only
         // share the target when everything it draws lands inside it.
         let mut wiped: Vec<Bounds<ScaledPixels>> = Vec::new();
+        let mut path_tile_cursor = 0;
 
         for batch in scene.batches() {
-            let wanted = filtered
-                .then(|| scene.filtered(scene.batch_order(&batch)))
-                .flatten()
+            let wanted = scene
+                .filtered(scene.batch_order(&batch))
                 .map(|index| scene.filter_chain(index))
                 .unwrap_or_default();
             let shared = stack
@@ -1131,16 +1689,15 @@ impl MetalRenderer {
                 let layer = scene.effects[index];
                 let clip = spans.pop().unwrap_or_else(|| layer.destination_clip());
                 wiped.pop();
-
-                command_encoder.end_encoding();
-                command_encoder = self.close_layer(
+                self.close_layer(
                     command_buffer,
+                    encoder,
                     layer,
                     clip,
                     stack.len(),
-                    &main_texture,
+                    main_texture,
                     viewport_size,
-                );
+                )?;
             }
 
             for index in wanted.iter().skip(shared + usize::from(merged)) {
@@ -1148,162 +1705,107 @@ impl MetalRenderer {
                     break;
                 }
                 let layer = scene.effects[*index];
-                let depth = stack.len();
-
-                command_encoder.end_encoding();
-                let target = self.filter_texture(FilterTarget::Layer(depth), viewport_size);
+                let target =
+                    self.filter_texture(FilterTarget::Layer(stack.len()), viewport_size)?;
+                end_pass(encoder);
                 // Clearing the whole target writes every tile of a window-sized texture, which
                 // on a tiled GPU costs more than most layers draw. Only the source area, and the
                 // margin a blur reads past it, is ever read back, so only that is wiped.
-                command_encoder =
-                    new_discarding_command_encoder(command_buffer, &target, viewport_size);
-                self.clear_within(command_encoder, layer_wipe(layer), viewport_size);
+                let pass = self.begin_pass(
+                    command_buffer,
+                    &target,
+                    viewport_size,
+                    MTLLoadAction::DontCare,
+                    TRANSPARENT,
+                )?;
+                self.clear_within(&pass, layer_wipe(layer), viewport_size);
+                *encoder = Some(pass);
                 stack.push(*index);
                 spans.push(layer.destination_clip());
                 wiped.push(layer_wipe(layer));
             }
 
+            if let PrimitiveBatch::Backdrops(range) = batch {
+                self.draw_backdrop_batch(
+                    scene,
+                    range,
+                    instance_bindings,
+                    main_texture,
+                    &wiped,
+                    viewport_size,
+                    command_buffer,
+                    encoder,
+                )?;
+                continue;
+            }
+
+            let command_encoder = encoder.as_deref().context("open render pass")?;
             match batch {
                 PrimitiveBatch::Shadows(range) => {
-                    self.draw_shadows(range, instance_bindings, viewport_size, command_encoder)
+                    self.draw_shadows(range, instance_bindings, command_encoder)
                 }
                 PrimitiveBatch::Quads(range) => {
-                    self.draw_quads(range, instance_bindings, viewport_size, command_encoder)
+                    self.draw_quads(range, instance_bindings, command_encoder)
                 }
-                PrimitiveBatch::Shaders { shader, range } => {
-                    if let Some(pipeline) = self.custom_pipeline_state(shader) {
-                        self.draw_custom_shaders(
-                            &pipeline,
+                PrimitiveBatch::Shaders { shader, range } => self.draw_custom_shaders(
+                    shader,
+                    range,
+                    instance_bindings,
+                    viewport_size,
+                    0.,
+                    command_encoder,
+                ),
+                PrimitiveBatch::Paths(range) => {
+                    let tiles_start = path_tile_cursor;
+                    path_tile_cursor += scene.paths[range]
+                        .iter()
+                        .map(PaintedPath::tile_count)
+                        .sum::<usize>();
+                    self.draw_path_tiles(
+                        tiles_start..path_tile_cursor,
+                        instance_bindings,
+                        command_encoder,
+                    )
+                }
+                PrimitiveBatch::Underlines(range) => {
+                    self.draw_underlines(range, instance_bindings, command_encoder)
+                }
+                PrimitiveBatch::MonochromeSprites { texture_id, range } => self
+                    .draw_monochrome_sprites(texture_id, range, instance_bindings, command_encoder),
+                PrimitiveBatch::PolychromeSprites { texture_id, range } => {
+                    if crate::fast::rounded_clip::draw_group(
+                        self,
+                        scene,
+                        texture_id,
+                        range.clone(),
+                        writer,
+                        viewport_size,
+                        command_encoder,
+                        &mut Vec::new(),
+                        surface_textures,
+                        PAINTER_DEPTH,
+                    )? {
+                        self.fast_layers.note_composited(scene);
+                    } else {
+                        self.draw_polychrome_sprites(
+                            texture_id,
                             range,
                             instance_bindings,
-                            viewport_size,
                             command_encoder,
                         );
                     }
-                }
-                PrimitiveBatch::Paths(range) => {
-                    let paths = &scene.paths[range];
-                    // The texture the frame is drawing into right now: the innermost open
-                    // layer, or the frame itself.
-                    let onto = match stack.len().checked_sub(1) {
-                        Some(depth) => self.filter_texture(
-                            FilterTarget::Layer(depth.min(LAYER_DEPTH - 1)),
-                            viewport_size,
-                        ),
-                        None => main_texture.clone(),
-                    };
-                    command_encoder.end_encoding();
-
-                    let targets = match paths.is_empty() {
-                        true => None,
-                        false => self.path_targets(viewport_size),
-                    };
-                    let did_draw = match &targets {
-                        Some((intermediate, msaa)) => self.draw_paths_to_intermediate(
-                            paths,
-                            writer,
-                            viewport_size,
-                            command_buffer,
-                            intermediate,
-                            msaa.as_deref(),
-                        )?,
-                        None => false,
-                    };
-
-                    command_encoder =
-                        new_command_encoder_for_texture(command_buffer, &onto, viewport_size, None);
-
-                    if let Some((intermediate, _)) = targets.filter(|_| did_draw)
-                        && let Err(error) = self.draw_paths_from_intermediate(
-                            paths,
-                            writer,
-                            viewport_size,
-                            command_encoder,
-                            &intermediate,
-                        )
-                    {
-                        command_encoder.end_encoding();
-                        return Err(error);
-                    }
-                }
-                PrimitiveBatch::Underlines(range) => {
-                    self.draw_underlines(range, instance_bindings, viewport_size, command_encoder)
-                }
-                PrimitiveBatch::MonochromeSprites { texture_id, range } => self
-                    .draw_monochrome_sprites(
-                        texture_id,
-                        range,
-                        instance_bindings,
-                        viewport_size,
-                        command_encoder,
-                    ),
-                PrimitiveBatch::PolychromeSprites { texture_id, range } => self
-                    .draw_polychrome_sprites(
-                        texture_id,
-                        range,
-                        instance_bindings,
-                        viewport_size,
-                        command_encoder,
-                    ),
-                PrimitiveBatch::Backdrops(range) => {
-                    if !filtered {
-                        continue;
-                    }
-                    let backdrops = &scene.backdrops[range.clone()];
-                    let sigma = backdrops
-                        .iter()
-                        .fold(0., |widest: f32, backdrop| widest.max(backdrop.blur));
-                    // A backdrop samples the blur only within its own bounds, so the passes
-                    // are scissored to the union of the batch's, grown by the kernel inside
-                    // `blur_source`, rather than run over the whole frame.
-                    let clip = backdrops
-                        .iter()
-                        .map(|backdrop| backdrop.bounds)
-                        .reduce(|union, bounds| union.union(&bounds));
-
-                    command_encoder.end_encoding();
-                    let source = self.backdrop_source(
-                        command_buffer,
-                        &main_texture,
-                        &wiped,
-                        viewport_size,
-                        clip.map(|clip| clip.dilate(BlurPasses::for_sigma(sigma).source_margin())),
-                    );
-                    let blurred = self.blur_source(
-                        command_buffer,
-                        &source,
-                        false,
-                        sigma,
-                        clip,
-                        viewport_size,
-                    );
-                    let target = match stack.len().checked_sub(1) {
-                        Some(depth) => {
-                            self.filter_texture(FilterTarget::Layer(depth), viewport_size)
-                        }
-                        None => main_texture.clone(),
-                    };
-                    command_encoder = new_command_encoder_for_texture(
-                        command_buffer,
-                        &target,
-                        viewport_size,
-                        None,
-                    );
-                    self.draw_backdrops(
-                        range,
-                        instance_bindings,
-                        &blurred,
-                        viewport_size,
-                        command_encoder,
-                    );
                 }
                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(
                     &scene.surfaces[range.clone()],
                     range.start,
                     instance_bindings,
-                    viewport_size,
                     command_encoder,
-                ),
+                    surface_textures,
+                )?,
+                PrimitiveBatch::NativeViews(range) => {
+                    self.draw_native_views(range, instance_bindings, command_encoder)
+                }
+                PrimitiveBatch::Backdrops(_) => unreachable!("drawn above"),
                 PrimitiveBatch::SubpixelSprites { .. } => unreachable!(),
             }
         }
@@ -1312,58 +1814,92 @@ impl MetalRenderer {
             let layer = scene.effects[index];
             let clip = spans.pop().unwrap_or_else(|| layer.destination_clip());
             wiped.pop();
-
-            command_encoder.end_encoding();
-            command_encoder = self.close_layer(
+            self.close_layer(
                 command_buffer,
+                encoder,
                 layer,
                 clip,
                 stack.len(),
-                &main_texture,
+                main_texture,
                 viewport_size,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Opens a pass of a filtered frame into `texture`, set up the way the primitive pipelines
+    /// expect: the global vertex bytes, no rounded clip, and every draw at `PAINTER_DEPTH`.
+    fn begin_pass(
+        &mut self,
+        command_buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+        texture: &ProtocolObject<dyn MTLTexture>,
+        viewport_size: Size<DevicePixels>,
+        load: MTLLoadAction,
+        clear: MTLClearColor,
+    ) -> Result<RenderEncoder> {
+        let depth_texture = self.depth_texture_matching(texture)?;
+        let encoder = new_command_encoder_with_load(
+            command_buffer,
+            texture,
+            &depth_texture,
+            viewport_size,
+            load,
+            clear,
+        )?;
+        encoder.setViewport(MTLViewport {
+            originX: 0.0,
+            originY: 0.0,
+            width: i32::from(viewport_size.width) as f64,
+            height: i32::from(viewport_size.height) as f64,
+            znear: PAINTER_DEPTH,
+            zfar: PAINTER_DEPTH,
+        });
+        encoder.setDepthStencilState(Some(&self.depth_test_state));
+        crate::fast::rounded_clip::default_mask(&encoder);
+        // Zero keeps the quad pass drawing opaque rectangles, since no opaque pass runs.
+        let depth_scale = 0f32;
+        // SAFETY: Metal copies both values, which match every vertex shader's
+        // `GlobalInputIndex_ViewportSize` and `GlobalInputIndex_DepthScale` arguments.
+        unsafe {
+            encoder.setVertexBytes_length_atIndex(
+                ptr::NonNull::from(&viewport_size).cast(),
+                mem::size_of_val(&viewport_size),
+                GlobalInputIndex::ViewportSize as usize,
+            );
+            encoder.setVertexBytes_length_atIndex(
+                ptr::NonNull::from(&depth_scale).cast(),
+                mem::size_of_val(&depth_scale),
+                GlobalInputIndex::DepthScale as usize,
             );
         }
-
-        command_encoder.end_encoding();
-
-        if mirrored {
-            self.filter_pass(
-                command_buffer,
-                &self.blit_pipeline_state,
-                &main_texture,
-                texture,
-                None,
-                None,
-            );
-        }
-
-        self.release_targets_idle_at(self.frame_time);
-
-        Ok(command_buffer.to_owned())
+        Ok(encoder)
     }
 
     /// Blurs a filtered layer that has just closed, when its filter asks for a blur, and
-    /// composites it as the first draw of a pass that resumes its parent. The caller carries on
-    /// drawing through the encoder it returns. `depth` is the closed layer's own nesting depth.
-    fn close_layer<'a>(
+    /// composites it as the first draw of a pass that resumes its parent, left open in
+    /// `encoder`. `depth` is the closed layer's own nesting depth.
+    #[allow(clippy::too_many_arguments)]
+    fn close_layer(
         &mut self,
-        command_buffer: &'a metal::CommandBufferRef,
+        command_buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+        encoder: &mut Option<RenderEncoder>,
         layer: LayerEffect,
         clip: Bounds<ScaledPixels>,
         depth: usize,
-        main_texture: &metal::TextureRef,
+        main_texture: &ProtocolObject<dyn MTLTexture>,
         viewport_size: Size<DevicePixels>,
-    ) -> &'a metal::RenderCommandEncoderRef {
+    ) -> Result<()> {
+        end_pass(encoder);
         let source = self.filter_texture(
             FilterTarget::Layer(depth.min(LAYER_DEPTH - 1)),
             viewport_size,
-        );
+        )?;
         let onto = match depth.checked_sub(1) {
             Some(parent) => self.filter_texture(
                 FilterTarget::Layer(parent.min(LAYER_DEPTH - 1)),
                 viewport_size,
-            ),
-            None => main_texture.to_owned(),
+            )?,
+            None => main_texture.retain(),
         };
         let blurred = match layer.filter.blurs() {
             true => self.blur_source(
@@ -1373,100 +1909,78 @@ impl MetalRenderer {
                 layer.filter.blur,
                 Some(layer.blur_bounds(clip)),
                 viewport_size,
-            ),
+            )?,
             false => source,
         };
-        let encoder = new_command_encoder_for_texture(command_buffer, &onto, viewport_size, None);
-        self.composite_layer(encoder, &blurred, layer, clip, viewport_size);
-        encoder
+        let pass = self.begin_pass(
+            command_buffer,
+            &onto,
+            viewport_size,
+            MTLLoadAction::Load,
+            TRANSPARENT,
+        )?;
+        self.composite_layer(&pass, &blurred, layer, clip, viewport_size);
+        *encoder = Some(pass);
+        Ok(())
     }
 
     /// Writes transparent black over `bounds` of the encoder's target and lifts the scissor
     /// again, so the draws after it see the whole target.
     fn clear_within(
         &self,
-        encoder: &metal::RenderCommandEncoderRef,
+        encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
         bounds: Bounds<ScaledPixels>,
         viewport_size: Size<DevicePixels>,
     ) {
-        let Some(within) = Self::scissor(bounds, viewport_size, 1) else {
+        let Some(within) = scissor(bounds, viewport_size, 1) else {
             return;
         };
-        encoder.set_render_pipeline_state(&self.clear_pipeline_state);
-        encoder.set_scissor_rect(within);
-        encoder.draw_primitives(metal::MTLPrimitiveType::TriangleStrip, 0, 4);
-        encoder.set_scissor_rect(whole_scissor(viewport_size));
-    }
-
-    /// Clamps a region to the target it is drawn into, shrunk to the blur step it runs at.
-    fn scissor(
-        bounds: Bounds<ScaledPixels>,
-        viewport_size: Size<DevicePixels>,
-        shrink: u32,
-    ) -> Option<metal::MTLScissorRect> {
-        let shrink = shrink as f32;
-        let width = (i32::from(viewport_size.width) as f32 / shrink).floor();
-        let height = (i32::from(viewport_size.height) as f32 / shrink).floor();
-        let left = (bounds.origin.x.0 / shrink).floor().clamp(0., width);
-        let top = (bounds.origin.y.0 / shrink).floor().clamp(0., height);
-        let right = ((bounds.origin.x.0 + bounds.size.width.0) / shrink)
-            .ceil()
-            .clamp(left, width);
-        let bottom = ((bounds.origin.y.0 + bounds.size.height.0) / shrink)
-            .ceil()
-            .clamp(top, height);
-        if right <= left || bottom <= top {
-            return None;
+        encoder.setRenderPipelineState(&self.clear_pipeline_state);
+        encoder.setScissorRect(within);
+        // SAFETY: The filter vertex shader makes its four vertices from their ids alone.
+        unsafe {
+            encoder.drawPrimitives_vertexStart_vertexCount(MTLPrimitiveType::TriangleStrip, 0, 4);
         }
-
-        Some(metal::MTLScissorRect {
-            x: left as u64,
-            y: top as u64,
-            width: (right - left) as u64,
-            height: (bottom - top) as u64,
-        })
+        encoder.setScissorRect(whole_scissor(viewport_size));
     }
 
-    /// Draws one full-screen pass of a filter from `source` into `target`.
+    /// Draws one full-target pass of a filter from `source` into `target`.
     fn filter_pass(
         &self,
-        command_buffer: &metal::CommandBufferRef,
-        pipeline: &metal::RenderPipelineState,
-        source: &metal::TextureRef,
-        target: &metal::TextureRef,
+        command_buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+        pipeline: &ProtocolObject<dyn MTLRenderPipelineState>,
+        source: &ProtocolObject<dyn MTLTexture>,
+        target: &ProtocolObject<dyn MTLTexture>,
         params: Option<&BlurParams>,
-        within: Option<metal::MTLScissorRect>,
-    ) {
-        let size = size(
-            DevicePixels(target.width() as i32),
-            DevicePixels(target.height() as i32),
-        );
+        within: Option<MTLScissorRect>,
+    ) -> Result<()> {
         // A scissored pass leaves the rest of its target alone, and the passes after it read only
         // what the passes before them wrote. Clearing the whole target first is a full write of a
         // window-sized texture, which on a tiled GPU costs more than a narrow blur itself.
-        let encoder = match within {
-            Some(_) => new_discarding_command_encoder(command_buffer, target, size),
-            None => new_command_encoder_for_texture(
-                command_buffer,
-                target,
-                size,
-                Some(metal::MTLClearColor::new(0., 0., 0., 0.)),
-            ),
+        let load = match within {
+            Some(_) => MTLLoadAction::DontCare,
+            None => MTLLoadAction::Clear,
         };
-        encoder.set_render_pipeline_state(pipeline);
-        encoder.set_fragment_texture(FilterInputIndex::Source as u64, Some(source));
-        if let Some(params) = params {
-            encoder.set_fragment_bytes(
-                FilterInputIndex::Params as u64,
-                mem::size_of::<BlurParams>() as u64,
-                params as *const BlurParams as *const _,
-            );
-        }
+        let encoder = new_filter_encoder(command_buffer, target, load)?;
+        encoder.setRenderPipelineState(pipeline);
         if let Some(within) = within {
-            encoder.set_scissor_rect(within);
+            encoder.setScissorRect(within);
         }
-        encoder.draw_primitives(metal::MTLPrimitiveType::TriangleStrip, 0, 4);
-        encoder.end_encoding();
+        // SAFETY: The texture and the copied parameters match the filter fragment shaders'
+        // slots, and the vertex shader makes its four vertices from their ids alone.
+        unsafe {
+            encoder.setFragmentTexture_atIndex(Some(source), FilterInputIndex::Source as usize);
+            if let Some(params) = params {
+                encoder.setFragmentBytes_length_atIndex(
+                    ptr::NonNull::from(params).cast(),
+                    mem::size_of::<BlurParams>(),
+                    FilterInputIndex::Params as usize,
+                );
+            }
+            encoder.drawPrimitives_vertexStart_vertexCount(MTLPrimitiveType::TriangleStrip, 0, 4);
+        }
+        encoder.endEncoding();
+        Ok(())
     }
 
     /// Blurs a source and returns the target holding the result. A narrow blur comes back at
@@ -1475,13 +1989,13 @@ impl MetalRenderer {
     /// writes its result back into it rather than into a full-size target of its own.
     fn blur_source(
         &mut self,
-        command_buffer: &metal::CommandBufferRef,
-        source: &metal::TextureRef,
+        command_buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+        source: &ProtocolObject<dyn MTLTexture>,
         spare: bool,
         sigma: f32,
         clip: Option<Bounds<ScaledPixels>>,
         viewport_size: Size<DevicePixels>,
-    ) -> metal::Texture {
+    ) -> Result<MetalTexture> {
         match BlurPasses::for_sigma(sigma) {
             BlurPasses::Gaussian(sigma) => {
                 self.gaussian_blur(command_buffer, source, spare, sigma, clip, viewport_size)
@@ -1497,13 +2011,13 @@ impl MetalRenderer {
     /// since the pass down reads that far above and below it.
     fn gaussian_blur(
         &mut self,
-        command_buffer: &metal::CommandBufferRef,
-        source: &metal::TextureRef,
+        command_buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+        source: &ProtocolObject<dyn MTLTexture>,
         spare: bool,
         sigma: f32,
         clip: Option<Bounds<ScaledPixels>>,
         viewport_size: Size<DevicePixels>,
-    ) -> metal::Texture {
+    ) -> Result<MetalTexture> {
         let across = BlurParams {
             direction: [1., 0.],
             radius: sigma,
@@ -1514,13 +2028,13 @@ impl MetalRenderer {
             radius: sigma,
             pad: 0.,
         };
-        let scratch = self.filter_texture(FilterTarget::Scratch, viewport_size);
+        let scratch = self.filter_texture(FilterTarget::Scratch, viewport_size)?;
         let settled = match spare {
-            true => source.to_owned(),
-            false => self.filter_texture(FilterTarget::Level(0), viewport_size),
+            true => source.retain(),
+            false => self.filter_texture(FilterTarget::Level(0), viewport_size)?,
         };
         let within = |margin: f32| {
-            clip.and_then(|clip| Self::scissor(clip.dilate(ScaledPixels(margin)), viewport_size, 1))
+            clip.and_then(|clip| scissor(clip.dilate(ScaledPixels(margin)), viewport_size, 1))
         };
         let reach = (sigma * GAUSSIAN_REACH).ceil() + 1.;
 
@@ -1531,7 +2045,7 @@ impl MetalRenderer {
             &scratch,
             Some(&across),
             within(reach),
-        );
+        )?;
         self.filter_pass(
             command_buffer,
             &self.gaussian_pipeline_state,
@@ -1539,27 +2053,27 @@ impl MetalRenderer {
             &settled,
             Some(&down),
             within(1.),
-        );
-        settled
+        )?;
+        Ok(settled)
     }
 
     /// Blurs a source with a dual Kawase blur and returns the level it settled at.
     fn kawase_blur(
         &mut self,
-        command_buffer: &metal::CommandBufferRef,
-        source: &metal::TextureRef,
+        command_buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+        source: &ProtocolObject<dyn MTLTexture>,
         kawase: Kawase,
         clip: Option<Bounds<ScaledPixels>>,
         viewport_size: Size<DevicePixels>,
-    ) -> metal::Texture {
+    ) -> Result<MetalTexture> {
         let params = BlurParams {
             direction: [0., 0.],
             radius: kawase.offset,
             pad: 0.,
         };
-        let levels: Vec<metal::Texture> = (1..=kawase.levels)
+        let levels = (1..=kawase.levels)
             .map(|level| self.filter_texture(FilterTarget::Level(level), viewport_size))
-            .collect();
+            .collect::<Result<Vec<_>>>()?;
         // Every pass covers the clip grown by what all the passes together read, which is at
         // least what the ones after it still need. A texel more keeps the bilinear taps on the
         // clip's own edge off texels nothing has written.
@@ -1567,10 +2081,10 @@ impl MetalRenderer {
         let within = |level: usize| {
             let shrink = 1u32 << level;
             let grown = ScaledPixels(reach + shrink as f32);
-            clip.and_then(|clip| Self::scissor(clip.dilate(grown), viewport_size, shrink))
+            clip.and_then(|clip| scissor(clip.dilate(grown), viewport_size, shrink))
         };
 
-        let mut from: &metal::TextureRef = source;
+        let mut from: &ProtocolObject<dyn MTLTexture> = source;
         for (level, to) in (1..).zip(&levels) {
             self.filter_pass(
                 command_buffer,
@@ -1579,8 +2093,8 @@ impl MetalRenderer {
                 to,
                 Some(&params),
                 within(level),
-            );
-            from = to;
+            )?;
+            from = &**to;
         }
         let settled = &levels[kawase.settled - 1];
         self.filter_pass(
@@ -1590,60 +2104,114 @@ impl MetalRenderer {
             settled,
             Some(&params),
             within(kawase.settled),
-        );
-        settled.clone()
+        )?;
+        Ok(settled.clone())
     }
 
-    /// Draws a filtered layer back into its parent through `encoder`, clipped to the layer's bounds,
-    /// and leaves the encoder open with the scissor lifted for the parent's own draws.
+    /// Draws a filtered layer back into its parent through `encoder`, clipped to the layer's
+    /// bounds, and leaves the encoder open with the scissor lifted for the parent's own draws.
     fn composite_layer(
         &self,
-        encoder: &metal::RenderCommandEncoderRef,
-        source: &metal::TextureRef,
+        encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+        source: &ProtocolObject<dyn MTLTexture>,
         layer: LayerEffect,
         clip: Bounds<ScaledPixels>,
         viewport_size: Size<DevicePixels>,
     ) {
-        let Some(within) = Self::scissor(layer.destination_scissor_bounds(clip), viewport_size, 1)
-        else {
+        let Some(within) = scissor(layer.destination_scissor_bounds(clip), viewport_size, 1) else {
             return;
         };
-        let masked = layer.filter.fades();
-        encoder.set_render_pipeline_state(match masked {
+        encoder.setRenderPipelineState(match layer.filter.fades() {
             true => &self.masked_pipeline_state,
             false => &self.composite_pipeline_state,
         });
-        encoder.set_fragment_texture(FilterInputIndex::Source as u64, Some(source));
-        encoder.set_fragment_bytes(
-            FilterInputIndex::ViewportSize as u64,
-            mem::size_of_val(&viewport_size) as u64,
-            &viewport_size as *const Size<DevicePixels> as *const _,
-        );
         let params = mask_params(layer, clip);
-        encoder.set_fragment_bytes(
-            FilterInputIndex::Params as u64,
-            mem::size_of::<MaskParams>() as u64,
-            &params as *const MaskParams as *const _,
-        );
-        encoder.set_scissor_rect(within);
-        encoder.draw_primitives(metal::MTLPrimitiveType::TriangleStrip, 0, 4);
-        encoder.set_scissor_rect(whole_scissor(viewport_size));
+        encoder.setScissorRect(within);
+        // SAFETY: The texture and the copied values match `mask_fragment`'s slots, and the
+        // vertex shader makes its four vertices from their ids alone.
+        unsafe {
+            encoder.setFragmentTexture_atIndex(Some(source), FilterInputIndex::Source as usize);
+            encoder.setFragmentBytes_length_atIndex(
+                ptr::NonNull::from(&viewport_size).cast(),
+                mem::size_of_val(&viewport_size),
+                FilterInputIndex::ViewportSize as usize,
+            );
+            encoder.setFragmentBytes_length_atIndex(
+                ptr::NonNull::from(&params).cast(),
+                mem::size_of::<MaskParams>(),
+                FilterInputIndex::Params as usize,
+            );
+            encoder.drawPrimitives_vertexStart_vertexCount(MTLPrimitiveType::TriangleStrip, 0, 4);
+        }
+        encoder.setScissorRect(whole_scissor(viewport_size));
     }
 
-    /// Flattens open layers in source coordinates without changing their eventual composites.
+    /// Blurs what the frame has drawn under a batch of backdrops and draws them from it into
+    /// the innermost open layer, or the frame, whose pass it leaves open in `encoder`.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_backdrop_batch(
+        &mut self,
+        scene: &Scene,
+        range: Range<usize>,
+        instance_bindings: &InstanceBindings,
+        main_texture: &ProtocolObject<dyn MTLTexture>,
+        wiped: &[Bounds<ScaledPixels>],
+        viewport_size: Size<DevicePixels>,
+        command_buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+        encoder: &mut Option<RenderEncoder>,
+    ) -> Result<()> {
+        let backdrops = &scene.backdrops[range.clone()];
+        let sigma = backdrops
+            .iter()
+            .fold(0., |widest: f32, backdrop| widest.max(backdrop.blur));
+        // A backdrop samples the blur only within its own bounds, so the passes are scissored to
+        // the union of the batch's, grown by the kernel inside `blur_source`, rather than run
+        // over the whole frame.
+        let clip = backdrops
+            .iter()
+            .map(|backdrop| backdrop.bounds)
+            .reduce(|union, bounds| union.union(&bounds));
+
+        end_pass(encoder);
+        let source = self.backdrop_source(
+            command_buffer,
+            main_texture,
+            wiped,
+            viewport_size,
+            clip.map(|clip| clip.dilate(BlurPasses::for_sigma(sigma).source_margin())),
+        )?;
+        let blurred =
+            self.blur_source(command_buffer, &source, false, sigma, clip, viewport_size)?;
+        let target = match wiped.len().checked_sub(1) {
+            Some(depth) => self.filter_texture(FilterTarget::Layer(depth), viewport_size)?,
+            None => main_texture.retain(),
+        };
+        let pass = self.begin_pass(
+            command_buffer,
+            &target,
+            viewport_size,
+            MTLLoadAction::Load,
+            TRANSPARENT,
+        )?;
+        self.draw_backdrops(range, instance_bindings, &blurred, viewport_size, &pass);
+        *encoder = Some(pass);
+        Ok(())
+    }
+
+    /// Flattens the frame and its open layers in source coordinates without changing their
+    /// eventual composites, for a backdrop to blur.
     fn backdrop_source(
         &mut self,
-        command_buffer: &metal::CommandBufferRef,
-        frame: &metal::TextureRef,
+        command_buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+        frame: &ProtocolObject<dyn MTLTexture>,
         wiped: &[Bounds<ScaledPixels>],
         viewport_size: Size<DevicePixels>,
         clip: Option<Bounds<ScaledPixels>>,
-    ) -> metal::Texture {
-        let depth = wiped.len();
-        if depth == 0 {
-            return frame.to_owned();
+    ) -> Result<MetalTexture> {
+        if wiped.is_empty() {
+            return Ok(frame.retain());
         }
-        let target = self.filter_texture(FilterTarget::Backdrop, viewport_size);
+        let target = self.filter_texture(FilterTarget::Backdrop, viewport_size)?;
         let bounds = Bounds::new(
             point(ScaledPixels(0.), ScaledPixels(0.)),
             size(
@@ -1659,285 +2227,154 @@ impl MetalRenderer {
         };
         // Each open layer is read only where it was wiped when it opened, since the rest of its
         // target still holds whatever an earlier layer left there.
-        let mut sources = vec![(frame.to_owned(), clip)];
-        sources.extend((0..depth).map(|level| {
+        let mut sources = vec![(frame.retain(), clip)];
+        for (level, wiped) in wiped.iter().enumerate() {
             let within = match clip {
-                Some(clip) => clip.intersect(&wiped[level]),
-                None => wiped[level],
+                Some(clip) => clip.intersect(wiped),
+                None => *wiped,
             };
-            (
-                self.filter_texture(FilterTarget::Layer(level), viewport_size),
+            sources.push((
+                self.filter_texture(FilterTarget::Layer(level), viewport_size)?,
                 Some(within),
-            )
-        }));
-        let encoder = new_command_encoder_for_texture(
+            ));
+        }
+        let encoder = self.begin_pass(
             command_buffer,
             &target,
             viewport_size,
-            Some(metal::MTLClearColor::new(0., 0., 0., 0.)),
-        );
-        encoder.set_render_pipeline_state(&self.composite_pipeline_state);
-        encoder.set_fragment_bytes(
-            FilterInputIndex::ViewportSize as u64,
-            mem::size_of_val(&viewport_size) as u64,
-            &viewport_size as *const _ as *const _,
-        );
-        encoder.set_fragment_bytes(
-            FilterInputIndex::Params as u64,
-            mem::size_of_val(&params) as u64,
-            &params as *const _ as *const _,
-        );
+            MTLLoadAction::Clear,
+            TRANSPARENT,
+        )?;
+        encoder.setRenderPipelineState(&self.composite_pipeline_state);
+        // SAFETY: Both values match `mask_fragment`'s slots, and Metal copies them.
+        unsafe {
+            encoder.setFragmentBytes_length_atIndex(
+                ptr::NonNull::from(&viewport_size).cast(),
+                mem::size_of_val(&viewport_size),
+                FilterInputIndex::ViewportSize as usize,
+            );
+            encoder.setFragmentBytes_length_atIndex(
+                ptr::NonNull::from(&params).cast(),
+                mem::size_of::<MaskParams>(),
+                FilterInputIndex::Params as usize,
+            );
+        }
         for (source, within) in sources {
-            let scissor = match within {
-                Some(within) => match Self::scissor(within, viewport_size, 1) {
-                    Some(scissor) => scissor,
+            let rect = match within {
+                Some(within) => match scissor(within, viewport_size, 1) {
+                    Some(rect) => rect,
                     None => continue,
                 },
                 None => whole_scissor(viewport_size),
             };
-            encoder.set_scissor_rect(scissor);
-            encoder.set_fragment_texture(FilterInputIndex::Source as u64, Some(&source));
-            encoder.draw_primitives(metal::MTLPrimitiveType::TriangleStrip, 0, 4);
+            encoder.setScissorRect(rect);
+            // SAFETY: The texture matches `mask_fragment`'s source slot, and the vertex shader
+            // makes its four vertices from their ids alone.
+            unsafe {
+                encoder
+                    .setFragmentTexture_atIndex(Some(&source), FilterInputIndex::Source as usize);
+                encoder.drawPrimitives_vertexStart_vertexCount(
+                    MTLPrimitiveType::TriangleStrip,
+                    0,
+                    4,
+                );
+            }
         }
-        encoder.end_encoding();
-        target
+        encoder.endEncoding();
+        Ok(target)
     }
 
     fn draw_backdrops(
         &self,
         backdrops: Range<usize>,
         instance_bindings: &InstanceBindings,
-        source: &metal::TextureRef,
+        source: &ProtocolObject<dyn MTLTexture>,
         viewport_size: Size<DevicePixels>,
-        command_encoder: &metal::RenderCommandEncoderRef,
+        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
     ) {
         if backdrops.is_empty() {
             return;
         }
 
-        command_encoder.set_render_pipeline_state(&self.backdrop_punch_pipeline_state);
-        command_encoder.set_vertex_buffer(
-            FilterInputIndex::Vertices as u64,
-            Some(&self.unit_vertices),
-            0,
-        );
-        command_encoder.set_vertex_buffer(
-            FilterInputIndex::Backdrops as u64,
-            Some(&instance_bindings.backdrops.buffer),
-            instance_bindings.backdrops.offset as u64,
-        );
-        command_encoder.set_fragment_buffer(
-            FilterInputIndex::Backdrops as u64,
-            Some(&instance_bindings.backdrops.buffer),
-            instance_bindings.backdrops.offset as u64,
-        );
-        command_encoder.set_vertex_bytes(
-            FilterInputIndex::ViewportSize as u64,
-            mem::size_of_val(&viewport_size) as u64,
-            &viewport_size as *const Size<DevicePixels> as *const _,
-        );
-        command_encoder.set_fragment_bytes(
-            FilterInputIndex::ViewportSize as u64,
-            mem::size_of_val(&viewport_size) as u64,
-            &viewport_size as *const Size<DevicePixels> as *const _,
-        );
-        command_encoder.set_fragment_texture(FilterInputIndex::Source as u64, Some(source));
-        // The hole first, the blurred copy into it second: together they are
-        // `dst = mix(dst, blurred, k)`, which leaves a see-through window as clear as it was.
-        command_encoder.draw_primitives_instanced_base_instance(
-            metal::MTLPrimitiveType::Triangle,
-            0,
-            6,
-            backdrops.len() as u64,
-            backdrops.start as u64,
-        );
-        command_encoder.set_render_pipeline_state(&self.backdrops_pipeline_state);
-        command_encoder.draw_primitives_instanced_base_instance(
-            metal::MTLPrimitiveType::Triangle,
-            0,
-            6,
-            backdrops.len() as u64,
-            backdrops.start as u64,
-        );
-    }
-
-    fn draw_paths_to_intermediate(
-        &self,
-        paths: &[Path<ScaledPixels>],
-        writer: &mut InstanceBufferWriter,
-        viewport_size: Size<DevicePixels>,
-        command_buffer: &metal::CommandBufferRef,
-        intermediate_texture: &metal::TextureRef,
-        msaa_texture: Option<&metal::TextureRef>,
-    ) -> Result<bool> {
-        if paths.is_empty() {
-            return Ok(false);
+        let binding = &instance_bindings.backdrops;
+        command_encoder.setRenderPipelineState(&self.backdrop_punch_pipeline_state);
+        // SAFETY: The scene's backdrop range, the copied size and the texture match the backdrop
+        // shaders' slots. Metal retains the buffer and texture, and writer.finish publishes the
+        // instance writes.
+        unsafe {
+            command_encoder.setVertexBuffer_offset_atIndex(
+                Some(&binding.buffer),
+                binding.offset,
+                FilterInputIndex::Backdrops as usize,
+            );
+            command_encoder.setFragmentBuffer_offset_atIndex(
+                Some(&binding.buffer),
+                binding.offset,
+                FilterInputIndex::Backdrops as usize,
+            );
+            command_encoder.setFragmentBytes_length_atIndex(
+                ptr::NonNull::from(&viewport_size).cast(),
+                mem::size_of_val(&viewport_size),
+                FilterInputIndex::ViewportSize as usize,
+            );
+            command_encoder
+                .setFragmentTexture_atIndex(Some(source), FilterInputIndex::Source as usize);
+            // The hole first, the blurred copy into it second: together they are
+            // `dst = mix(dst, blurred, k)`, which leaves a see-through window as clear as it was.
+            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                MTLPrimitiveType::TriangleStrip,
+                0,
+                4,
+                backdrops.len(),
+                backdrops.start,
+            );
         }
-
-        let mut vertices = Vec::new();
-        for path in paths {
-            vertices.extend(path.vertices.iter().map(|v| PathRasterizationVertex {
-                xy_position: v.xy_position,
-                st_position: v.st_position,
-                color: path.color,
-                bounds: path.bounds.intersect(&path.content_mask.bounds),
-            }));
+        command_encoder.setRenderPipelineState(&self.backdrops_pipeline_state);
+        // SAFETY: As above; the bindings carry over to this pipeline.
+        unsafe {
+            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                MTLPrimitiveType::TriangleStrip,
+                0,
+                4,
+                backdrops.len(),
+                backdrops.start,
+            );
         }
-        let vertex_instance_bindings = writer.write(&vertices)?;
-
-        let render_pass_descriptor = metal::RenderPassDescriptor::new();
-        let color_attachment = render_pass_descriptor
-            .color_attachments()
-            .object_at(0)
-            .unwrap();
-        color_attachment.set_load_action(metal::MTLLoadAction::Clear);
-        color_attachment.set_clear_color(metal::MTLClearColor::new(0., 0., 0., 0.));
-
-        if let Some(msaa_texture) = msaa_texture {
-            color_attachment.set_texture(Some(msaa_texture));
-            color_attachment.set_resolve_texture(Some(intermediate_texture));
-            color_attachment.set_store_action(metal::MTLStoreAction::MultisampleResolve);
-        } else {
-            color_attachment.set_texture(Some(intermediate_texture));
-            color_attachment.set_store_action(metal::MTLStoreAction::Store);
-        }
-
-        let command_encoder = command_buffer.new_render_command_encoder(render_pass_descriptor);
-        command_encoder.set_render_pipeline_state(&self.paths_rasterization_pipeline_state);
-        command_encoder.set_vertex_buffer(
-            PathRasterizationInputIndex::Vertices as u64,
-            Some(&vertex_instance_bindings.buffer),
-            vertex_instance_bindings.offset as u64,
-        );
-        command_encoder.set_vertex_bytes(
-            PathRasterizationInputIndex::ViewportSize as u64,
-            mem::size_of_val(&viewport_size) as u64,
-            &viewport_size as *const Size<DevicePixels> as *const _,
-        );
-        command_encoder.set_fragment_buffer(
-            PathRasterizationInputIndex::Vertices as u64,
-            Some(&vertex_instance_bindings.buffer),
-            vertex_instance_bindings.offset as u64,
-        );
-        command_encoder.draw_primitives(
-            metal::MTLPrimitiveType::Triangle,
-            0,
-            vertices.len() as u64,
-        );
-
-        command_encoder.end_encoding();
-        Ok(true)
-    }
-
-    fn draw_shadows(
-        &self,
-        shadows: Range<usize>,
-        instance_bindings: &InstanceBindings,
-        viewport_size: Size<DevicePixels>,
-        command_encoder: &metal::RenderCommandEncoderRef,
-    ) {
-        if shadows.is_empty() {
-            return;
-        }
-
-        command_encoder.set_render_pipeline_state(&self.shadows_pipeline_state);
-        command_encoder.set_vertex_buffer(
-            ShadowInputIndex::Vertices as u64,
-            Some(&self.unit_vertices),
-            0,
-        );
-        command_encoder.set_vertex_buffer(
-            ShadowInputIndex::Shadows as u64,
-            Some(&instance_bindings.shadows.buffer),
-            instance_bindings.shadows.offset as u64,
-        );
-        command_encoder.set_fragment_buffer(
-            ShadowInputIndex::Shadows as u64,
-            Some(&instance_bindings.shadows.buffer),
-            instance_bindings.shadows.offset as u64,
-        );
-        command_encoder.set_vertex_bytes(
-            ShadowInputIndex::ViewportSize as u64,
-            mem::size_of_val(&viewport_size) as u64,
-            &viewport_size as *const Size<DevicePixels> as *const _,
-        );
-
-        command_encoder.draw_primitives_instanced_base_instance(
-            metal::MTLPrimitiveType::Triangle,
-            0,
-            6,
-            shadows.len() as u64,
-            shadows.start as u64,
-        );
-    }
-
-    fn draw_quads(
-        &self,
-        quads: Range<usize>,
-        instance_bindings: &InstanceBindings,
-        viewport_size: Size<DevicePixels>,
-        command_encoder: &metal::RenderCommandEncoderRef,
-    ) {
-        if quads.is_empty() {
-            return;
-        }
-
-        command_encoder.set_render_pipeline_state(&self.quads_pipeline_state);
-        command_encoder.set_vertex_buffer(
-            QuadInputIndex::Vertices as u64,
-            Some(&self.unit_vertices),
-            0,
-        );
-        command_encoder.set_vertex_buffer(
-            QuadInputIndex::Quads as u64,
-            Some(&instance_bindings.quads.buffer),
-            instance_bindings.quads.offset as u64,
-        );
-        command_encoder.set_fragment_buffer(
-            QuadInputIndex::Quads as u64,
-            Some(&instance_bindings.quads.buffer),
-            instance_bindings.quads.offset as u64,
-        );
-        command_encoder.set_vertex_bytes(
-            QuadInputIndex::ViewportSize as u64,
-            mem::size_of_val(&viewport_size) as u64,
-            &viewport_size as *const Size<DevicePixels> as *const _,
-        );
-
-        command_encoder.draw_primitives_instanced_base_instance(
-            metal::MTLPrimitiveType::Triangle,
-            0,
-            6,
-            quads.len() as u64,
-            quads.start as u64,
-        );
     }
 
     /// The pipeline of a custom shader, built the first time a frame draws it. `None` means it
     /// failed to build, which is logged once and leaves its instances undrawn.
-    fn custom_pipeline_state(&mut self, shader: ShaderId) -> Option<metal::RenderPipelineState> {
+    fn custom_pipeline_state(
+        &mut self,
+        shader: ShaderId,
+    ) -> Option<Retained<ProtocolObject<dyn MTLRenderPipelineState>>> {
         if let Some(pipeline) = self.custom_pipeline_states.get(&shader) {
             return pipeline.clone();
         }
-        let pipeline =
-            build_custom_pipeline_state(&self.device, shader, MTLPixelFormat::BGRA8Unorm)
-                .inspect_err(|error| log::error!("{error:#}"))
-                .ok();
+        let pipeline = build_custom_pipeline_state(&self.device, shader)
+            .inspect_err(|error| log::error!("{error:#}"))
+            .ok();
         self.custom_pipeline_states.insert(shader, pipeline.clone());
         pipeline
     }
 
+    /// Draws instances of one custom shader. Its prelude reads the vertex slots the global
+    /// bytes live in, so those are bound again afterwards, with `depth_scale`.
     fn draw_custom_shaders(
-        &self,
-        pipeline: &metal::RenderPipelineStateRef,
+        &mut self,
+        shader: ShaderId,
         shaders: Range<usize>,
         instance_bindings: &InstanceBindings,
         viewport_size: Size<DevicePixels>,
-        command_encoder: &metal::RenderCommandEncoderRef,
+        depth_scale: f32,
+        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
     ) {
         if shaders.is_empty() {
             return;
         }
+        let Some(pipeline) = self.custom_pipeline_state(shader) else {
+            return;
+        };
 
         // Quads blend straight alpha on Metal, so the prelude leaves its colour unpremultiplied.
         let globals = CustomShaderGlobals {
@@ -1951,364 +2388,206 @@ impl MetalRenderer {
         let buffer = &instance_bindings.shaders;
         // naga reads the length of the instance buffer from here, though nothing it emits for
         // the prelude bounds checks against it.
-        let length = (buffer.buffer.length() as usize).saturating_sub(buffer.offset) as u32;
+        let length = buffer.buffer.length().saturating_sub(buffer.offset) as u32;
+        let globals_slot = gpui::MslShader::GLOBALS_BUFFER as usize;
+        let sizes_slot = gpui::MslShader::SIZES_BUFFER as usize;
+        let instances_slot = gpui::MslShader::INSTANCES_BUFFER as usize;
 
-        command_encoder.set_render_pipeline_state(pipeline);
-        let globals_size = mem::size_of::<CustomShaderGlobals>() as u64;
-        let globals_bytes = &globals as *const CustomShaderGlobals as *const c_void;
-        let length_size = mem::size_of::<u32>() as u64;
-        let length_bytes = &length as *const u32 as *const c_void;
-        command_encoder.set_vertex_bytes(
-            gpui::MslShader::GLOBALS_BUFFER,
-            globals_size,
-            globals_bytes,
-        );
-        command_encoder.set_fragment_bytes(
-            gpui::MslShader::GLOBALS_BUFFER,
-            globals_size,
-            globals_bytes,
-        );
-        command_encoder.set_vertex_bytes(gpui::MslShader::SIZES_BUFFER, length_size, length_bytes);
-        command_encoder.set_fragment_bytes(
-            gpui::MslShader::SIZES_BUFFER,
-            length_size,
-            length_bytes,
-        );
-        command_encoder.set_vertex_buffer(
-            gpui::MslShader::INSTANCES_BUFFER,
-            Some(&buffer.buffer),
-            buffer.offset as u64,
-        );
-        command_encoder.set_fragment_buffer(
-            gpui::MslShader::INSTANCES_BUFFER,
-            Some(&buffer.buffer),
-            buffer.offset as u64,
-        );
-        command_encoder.draw_primitives_instanced_base_instance(
-            metal::MTLPrimitiveType::TriangleStrip,
-            0,
-            4,
-            shaders.len() as u64,
-            shaders.start as u64,
-        );
-    }
-
-    fn draw_paths_from_intermediate(
-        &self,
-        paths: &[Path<ScaledPixels>],
-        writer: &mut InstanceBufferWriter,
-        viewport_size: Size<DevicePixels>,
-        command_encoder: &metal::RenderCommandEncoderRef,
-        intermediate_texture: &metal::TextureRef,
-    ) -> Result<()> {
-        let Some(first_path) = paths.first() else {
-            return Ok(());
-        };
-
-        command_encoder.set_render_pipeline_state(&self.path_sprites_pipeline_state);
-        command_encoder.set_vertex_buffer(
-            SpriteInputIndex::Vertices as u64,
-            Some(&self.unit_vertices),
-            0,
-        );
-        command_encoder.set_vertex_bytes(
-            SpriteInputIndex::ViewportSize as u64,
-            mem::size_of_val(&viewport_size) as u64,
-            &viewport_size as *const Size<DevicePixels> as *const _,
-        );
-
-        command_encoder.set_fragment_texture(
-            SpriteInputIndex::AtlasTexture as u64,
-            Some(intermediate_texture),
-        );
-
-        // When copying paths from the intermediate texture to the drawable,
-        // each pixel must only be copied once, in case of transparent paths.
-        //
-        // If all paths have the same draw order, then their bounds are all
-        // disjoint, so we can copy each path's bounds individually. If this
-        // batch combines different draw orders, we perform a single copy
-        // for a minimal spanning rect.
-        let sprites;
-        if paths.last().unwrap().order == first_path.order {
-            sprites = paths
-                .iter()
-                .map(|path| PathSprite {
-                    bounds: path.clipped_bounds(),
-                })
-                .collect();
-        } else {
-            let mut bounds = first_path.clipped_bounds();
-            for path in paths.iter().skip(1) {
-                bounds = bounds.union(&path.clipped_bounds());
-            }
-            sprites = vec![PathSprite { bounds }];
-        }
-
-        let sprite_instance_bindings = writer.write(&sprites)?;
-        command_encoder.set_vertex_buffer(
-            SpriteInputIndex::Sprites as u64,
-            Some(&sprite_instance_bindings.buffer),
-            sprite_instance_bindings.offset as u64,
-        );
-
-        command_encoder.draw_primitives_instanced(
-            metal::MTLPrimitiveType::Triangle,
-            0,
-            6,
-            sprites.len() as u64,
-        );
-        Ok(())
-    }
-
-    fn draw_underlines(
-        &self,
-        underlines: Range<usize>,
-        instance_bindings: &InstanceBindings,
-        viewport_size: Size<DevicePixels>,
-        command_encoder: &metal::RenderCommandEncoderRef,
-    ) {
-        if underlines.is_empty() {
-            return;
-        }
-
-        command_encoder.set_render_pipeline_state(&self.underlines_pipeline_state);
-        command_encoder.set_vertex_buffer(
-            UnderlineInputIndex::Vertices as u64,
-            Some(&self.unit_vertices),
-            0,
-        );
-        command_encoder.set_vertex_buffer(
-            UnderlineInputIndex::Underlines as u64,
-            Some(&instance_bindings.underlines.buffer),
-            instance_bindings.underlines.offset as u64,
-        );
-        command_encoder.set_fragment_buffer(
-            UnderlineInputIndex::Underlines as u64,
-            Some(&instance_bindings.underlines.buffer),
-            instance_bindings.underlines.offset as u64,
-        );
-        command_encoder.set_vertex_bytes(
-            UnderlineInputIndex::ViewportSize as u64,
-            mem::size_of_val(&viewport_size) as u64,
-            &viewport_size as *const Size<DevicePixels> as *const _,
-        );
-
-        command_encoder.draw_primitives_instanced_base_instance(
-            metal::MTLPrimitiveType::Triangle,
-            0,
-            6,
-            underlines.len() as u64,
-            underlines.start as u64,
-        );
-    }
-
-    fn draw_monochrome_sprites(
-        &self,
-        texture_id: AtlasTextureId,
-        sprites: Range<usize>,
-        instance_bindings: &InstanceBindings,
-        viewport_size: Size<DevicePixels>,
-        command_encoder: &metal::RenderCommandEncoderRef,
-    ) {
-        if sprites.is_empty() {
-            return;
-        }
-
-        let Some(texture) = self.sprite_atlas.metal_texture(texture_id) else {
-            return;
-        };
-        let texture_size = size(
-            DevicePixels(texture.width() as i32),
-            DevicePixels(texture.height() as i32),
-        );
-        command_encoder.set_render_pipeline_state(&self.monochrome_sprites_pipeline_state);
-        command_encoder.set_vertex_buffer(
-            SpriteInputIndex::Vertices as u64,
-            Some(&self.unit_vertices),
-            0,
-        );
-        command_encoder.set_vertex_buffer(
-            SpriteInputIndex::Sprites as u64,
-            Some(&instance_bindings.monochrome_sprites.buffer),
-            instance_bindings.monochrome_sprites.offset as u64,
-        );
-        command_encoder.set_vertex_bytes(
-            SpriteInputIndex::ViewportSize as u64,
-            mem::size_of_val(&viewport_size) as u64,
-            &viewport_size as *const Size<DevicePixels> as *const _,
-        );
-        command_encoder.set_vertex_bytes(
-            SpriteInputIndex::AtlasTextureSize as u64,
-            mem::size_of_val(&texture_size) as u64,
-            &texture_size as *const Size<DevicePixels> as *const _,
-        );
-        command_encoder.set_fragment_buffer(
-            SpriteInputIndex::Sprites as u64,
-            Some(&instance_bindings.monochrome_sprites.buffer),
-            instance_bindings.monochrome_sprites.offset as u64,
-        );
-        command_encoder.set_fragment_texture(SpriteInputIndex::AtlasTexture as u64, Some(&texture));
-
-        command_encoder.draw_primitives_instanced_base_instance(
-            metal::MTLPrimitiveType::Triangle,
-            0,
-            6,
-            sprites.len() as u64,
-            sprites.start as u64,
-        );
-    }
-
-    fn draw_polychrome_sprites(
-        &self,
-        texture_id: AtlasTextureId,
-        sprites: Range<usize>,
-        instance_bindings: &InstanceBindings,
-        viewport_size: Size<DevicePixels>,
-        command_encoder: &metal::RenderCommandEncoderRef,
-    ) {
-        if sprites.is_empty() {
-            return;
-        }
-
-        let Some(texture) = self.sprite_atlas.metal_texture(texture_id) else {
-            return;
-        };
-        let texture_size = size(
-            DevicePixels(texture.width() as i32),
-            DevicePixels(texture.height() as i32),
-        );
-        command_encoder.set_render_pipeline_state(&self.polychrome_sprites_pipeline_state);
-        command_encoder.set_vertex_buffer(
-            SpriteInputIndex::Vertices as u64,
-            Some(&self.unit_vertices),
-            0,
-        );
-        command_encoder.set_vertex_buffer(
-            SpriteInputIndex::Sprites as u64,
-            Some(&instance_bindings.polychrome_sprites.buffer),
-            instance_bindings.polychrome_sprites.offset as u64,
-        );
-        command_encoder.set_vertex_bytes(
-            SpriteInputIndex::ViewportSize as u64,
-            mem::size_of_val(&viewport_size) as u64,
-            &viewport_size as *const Size<DevicePixels> as *const _,
-        );
-        command_encoder.set_vertex_bytes(
-            SpriteInputIndex::AtlasTextureSize as u64,
-            mem::size_of_val(&texture_size) as u64,
-            &texture_size as *const Size<DevicePixels> as *const _,
-        );
-        command_encoder.set_fragment_buffer(
-            SpriteInputIndex::Sprites as u64,
-            Some(&instance_bindings.polychrome_sprites.buffer),
-            instance_bindings.polychrome_sprites.offset as u64,
-        );
-        command_encoder.set_fragment_texture(SpriteInputIndex::AtlasTexture as u64, Some(&texture));
-
-        command_encoder.draw_primitives_instanced_base_instance(
-            metal::MTLPrimitiveType::Triangle,
-            0,
-            6,
-            sprites.len() as u64,
-            sprites.start as u64,
-        );
-    }
-
-    fn draw_surfaces(
-        &mut self,
-        surfaces: &[PaintSurface],
-        first_surface: usize,
-        instance_bindings: &InstanceBindings,
-        viewport_size: Size<DevicePixels>,
-        command_encoder: &metal::RenderCommandEncoderRef,
-    ) {
-        if surfaces.is_empty() {
-            return;
-        }
-
-        command_encoder.set_render_pipeline_state(&self.surfaces_pipeline_state);
-        command_encoder.set_vertex_buffer(
-            SurfaceInputIndex::Vertices as u64,
-            Some(&self.unit_vertices),
-            0,
-        );
-        command_encoder.set_vertex_buffer(
-            SurfaceInputIndex::Surfaces as u64,
-            Some(&instance_bindings.surfaces.buffer),
-            instance_bindings.surfaces.offset as u64,
-        );
-        command_encoder.set_vertex_bytes(
-            SurfaceInputIndex::ViewportSize as u64,
-            mem::size_of_val(&viewport_size) as u64,
-            &viewport_size as *const Size<DevicePixels> as *const _,
-        );
-
-        for (index, surface) in surfaces.iter().enumerate() {
-            let image_buffer = &surface.image_buffer;
-            let texture_size = size(
-                DevicePixels::from(CVPixelBufferGetWidth(image_buffer) as i32),
-                DevicePixels::from(CVPixelBufferGetHeight(image_buffer) as i32),
+        command_encoder.setRenderPipelineState(&pipeline);
+        // SAFETY: The copied values and the scene's shader range match the slots the MSL
+        // translation reads. Metal retains the buffer, and writer.finish publishes its writes.
+        unsafe {
+            command_encoder.setVertexBytes_length_atIndex(
+                ptr::NonNull::from(&globals).cast(),
+                mem::size_of_val(&globals),
+                globals_slot,
             );
-
-            assert_eq!(
-                CVPixelBufferGetPixelFormatType(image_buffer),
-                kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+            command_encoder.setFragmentBytes_length_atIndex(
+                ptr::NonNull::from(&globals).cast(),
+                mem::size_of_val(&globals),
+                globals_slot,
             );
-
-            let plane_texture = |plane, format| unsafe {
-                let mut texture = ptr::null_mut();
-                let status = CVMetalTextureCache::create_texture_from_image(
-                    None,
-                    &self.core_video_texture_cache,
-                    image_buffer,
-                    None,
-                    format,
-                    CVPixelBufferGetWidthOfPlane(image_buffer, plane),
-                    CVPixelBufferGetHeightOfPlane(image_buffer, plane),
-                    plane,
-                    ptr::NonNull::from(&mut texture),
-                );
-                assert_eq!(
-                    status, kCVReturnSuccess,
-                    "failed to create CoreVideo Metal texture"
-                );
-                CFRetained::<CVMetalTexture>::from_raw(
-                    ptr::NonNull::new(texture).expect("CoreVideo returned a null texture"),
-                )
-            };
-            let y_texture = plane_texture(0, objc2_metal::MTLPixelFormat::R8Unorm);
-            let cb_cr_texture = plane_texture(1, objc2_metal::MTLPixelFormat::RG8Unorm);
-
-            command_encoder.set_vertex_bytes(
-                SurfaceInputIndex::TextureSize as u64,
-                mem::size_of_val(&texture_size) as u64,
-                &texture_size as *const Size<DevicePixels> as *const _,
+            command_encoder.setVertexBytes_length_atIndex(
+                ptr::NonNull::from(&length).cast(),
+                mem::size_of_val(&length),
+                sizes_slot,
             );
-            command_encoder.set_fragment_texture(SurfaceInputIndex::YTexture as u64, unsafe {
-                let texture = CVMetalTextureGetTexture(&y_texture)
-                    .expect("CoreVideo returned no Metal texture");
-                Some(metal::TextureRef::from_ptr(
-                    objc2::rc::Retained::as_ptr(&texture) as *mut _,
-                ))
-            });
-            command_encoder.set_fragment_texture(SurfaceInputIndex::CbCrTexture as u64, unsafe {
-                let texture = CVMetalTextureGetTexture(&cb_cr_texture)
-                    .expect("CoreVideo returned no Metal texture");
-                Some(metal::TextureRef::from_ptr(
-                    objc2::rc::Retained::as_ptr(&texture) as *mut _,
-                ))
-            });
-
-            command_encoder.draw_primitives_instanced_base_instance(
-                metal::MTLPrimitiveType::Triangle,
+            command_encoder.setFragmentBytes_length_atIndex(
+                ptr::NonNull::from(&length).cast(),
+                mem::size_of_val(&length),
+                sizes_slot,
+            );
+            command_encoder.setVertexBuffer_offset_atIndex(
+                Some(&buffer.buffer),
+                buffer.offset,
+                instances_slot,
+            );
+            command_encoder.setFragmentBuffer_offset_atIndex(
+                Some(&buffer.buffer),
+                buffer.offset,
+                instances_slot,
+            );
+            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                MTLPrimitiveType::TriangleStrip,
                 0,
-                6,
-                1,
-                (first_surface + index) as u64,
+                4,
+                shaders.len(),
+                shaders.start,
+            );
+            command_encoder.setVertexBytes_length_atIndex(
+                ptr::NonNull::from(&viewport_size).cast(),
+                mem::size_of_val(&viewport_size),
+                GlobalInputIndex::ViewportSize as usize,
+            );
+            command_encoder.setVertexBytes_length_atIndex(
+                ptr::NonNull::from(&depth_scale).cast(),
+                mem::size_of_val(&depth_scale),
+                GlobalInputIndex::DepthScale as usize,
             );
         }
     }
+}
+
+fn new_command_encoder_for_texture(
+    command_buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+    texture: &ProtocolObject<dyn MTLTexture>,
+    depth_texture: &ProtocolObject<dyn MTLTexture>,
+    viewport_size: Size<DevicePixels>,
+    clear_color: MTLClearColor,
+) -> Result<Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>> {
+    new_command_encoder_with_load(
+        command_buffer,
+        texture,
+        depth_texture,
+        viewport_size,
+        MTLLoadAction::Clear,
+        clear_color,
+    )
+}
+
+/// Starts a pass into `texture` that clears its depth, and clears, keeps or discards its colour
+/// as `load` says.
+fn new_command_encoder_with_load(
+    command_buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+    texture: &ProtocolObject<dyn MTLTexture>,
+    depth_texture: &ProtocolObject<dyn MTLTexture>,
+    viewport_size: Size<DevicePixels>,
+    load: MTLLoadAction,
+    clear_color: MTLClearColor,
+) -> Result<Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>> {
+    let render_pass_descriptor = MTLRenderPassDescriptor::new();
+    // SAFETY: Index zero is within the render pass's color attachment array.
+    let color_attachment = unsafe {
+        render_pass_descriptor
+            .colorAttachments()
+            .objectAtIndexedSubscript(0)
+    };
+    color_attachment.setTexture(Some(texture));
+    color_attachment.setStoreAction(MTLStoreAction::Store);
+    color_attachment.setLoadAction(load);
+    color_attachment.setClearColor(clear_color);
+
+    let depth_attachment = render_pass_descriptor.depthAttachment();
+    depth_attachment.setTexture(Some(depth_texture));
+    depth_attachment.setLoadAction(MTLLoadAction::Clear);
+    depth_attachment.setClearDepth(0.0);
+    // The depth buffer is only needed within this pass.
+    depth_attachment.setStoreAction(MTLStoreAction::DontCare);
+
+    let command_encoder = command_buffer
+        .renderCommandEncoderWithDescriptor(&render_pass_descriptor)
+        .context("creating render command encoder")?;
+    command_encoder.setViewport(MTLViewport {
+        originX: 0.0,
+        originY: 0.0,
+        width: i32::from(viewport_size.width) as f64,
+        height: i32::from(viewport_size.height) as f64,
+        znear: 0.0,
+        zfar: 1.0,
+    });
+    Ok(command_encoder)
+}
+
+#[cfg(any(test, feature = "bench-support", feature = "test-support"))]
+fn read_texture_to_image(texture: &ProtocolObject<dyn MTLTexture>) -> Result<RgbaImage> {
+    let width = texture.width() as u32;
+    let height = texture.height() as u32;
+    let bytes_per_row = width as usize * 4;
+    let mut pixels = vec![0u8; height as usize * bytes_per_row];
+
+    let region = MTLRegion {
+        origin: MTLOrigin { x: 0, y: 0, z: 0 },
+        size: MTLSize {
+            width: width as usize,
+            height: height as usize,
+            depth: 1,
+        },
+    };
+    unsafe {
+        texture.getBytes_bytesPerRow_fromRegion_mipmapLevel(
+            ptr::NonNull::from(pixels.as_mut_slice()).cast(),
+            bytes_per_row,
+            region,
+            0,
+        );
+    }
+
+    // Convert BGRA to RGBA (swap B and R channels)
+    for chunk in pixels.chunks_exact_mut(4) {
+        chunk.swap(0, 2);
+    }
+
+    RgbaImage::from_raw(width, height, pixels).context("creating RGBA image from pixel data")
+}
+
+fn build_pipeline_state(
+    device: &ProtocolObject<dyn MTLDevice>,
+    library: &ProtocolObject<dyn MTLLibrary>,
+    label: &str,
+    vertex_fn_name: &str,
+    fragment_fn_name: &str,
+    pixel_format: MTLPixelFormat,
+    blending: bool,
+) -> Result<Retained<ProtocolObject<dyn MTLRenderPipelineState>>> {
+    let vertex_fn = library
+        .newFunctionWithName(&NSString::from_str(vertex_fn_name))
+        .with_context(|| format!("locating vertex function {vertex_fn_name}"))?;
+    let fragment_fn = library
+        .newFunctionWithName(&NSString::from_str(fragment_fn_name))
+        .with_context(|| format!("locating fragment function {fragment_fn_name}"))?;
+
+    let descriptor = MTLRenderPipelineDescriptor::new();
+    descriptor.setLabel(Some(&NSString::from_str(label)));
+    descriptor.setVertexFunction(Some(vertex_fn.as_ref()));
+    descriptor.setFragmentFunction(Some(fragment_fn.as_ref()));
+    // SAFETY: Index zero is within the pipeline's color attachment array.
+    let color_attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
+    color_attachment.setPixelFormat(pixel_format);
+    color_attachment.setBlendingEnabled(blending);
+    color_attachment.setRgbBlendOperation(MTLBlendOperation::Add);
+    color_attachment.setAlphaBlendOperation(MTLBlendOperation::Add);
+    color_attachment.setSourceRGBBlendFactor(MTLBlendFactor::SourceAlpha);
+    color_attachment.setSourceAlphaBlendFactor(MTLBlendFactor::One);
+    color_attachment.setDestinationRGBBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
+    color_attachment.setDestinationAlphaBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
+    crate::fast::rounded_clip::configure_native_hole_blend(label, &color_attachment);
+    descriptor.setDepthAttachmentPixelFormat(MTLPixelFormat::Depth32Float);
+
+    device
+        .newRenderPipelineStateWithDescriptor_error(&descriptor)
+        .with_context(|| format!("creating {label} render pipeline"))
+}
+
+fn build_depth_stencil_state(
+    device: &ProtocolObject<dyn MTLDevice>,
+    write_depth: bool,
+) -> Result<Retained<ProtocolObject<dyn MTLDepthStencilState>>> {
+    let descriptor = MTLDepthStencilDescriptor::new();
+    descriptor.setDepthCompareFunction(MTLCompareFunction::Greater);
+    descriptor.setDepthWriteEnabled(write_depth);
+    device
+        .newDepthStencilStateWithDescriptor(&descriptor)
+        .context("creating depth stencil state")
 }
 
 /// Layer filters can be switched off from the environment to tell a rendering problem from a
@@ -2336,112 +2615,79 @@ fn layer_wipe(layer: LayerEffect) -> Bounds<ScaledPixels> {
     layer.source_bounds.dilate(margin + ScaledPixels(1.))
 }
 
+/// Clamps a region to the target it is drawn into, shrunk to the blur step it runs at.
+fn scissor(
+    bounds: Bounds<ScaledPixels>,
+    viewport_size: Size<DevicePixels>,
+    shrink: u32,
+) -> Option<MTLScissorRect> {
+    let shrink = shrink as f32;
+    let width = (i32::from(viewport_size.width) as f32 / shrink).floor();
+    let height = (i32::from(viewport_size.height) as f32 / shrink).floor();
+    let left = (bounds.origin.x.0 / shrink).floor().clamp(0., width);
+    let top = (bounds.origin.y.0 / shrink).floor().clamp(0., height);
+    let right = ((bounds.origin.x.0 + bounds.size.width.0) / shrink)
+        .ceil()
+        .clamp(left, width);
+    let bottom = ((bounds.origin.y.0 + bounds.size.height.0) / shrink)
+        .ceil()
+        .clamp(top, height);
+    if right <= left || bottom <= top {
+        return None;
+    }
+
+    Some(MTLScissorRect {
+        x: left as usize,
+        y: top as usize,
+        width: (right - left) as usize,
+        height: (bottom - top) as usize,
+    })
+}
+
 /// A scissor over the whole target, for lifting one that was set for a single draw.
-fn whole_scissor(viewport_size: Size<DevicePixels>) -> metal::MTLScissorRect {
-    metal::MTLScissorRect {
+fn whole_scissor(viewport_size: Size<DevicePixels>) -> MTLScissorRect {
+    MTLScissorRect {
         x: 0,
         y: 0,
-        width: i32::from(viewport_size.width).max(0) as u64,
-        height: i32::from(viewport_size.height).max(0) as u64,
+        width: i32::from(viewport_size.width).max(0) as usize,
+        height: i32::from(viewport_size.height).max(0) as usize,
     }
 }
 
-/// Starts a render pass into `texture`. The pass descriptor retains the texture, so it may be a
-/// temporary the caller drops before the encoder ends.
-/// An encoder on `texture` that keeps nothing it held, for a pass that writes everything it later
-/// reads.
-fn new_discarding_command_encoder<'a>(
-    command_buffer: &'a metal::CommandBufferRef,
-    texture: &metal::TextureRef,
-    viewport_size: Size<DevicePixels>,
-) -> &'a metal::RenderCommandEncoderRef {
-    let render_pass_descriptor = metal::RenderPassDescriptor::new();
-    let color_attachment = render_pass_descriptor
-        .color_attachments()
-        .object_at(0)
-        .unwrap();
-    color_attachment.set_texture(Some(texture));
-    color_attachment.set_load_action(metal::MTLLoadAction::DontCare);
-    color_attachment.set_store_action(metal::MTLStoreAction::Store);
-
-    let command_encoder = command_buffer.new_render_command_encoder(render_pass_descriptor);
-    command_encoder.set_viewport(metal::MTLViewport {
-        originX: 0.0,
-        originY: 0.0,
-        width: i32::from(viewport_size.width) as f64,
-        height: i32::from(viewport_size.height) as f64,
-        znear: 0.0,
-        zfar: 1.0,
-    });
-    command_encoder
-}
-
-fn new_command_encoder_for_texture<'a>(
-    command_buffer: &'a metal::CommandBufferRef,
-    texture: &metal::TextureRef,
-    viewport_size: Size<DevicePixels>,
-    clear_color: Option<metal::MTLClearColor>,
-) -> &'a metal::RenderCommandEncoderRef {
-    let render_pass_descriptor = metal::RenderPassDescriptor::new();
-    let color_attachment = render_pass_descriptor
-        .color_attachments()
-        .object_at(0)
-        .unwrap();
-    color_attachment.set_texture(Some(texture));
-    color_attachment.set_store_action(metal::MTLStoreAction::Store);
-    if let Some(clear_color) = clear_color {
-        color_attachment.set_load_action(metal::MTLLoadAction::Clear);
-        color_attachment.set_clear_color(clear_color);
-    } else {
-        color_attachment.set_load_action(metal::MTLLoadAction::Load);
+/// Ends the open pass of a filtered frame, if there is one.
+fn end_pass(encoder: &mut Option<RenderEncoder>) {
+    if let Some(encoder) = encoder.take() {
+        encoder.endEncoding();
     }
-
-    let command_encoder = command_buffer.new_render_command_encoder(render_pass_descriptor);
-    command_encoder.set_viewport(metal::MTLViewport {
-        originX: 0.0,
-        originY: 0.0,
-        width: i32::from(viewport_size.width) as f64,
-        height: i32::from(viewport_size.height) as f64,
-        znear: 0.0,
-        zfar: 1.0,
-    });
-    command_encoder
 }
 
-#[cfg(any(test, feature = "bench-support", feature = "test-support"))]
-fn read_texture_to_image(texture: &metal::TextureRef) -> Result<RgbaImage> {
-    let width = texture.width() as u32;
-    let height = texture.height() as u32;
-    let bytes_per_row = width as usize * 4;
-    let mut pixels = vec![0u8; height as usize * bytes_per_row];
-
-    let region = metal::MTLRegion {
-        origin: metal::MTLOrigin { x: 0, y: 0, z: 0 },
-        size: metal::MTLSize {
-            width: width as u64,
-            height: height as u64,
-            depth: 1,
-        },
+/// A pass of one blur step into `texture`. It has no depth attachment, so only the filter
+/// pipelines built without one draw in it.
+fn new_filter_encoder(
+    command_buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+    texture: &ProtocolObject<dyn MTLTexture>,
+    load: MTLLoadAction,
+) -> Result<RenderEncoder> {
+    let render_pass_descriptor = MTLRenderPassDescriptor::new();
+    // SAFETY: Index zero is within the render pass's color attachment array.
+    let color_attachment = unsafe {
+        render_pass_descriptor
+            .colorAttachments()
+            .objectAtIndexedSubscript(0)
     };
-    texture.get_bytes(
-        pixels.as_mut_ptr() as *mut std::ffi::c_void,
-        bytes_per_row as u64,
-        region,
-        0,
-    );
-
-    // Convert BGRA to RGBA (swap B and R channels)
-    for chunk in pixels.chunks_exact_mut(4) {
-        chunk.swap(0, 2);
-    }
-
-    RgbaImage::from_raw(width, height, pixels).context("failed to create RgbaImage from pixel data")
+    color_attachment.setTexture(Some(texture));
+    color_attachment.setLoadAction(load);
+    color_attachment.setStoreAction(MTLStoreAction::Store);
+    color_attachment.setClearColor(TRANSPARENT);
+    command_buffer
+        .renderCommandEncoderWithDescriptor(&render_pass_descriptor)
+        .context("creating filter command encoder")
 }
 
 /// An offscreen target created the first time a frame needs it and released once it has gone
 /// `IDLE_RELEASE` without use.
 struct Scratch {
-    texture: metal::Texture,
+    texture: MetalTexture,
     used: Instant,
 }
 
@@ -2504,16 +2750,6 @@ impl FilterTargets {
     }
 }
 
-/// The textures paths are rasterized through, made for one drawable size.
-struct PathTargets {
-    size: Size<DevicePixels>,
-    intermediate: metal::Texture,
-    /// The multisampled target paths are rasterized into and resolved from. Memoryless on
-    /// Apple GPUs, so it only costs memory on Intel Macs.
-    msaa: Option<metal::Texture>,
-    used: Instant,
-}
-
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct BlurParams {
@@ -2551,13 +2787,14 @@ const _: () = {
     assert!(mem::offset_of!(MaskParams, pad) == 68);
 };
 
+/// Slots of the filter shaders. The backdrop pipelines draw inside a frame's passes, so their
+/// vertex slots start after the global ones, as every primitive's do.
 #[repr(C)]
 pub enum FilterInputIndex {
-    Vertices = 0,
-    Backdrops = 1,
-    ViewportSize = 2,
+    Backdrops = 2,
     Params = 3,
     Source = 4,
+    ViewportSize = 5,
 }
 
 fn mask_params(layer: LayerEffect, destination_clip: Bounds<ScaledPixels>) -> MaskParams {
@@ -2599,86 +2836,52 @@ enum FilterBlend {
     Punch,
 }
 
+/// Builds a filter pipeline. One drawn `in_frame` runs inside a pass of the frame, which has a
+/// depth attachment; the others run in blur passes, which have none.
 fn build_filter_pipeline_state(
-    device: &metal::DeviceRef,
-    library: &metal::LibraryRef,
+    device: &ProtocolObject<dyn MTLDevice>,
+    library: &ProtocolObject<dyn MTLLibrary>,
     label: &str,
     vertex_fn_name: &str,
     fragment_fn_name: &str,
-    pixel_format: metal::MTLPixelFormat,
     blend: FilterBlend,
-) -> metal::RenderPipelineState {
+    in_frame: bool,
+) -> Result<Retained<ProtocolObject<dyn MTLRenderPipelineState>>> {
     let vertex_fn = library
-        .get_function(vertex_fn_name, None)
-        .expect("error locating vertex function");
+        .newFunctionWithName(&NSString::from_str(vertex_fn_name))
+        .with_context(|| format!("locating vertex function {vertex_fn_name}"))?;
     let fragment_fn = library
-        .get_function(fragment_fn_name, None)
-        .expect("error locating fragment function");
+        .newFunctionWithName(&NSString::from_str(fragment_fn_name))
+        .with_context(|| format!("locating fragment function {fragment_fn_name}"))?;
 
-    let descriptor = metal::RenderPipelineDescriptor::new();
-    descriptor.set_label(label);
-    descriptor.set_vertex_function(Some(vertex_fn.as_ref()));
-    descriptor.set_fragment_function(Some(fragment_fn.as_ref()));
-    let color_attachment = descriptor.color_attachments().object_at(0).unwrap();
-    color_attachment.set_pixel_format(pixel_format);
-    color_attachment.set_blending_enabled(blend != FilterBlend::Replace);
+    let descriptor = MTLRenderPipelineDescriptor::new();
+    descriptor.setLabel(Some(&NSString::from_str(label)));
+    descriptor.setVertexFunction(Some(vertex_fn.as_ref()));
+    descriptor.setFragmentFunction(Some(fragment_fn.as_ref()));
+    // SAFETY: Index zero is within the pipeline's color attachment array.
+    let color_attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
+    color_attachment.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
+    color_attachment.setBlendingEnabled(blend != FilterBlend::Replace);
     if let Some((source, destination)) = match blend {
         FilterBlend::Replace => None,
-        FilterBlend::Over => Some((
-            metal::MTLBlendFactor::One,
-            metal::MTLBlendFactor::OneMinusSourceAlpha,
-        )),
-        FilterBlend::Add => Some((metal::MTLBlendFactor::One, metal::MTLBlendFactor::One)),
-        FilterBlend::Punch => Some((
-            metal::MTLBlendFactor::Zero,
-            metal::MTLBlendFactor::OneMinusSourceAlpha,
-        )),
+        FilterBlend::Over => Some((MTLBlendFactor::One, MTLBlendFactor::OneMinusSourceAlpha)),
+        FilterBlend::Add => Some((MTLBlendFactor::One, MTLBlendFactor::One)),
+        FilterBlend::Punch => Some((MTLBlendFactor::Zero, MTLBlendFactor::OneMinusSourceAlpha)),
     } {
-        color_attachment.set_rgb_blend_operation(metal::MTLBlendOperation::Add);
-        color_attachment.set_alpha_blend_operation(metal::MTLBlendOperation::Add);
-        color_attachment.set_source_rgb_blend_factor(source);
-        color_attachment.set_source_alpha_blend_factor(source);
-        color_attachment.set_destination_rgb_blend_factor(destination);
-        color_attachment.set_destination_alpha_blend_factor(destination);
+        color_attachment.setRgbBlendOperation(MTLBlendOperation::Add);
+        color_attachment.setAlphaBlendOperation(MTLBlendOperation::Add);
+        color_attachment.setSourceRGBBlendFactor(source);
+        color_attachment.setSourceAlphaBlendFactor(source);
+        color_attachment.setDestinationRGBBlendFactor(destination);
+        color_attachment.setDestinationAlphaBlendFactor(destination);
+    }
+    if in_frame {
+        descriptor.setDepthAttachmentPixelFormat(MTLPixelFormat::Depth32Float);
     }
 
     device
-        .new_render_pipeline_state(&descriptor)
-        .expect("could not create render pipeline state")
-}
-
-fn build_pipeline_state(
-    device: &metal::DeviceRef,
-    library: &metal::LibraryRef,
-    label: &str,
-    vertex_fn_name: &str,
-    fragment_fn_name: &str,
-    pixel_format: metal::MTLPixelFormat,
-) -> metal::RenderPipelineState {
-    let vertex_fn = library
-        .get_function(vertex_fn_name, None)
-        .expect("error locating vertex function");
-    let fragment_fn = library
-        .get_function(fragment_fn_name, None)
-        .expect("error locating fragment function");
-
-    let descriptor = metal::RenderPipelineDescriptor::new();
-    descriptor.set_label(label);
-    descriptor.set_vertex_function(Some(vertex_fn.as_ref()));
-    descriptor.set_fragment_function(Some(fragment_fn.as_ref()));
-    let color_attachment = descriptor.color_attachments().object_at(0).unwrap();
-    color_attachment.set_pixel_format(pixel_format);
-    color_attachment.set_blending_enabled(true);
-    color_attachment.set_rgb_blend_operation(metal::MTLBlendOperation::Add);
-    color_attachment.set_alpha_blend_operation(metal::MTLBlendOperation::Add);
-    color_attachment.set_source_rgb_blend_factor(metal::MTLBlendFactor::SourceAlpha);
-    color_attachment.set_source_alpha_blend_factor(metal::MTLBlendFactor::One);
-    color_attachment.set_destination_rgb_blend_factor(metal::MTLBlendFactor::OneMinusSourceAlpha);
-    color_attachment.set_destination_alpha_blend_factor(metal::MTLBlendFactor::OneMinusSourceAlpha);
-
-    device
-        .new_render_pipeline_state(&descriptor)
-        .expect("could not create render pipeline state")
+        .newRenderPipelineStateWithDescriptor_error(&descriptor)
+        .with_context(|| format!("creating {label} render pipeline"))
 }
 
 /// The globals the custom shader prelude reads, laid out as its `GpuiShaderGlobals`.
@@ -2690,140 +2893,88 @@ struct CustomShaderGlobals {
 }
 
 /// Translates a custom shader to MSL, compiles it and builds a pipeline that blends it the way
-/// quads are blended.
+/// quads are blended, for the frame's passes.
 fn build_custom_pipeline_state(
-    device: &metal::DeviceRef,
+    device: &ProtocolObject<dyn MTLDevice>,
     shader: ShaderId,
-    pixel_format: metal::MTLPixelFormat,
-) -> Result<metal::RenderPipelineState> {
+) -> Result<Retained<ProtocolObject<dyn MTLRenderPipelineState>>> {
     let program = gpui::shader_program(shader)
         .with_context(|| format!("custom shader {} was never registered", shader.0))?;
     let msl = program.to_msl()?;
     let library = device
-        .new_library_with_source(&msl.source, &metal::CompileOptions::new())
-        .map_err(|error| anyhow::anyhow!("custom shader `{}`: {error}", program.label))?;
+        .newLibraryWithSource_options_error(
+            &NSString::from_str(&msl.source),
+            Some(&objc2_metal::MTLCompileOptions::new()),
+        )
+        .with_context(|| format!("compiling custom shader `{}`", program.label))?;
     let function = |name: &str| {
         library
-            .get_function(name, None)
-            .map_err(|error| anyhow::anyhow!("custom shader `{}`: {error}", program.label))
+            .newFunctionWithName(&NSString::from_str(name))
+            .with_context(|| format!("custom shader `{}` has no function {name}", program.label))
     };
     let vertex_fn = function(&msl.vertex_entry)?;
     let fragment_fn = function(&msl.fragment_entry)?;
 
-    let descriptor = metal::RenderPipelineDescriptor::new();
-    descriptor.set_label(&program.label);
-    descriptor.set_vertex_function(Some(vertex_fn.as_ref()));
-    descriptor.set_fragment_function(Some(fragment_fn.as_ref()));
-    let color_attachment = descriptor.color_attachments().object_at(0).unwrap();
-    color_attachment.set_pixel_format(pixel_format);
-    color_attachment.set_blending_enabled(true);
-    color_attachment.set_rgb_blend_operation(metal::MTLBlendOperation::Add);
-    color_attachment.set_alpha_blend_operation(metal::MTLBlendOperation::Add);
-    color_attachment.set_source_rgb_blend_factor(metal::MTLBlendFactor::SourceAlpha);
-    color_attachment.set_source_alpha_blend_factor(metal::MTLBlendFactor::One);
-    color_attachment.set_destination_rgb_blend_factor(metal::MTLBlendFactor::OneMinusSourceAlpha);
-    color_attachment.set_destination_alpha_blend_factor(metal::MTLBlendFactor::OneMinusSourceAlpha);
+    let descriptor = MTLRenderPipelineDescriptor::new();
+    descriptor.setLabel(Some(&NSString::from_str(&program.label)));
+    descriptor.setVertexFunction(Some(vertex_fn.as_ref()));
+    descriptor.setFragmentFunction(Some(fragment_fn.as_ref()));
+    // SAFETY: Index zero is within the pipeline's color attachment array.
+    let color_attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
+    color_attachment.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
+    color_attachment.setBlendingEnabled(true);
+    color_attachment.setRgbBlendOperation(MTLBlendOperation::Add);
+    color_attachment.setAlphaBlendOperation(MTLBlendOperation::Add);
+    color_attachment.setSourceRGBBlendFactor(MTLBlendFactor::SourceAlpha);
+    color_attachment.setSourceAlphaBlendFactor(MTLBlendFactor::One);
+    color_attachment.setDestinationRGBBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
+    color_attachment.setDestinationAlphaBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
+    descriptor.setDepthAttachmentPixelFormat(MTLPixelFormat::Depth32Float);
 
     device
-        .new_render_pipeline_state(&descriptor)
-        .map_err(|error| anyhow::anyhow!("custom shader `{}`: {error}", program.label))
-}
-
-fn build_path_sprite_pipeline_state(
-    device: &metal::DeviceRef,
-    library: &metal::LibraryRef,
-    label: &str,
-    vertex_fn_name: &str,
-    fragment_fn_name: &str,
-    pixel_format: metal::MTLPixelFormat,
-) -> metal::RenderPipelineState {
-    let vertex_fn = library
-        .get_function(vertex_fn_name, None)
-        .expect("error locating vertex function");
-    let fragment_fn = library
-        .get_function(fragment_fn_name, None)
-        .expect("error locating fragment function");
-
-    let descriptor = metal::RenderPipelineDescriptor::new();
-    descriptor.set_label(label);
-    descriptor.set_vertex_function(Some(vertex_fn.as_ref()));
-    descriptor.set_fragment_function(Some(fragment_fn.as_ref()));
-    let color_attachment = descriptor.color_attachments().object_at(0).unwrap();
-    color_attachment.set_pixel_format(pixel_format);
-    color_attachment.set_blending_enabled(true);
-    color_attachment.set_rgb_blend_operation(metal::MTLBlendOperation::Add);
-    color_attachment.set_alpha_blend_operation(metal::MTLBlendOperation::Add);
-    color_attachment.set_source_rgb_blend_factor(metal::MTLBlendFactor::One);
-    color_attachment.set_source_alpha_blend_factor(metal::MTLBlendFactor::One);
-    color_attachment.set_destination_rgb_blend_factor(metal::MTLBlendFactor::OneMinusSourceAlpha);
-    color_attachment.set_destination_alpha_blend_factor(metal::MTLBlendFactor::OneMinusSourceAlpha);
-
-    device
-        .new_render_pipeline_state(&descriptor)
-        .expect("could not create render pipeline state")
-}
-
-fn build_path_rasterization_pipeline_state(
-    device: &metal::DeviceRef,
-    library: &metal::LibraryRef,
-    label: &str,
-    vertex_fn_name: &str,
-    fragment_fn_name: &str,
-    pixel_format: metal::MTLPixelFormat,
-    path_sample_count: u32,
-) -> metal::RenderPipelineState {
-    let vertex_fn = library
-        .get_function(vertex_fn_name, None)
-        .expect("error locating vertex function");
-    let fragment_fn = library
-        .get_function(fragment_fn_name, None)
-        .expect("error locating fragment function");
-
-    let descriptor = metal::RenderPipelineDescriptor::new();
-    descriptor.set_label(label);
-    descriptor.set_vertex_function(Some(vertex_fn.as_ref()));
-    descriptor.set_fragment_function(Some(fragment_fn.as_ref()));
-    if path_sample_count > 1 {
-        descriptor.set_raster_sample_count(path_sample_count as _);
-        descriptor.set_alpha_to_coverage_enabled(false);
-    }
-    let color_attachment = descriptor.color_attachments().object_at(0).unwrap();
-    color_attachment.set_pixel_format(pixel_format);
-    color_attachment.set_blending_enabled(true);
-    color_attachment.set_rgb_blend_operation(metal::MTLBlendOperation::Add);
-    color_attachment.set_alpha_blend_operation(metal::MTLBlendOperation::Add);
-    color_attachment.set_source_rgb_blend_factor(metal::MTLBlendFactor::One);
-    color_attachment.set_source_alpha_blend_factor(metal::MTLBlendFactor::One);
-    color_attachment.set_destination_rgb_blend_factor(metal::MTLBlendFactor::OneMinusSourceAlpha);
-    color_attachment.set_destination_alpha_blend_factor(metal::MTLBlendFactor::OneMinusSourceAlpha);
-
-    device
-        .new_render_pipeline_state(&descriptor)
-        .expect("could not create render pipeline state")
+        .newRenderPipelineStateWithDescriptor_error(&descriptor)
+        .with_context(|| format!("creating custom shader `{}` pipeline", program.label))
 }
 
 #[derive(Clone)]
-struct InstanceBinding {
-    buffer: metal::Buffer,
-    offset: usize,
+pub(crate) struct InstanceBinding {
+    pub(crate) buffer: Retained<ProtocolObject<dyn MTLBuffer>>,
+    pub(crate) offset: usize,
 }
 
-struct InstanceBindings {
+pub(crate) struct InstanceBindings {
     backdrops: InstanceBinding,
     quads: InstanceBinding,
     shaders: InstanceBinding,
+    path_tiles: InstanceBinding,
+    path_curves: InstanceBinding,
+    path_paints: InstanceBinding,
     shadows: InstanceBinding,
     underlines: InstanceBinding,
     monochrome_sprites: InstanceBinding,
-    polychrome_sprites: InstanceBinding,
+    pub(crate) polychrome_sprites: InstanceBinding,
     surfaces: InstanceBinding,
+    native_views: InstanceBinding,
 }
 
-fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<InstanceBindings> {
+// Shared by fast layer tiles and clipped child scenes.
+pub(crate) fn write_instances(
+    scene: &Scene,
+    writer: &mut InstanceBufferWriter,
+) -> Result<InstanceBindings> {
+    let mut path_paints = Vec::with_capacity(scene.paths.len());
+    let mut path_curves = Vec::new();
+    let mut path_tiles = Vec::new();
+    for path in &scene.paths {
+        path.append_to(&mut path_paints, &mut path_curves, &mut path_tiles);
+    }
     Ok(InstanceBindings {
         backdrops: writer.write(&scene.backdrops)?,
         quads: writer.write(&scene.quads)?,
         shaders: writer.write(&scene.shaders)?,
+        path_tiles: writer.write(&path_tiles)?,
+        path_curves: writer.write(&path_curves)?,
+        path_paints: writer.write(&path_paints)?,
         shadows: writer.write(&scene.shadows)?,
         underlines: writer.write(&scene.underlines)?,
         monochrome_sprites: writer.write(&scene.monochrome_sprites)?,
@@ -2832,11 +2983,17 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
             bounds: surface.bounds,
             content_mask: surface.content_mask,
         }))?,
+        native_views: writer.write_iter(scene.native_views.iter().map(|native_view| {
+            SurfaceBounds {
+                bounds: native_view.bounds,
+                content_mask: native_view.content_mask,
+            }
+        }))?,
     })
 }
 
-struct InstanceBufferWriter {
-    device: metal::Device,
+pub(crate) struct InstanceBufferWriter {
+    device: Retained<ProtocolObject<dyn MTLDevice>>,
     pool: Arc<Mutex<InstanceBufferPool>>,
     unified_memory: bool,
     filled: Vec<(InstanceBuffer, usize)>,
@@ -2845,20 +3002,20 @@ struct InstanceBufferWriter {
 }
 
 impl InstanceBufferWriter {
-    fn new(
-        device: &metal::Device,
+    pub(crate) fn new(
+        device: &ProtocolObject<dyn MTLDevice>,
         pool: &Arc<Mutex<InstanceBufferPool>>,
         unified_memory: bool,
-    ) -> Self {
-        let current = pool.lock().acquire(device, unified_memory);
-        Self {
-            device: device.clone(),
+    ) -> Result<Self> {
+        let current = pool.lock().acquire(device, unified_memory)?;
+        Ok(Self {
+            device: device.retain(),
             pool: pool.clone(),
             unified_memory,
             filled: Vec::new(),
             current,
             offset: 0,
-        }
+        })
     }
 
     fn allocate<T>(&mut self, count: usize) -> Result<(InstanceBinding, &mut [MaybeUninit<T>])> {
@@ -2874,17 +3031,32 @@ impl InstanceBufferWriter {
             buffer: self.current.metal_buffer.clone(),
             offset,
         };
-        // Safety: the reservation lies within a buffer this frame owns
-        // exclusively, and never overlaps one handed out earlier.
+        // SAFETY: The aligned reservation lies within this frame's exclusively owned buffer and does not overlap prior writes.
         let values = unsafe {
-            let start = (self.current.metal_buffer.contents() as *mut u8).add(offset);
+            let start = self
+                .current
+                .metal_buffer
+                .contents()
+                .as_ptr()
+                .cast::<u8>()
+                .add(offset);
             slice::from_raw_parts_mut(start.cast::<MaybeUninit<T>>(), count)
         };
         Ok((binding, values))
     }
 
+    /// The bytes written so far this frame, across every buffer it has filled.
+    fn written(&self) -> usize {
+        self.filled
+            .iter()
+            .map(|(_, written)| written)
+            .sum::<usize>()
+            + self.offset
+    }
+
     fn write<T>(&mut self, values: &[T]) -> Result<InstanceBinding> {
         let (binding, destination) = self.allocate::<T>(values.len())?;
+        // SAFETY: The disjoint source and destination hold the same number of T values, and the destination stays MaybeUninit.
         unsafe {
             ptr::copy_nonoverlapping(
                 values.as_ptr(),
@@ -2923,7 +3095,7 @@ impl InstanceBufferWriter {
             log::info!("increased instance buffer size to {buffer_size}");
             pool.reset(buffer_size);
         }
-        let buffer = pool.acquire(&self.device, self.unified_memory);
+        let buffer = pool.acquire(&self.device, self.unified_memory)?;
         drop(pool);
 
         let filled = mem::replace(&mut self.current, buffer);
@@ -2932,7 +3104,7 @@ impl InstanceBufferWriter {
         Ok(())
     }
 
-    fn finish(self) -> InstanceBuffer {
+    pub(crate) fn finish(self) -> InstanceBuffer {
         let Self {
             unified_memory,
             filled,
@@ -2946,15 +3118,15 @@ impl InstanceBufferWriter {
                 if *written == 0 {
                     continue;
                 }
-                buffer.metal_buffer.did_modify_range(NSRange {
+                buffer.metal_buffer.didModifyRange(NSRange {
                     location: 0,
-                    length: *written as NSUInteger,
+                    length: *written,
                 });
             }
             if offset > 0 {
-                current.metal_buffer.did_modify_range(NSRange {
+                current.metal_buffer.didModifyRange(NSRange {
                     location: 0,
-                    length: offset as NSUInteger,
+                    length: offset,
                 });
             }
         }
@@ -2966,56 +3138,51 @@ impl InstanceBufferWriter {
     }
 }
 
+/// Vertex buffer slots bound once per render pass and shared by every
+/// pipeline. Each primitive's own slots start after these.
+#[repr(C)]
+enum GlobalInputIndex {
+    ViewportSize = 0,
+    DepthScale = 1,
+}
+
 #[repr(C)]
 enum ShadowInputIndex {
-    Vertices = 0,
-    Shadows = 1,
-    ViewportSize = 2,
+    Shadows = 2,
 }
 
 #[repr(C)]
 enum QuadInputIndex {
-    Vertices = 0,
-    Quads = 1,
-    ViewportSize = 2,
+    Quads = 2,
+    QuadCount = 3,
 }
 
 #[repr(C)]
 enum UnderlineInputIndex {
-    Vertices = 0,
-    Underlines = 1,
-    ViewportSize = 2,
+    Underlines = 2,
 }
 
 #[repr(C)]
-enum SpriteInputIndex {
-    Vertices = 0,
-    Sprites = 1,
-    ViewportSize = 2,
+// Shared by atlas sprites and fast layer tile sprites.
+pub(crate) enum SpriteInputIndex {
+    Sprites = 2,
     AtlasTextureSize = 3,
     AtlasTexture = 4,
 }
 
 #[repr(C)]
 enum SurfaceInputIndex {
-    Vertices = 0,
-    Surfaces = 1,
-    ViewportSize = 2,
+    Surfaces = 2,
     TextureSize = 3,
     YTexture = 4,
     CbCrTexture = 5,
 }
 
 #[repr(C)]
-enum PathRasterizationInputIndex {
-    Vertices = 0,
-    ViewportSize = 1,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-#[repr(C)]
-pub struct PathSprite {
-    pub bounds: Bounds<ScaledPixels>,
+enum PathTileInputIndex {
+    Tiles = 2,
+    Curves = 3,
+    Paints = 4,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -3028,14 +3195,58 @@ pub struct SurfaceBounds {
 #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
 pub struct MetalHeadlessRenderer {
     renderer: MetalRenderer,
+    /// Frames submitted by `render_scene` whose GPU time hasn't been read yet,
+    /// in submission order.
+    #[cfg(feature = "bench-support")]
+    pending_frames: VecDeque<Retained<ProtocolObject<dyn MTLCommandBuffer>>>,
+    #[cfg(feature = "bench-support")]
+    gpu_frame_times: Vec<std::time::Duration>,
+}
+
+#[cfg(feature = "bench-support")]
+impl MetalHeadlessRenderer {
+    /// Reads the GPU time of each pending frame that has finished, so the
+    /// pending queue doesn't keep growing across a long measurement.
+    fn collect_completed_frames(&mut self) -> Result<()> {
+        while let Some(command_buffer) = self.pending_frames.front() {
+            match command_buffer.status() {
+                MTLCommandBufferStatus::Completed => {
+                    let start = command_buffer.GPUStartTime();
+                    let end = command_buffer.GPUEndTime();
+                    // Metal leaves GPUStartTime at 0.0 when GPU timing data is unavailable.
+                    if start > 0.0 && end >= start {
+                        self.gpu_frame_times
+                            .push(std::time::Duration::from_secs_f64(end - start));
+                    }
+                }
+                MTLCommandBufferStatus::Error => {
+                    let error = command_buffer
+                        .error()
+                        .map(|error| error.to_string())
+                        .unwrap_or_default();
+                    self.pending_frames.pop_front();
+                    anyhow::bail!("Metal command buffer failed: {error}");
+                }
+                _ => break,
+            }
+            self.pending_frames.pop_front();
+        }
+        Ok(())
+    }
 }
 
 #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
 impl MetalHeadlessRenderer {
-    pub fn new() -> Self {
+    pub fn new() -> Result<Self> {
         let instance_buffer_pool = Arc::new(Mutex::new(InstanceBufferPool::default()));
-        let renderer = MetalRenderer::new_headless(instance_buffer_pool);
-        Self { renderer }
+        let renderer = MetalRenderer::new_headless(instance_buffer_pool)?;
+        Ok(Self {
+            renderer,
+            #[cfg(feature = "bench-support")]
+            pending_frames: VecDeque::new(),
+            #[cfg(feature = "bench-support")]
+            gpu_frame_times: Vec::new(),
+        })
     }
 }
 
@@ -3050,17 +3261,38 @@ impl gpui::PlatformHeadlessRenderer for MetalHeadlessRenderer {
     }
 
     fn render_scene(&mut self, scene: &Scene, size: Size<DevicePixels>) -> anyhow::Result<()> {
-        self.renderer.render_scene(scene, size)
+        let command_buffer = self.renderer.render_scene(scene, size)?;
+        #[cfg(feature = "bench-support")]
+        {
+            self.pending_frames.push_back(command_buffer);
+            self.collect_completed_frames()?;
+        }
+        #[cfg(not(feature = "bench-support"))]
+        drop(command_buffer);
+        Ok(())
     }
 
     fn sprite_atlas(&self) -> Arc<dyn gpui::PlatformAtlas> {
         self.renderer.sprite_atlas().clone()
+    }
+
+    #[cfg(feature = "bench-support")]
+    fn take_gpu_stats(&mut self) -> Result<gpui::GpuStats> {
+        for command_buffer in &self.pending_frames {
+            command_buffer.waitUntilCompleted();
+        }
+        self.collect_completed_frames()?;
+        Ok(gpui::GpuStats {
+            frame_times: mem::take(&mut self.gpu_frame_times),
+            ..Default::default()
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::Point;
     use objc2_core_foundation::{CFDictionary, CFType};
     use objc2_core_video::{
         CVPixelBufferCreate, CVPixelBufferGetBaseAddressOfPlane,
@@ -3068,10 +3300,50 @@ mod tests {
         CVPixelBufferUnlockBaseAddress, kCVPixelBufferIOSurfacePropertiesKey,
     };
 
+    #[cfg(feature = "bench-support")]
+    #[test]
+    fn headless_renderer_times_each_rendered_frame_on_the_gpu() -> Result<()> {
+        use gpui::PlatformHeadlessRenderer as _;
+
+        let bounds = Bounds {
+            origin: Point::default(),
+            size: size(ScaledPixels(32.0), ScaledPixels(32.0)),
+        };
+        let mut scene = Scene::default();
+        scene.insert_primitive(gpui::Quad {
+            bounds,
+            content_mask: ContentMask { bounds },
+            background: gpui::red().into(),
+            ..Default::default()
+        });
+        scene.finish();
+
+        let mut renderer = MetalHeadlessRenderer::new()?;
+        for _ in 0..3 {
+            renderer.render_scene(&scene, size(DevicePixels(32), DevicePixels(32)))?;
+        }
+        renderer.render_scene_to_image(&scene, size(DevicePixels(32), DevicePixels(32)))?;
+
+        assert_eq!(renderer.take_gpu_stats()?.frame_times.len(), 3);
+        assert!(renderer.take_gpu_stats()?.frame_times.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn render_to_image_rejects_zero_sized_layer() -> Result<()> {
+        let mut renderer = MetalRenderer::new(Default::default(), false, false)?;
+        for (width, height) in [(0, 0), (0, 64), (64, 0)] {
+            renderer.update_drawable_size(size(DevicePixels(width), DevicePixels(height)));
+            assert!(renderer.render_to_image(&Scene::default()).is_err());
+        }
+        Ok(())
+    }
+
     #[test]
     fn render_core_video_surface() {
+        let surface_properties_key = unsafe { kCVPixelBufferIOSurfacePropertiesKey };
         let attributes = CFDictionary::from_slices(
-            &[unsafe { kCVPixelBufferIOSurfacePropertiesKey }],
+            &[surface_properties_key],
             &[&*CFDictionary::<CFType, CFType>::empty()],
         );
         let mut image_buffer = ptr::null_mut();
@@ -3088,8 +3360,8 @@ mod tests {
             },
             kCVReturnSuccess
         );
-        let image_buffer =
-            unsafe { CFRetained::from_raw(ptr::NonNull::new(image_buffer).unwrap()) };
+        let image_buffer = ptr::NonNull::new(image_buffer).unwrap();
+        let image_buffer = unsafe { CFRetained::from_raw(image_buffer) };
         unsafe {
             assert_eq!(
                 CVPixelBufferLockBaseAddress(&image_buffer, CVPixelBufferLockFlags::empty()),
@@ -3121,7 +3393,9 @@ mod tests {
         drop(image_buffer);
         scene.finish();
 
-        let mut renderer = MetalRenderer::new_headless(Arc::new(Mutex::new(Default::default())));
+        let mut renderer =
+            MetalRenderer::new_headless(Arc::new(Mutex::new(InstanceBufferPool::default())))
+                .unwrap();
         let image = renderer
             .render_scene_to_image(&scene, size(DevicePixels(16), DevicePixels(16)))
             .unwrap();
@@ -3131,6 +3405,42 @@ mod tests {
             assert!(blue.abs_diff(128) <= 2);
             assert_eq!(*alpha, 255);
         }
+
+        let descriptor = MTLTextureDescriptor::new();
+        unsafe {
+            descriptor.setWidth(16);
+            descriptor.setHeight(16);
+        }
+        descriptor.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
+        descriptor.setUsage(MTLTextureUsage::RenderTarget);
+        let uses_shared_storage = cfg!(target_os = "ios") || renderer.is_apple_gpu;
+        descriptor.setStorageMode(if uses_shared_storage {
+            MTLStorageMode::Shared
+        } else {
+            MTLStorageMode::Managed
+        });
+        let target_texture = renderer
+            .device
+            .newTextureWithDescriptor(&descriptor)
+            .unwrap();
+        let command_buffer = renderer
+            .render_frame(
+                &scene,
+                &target_texture,
+                size(DevicePixels(16), DevicePixels(16)),
+            )
+            .unwrap();
+        if !uses_shared_storage {
+            let blit = command_buffer.blitCommandEncoder().unwrap();
+            blit.synchronizeResource(ProtocolObject::from_ref(&*target_texture));
+            blit.endEncoding();
+        }
+        drop(scene);
+        drop(renderer);
+        command_buffer.commit();
+        command_buffer.waitUntilCompleted();
+        assert_eq!(command_buffer.status(), MTLCommandBufferStatus::Completed);
+        assert_eq!(read_texture_to_image(&target_texture).unwrap(), image);
     }
 }
 
@@ -3142,7 +3452,7 @@ mod backdrop_fixture;
 #[test]
 fn nested_backdrops_sample_ancestor_layers() -> anyhow::Result<()> {
     use gpui::PlatformHeadlessRenderer as _;
-    let mut renderer = MetalHeadlessRenderer::new();
+    let mut renderer = MetalHeadlessRenderer::new()?;
     for blur in [3., 12.] {
         for depth in [0, 1, 2] {
             for inside in [false, true] {

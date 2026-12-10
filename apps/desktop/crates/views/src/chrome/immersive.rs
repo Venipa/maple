@@ -11,8 +11,8 @@ use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, Context, DispatchPhase, Div, Entity, MouseDownEvent, MouseExitEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, ScrollWheelEvent, SharedString,
-    SpringState, Task, Window, canvas, div, px,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, ScrollEvent, SharedString, SpringState,
+    Task, Window, canvas, div, px,
 };
 use i18n::t;
 use input::ToggleImmersive;
@@ -663,16 +663,13 @@ impl Render for ImmersiveStage {
                         let scrolling = stage.clone();
                         // A trackpad reports fingers that only touch it as a scroll that moves
                         // nothing.
-                        window.on_mouse_event(
-                            move |event: &ScrollWheelEvent, phase, window, cx| {
-                                if phase == DispatchPhase::Bubble
-                                    && event.delta.pixel_delta(window.line_height())
-                                        != Point::default()
-                                {
-                                    scrolling.update(cx, |this, cx| this.poke(cx));
-                                }
-                            },
-                        );
+                        window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                            if phase == DispatchPhase::Bubble
+                                && event.delta.pixel_delta(window.line_height()) != Point::default()
+                            {
+                                scrolling.update(cx, |this, cx| this.poke(cx));
+                            }
+                        });
                         let leaving = stage;
                         window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
                             if phase == DispatchPhase::Bubble {

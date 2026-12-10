@@ -11,7 +11,7 @@
 //! DirectX translate it with naga, which is also what validates it at registration.
 
 use crate::{Hsla, Rgba, SharedString};
-use collections::FxHashMap;
+use gpui_util::collections::FxHashMap;
 use parking_lot::RwLock;
 use std::{
     hash::{Hash, Hasher},
@@ -376,13 +376,15 @@ pub struct HlslShader {
 
 #[cfg(any(target_os = "windows", test))]
 impl HlslShader {
-    /// The constant buffer register the globals are read from.
-    pub const GLOBALS_REGISTER: u32 = 2;
+    /// The constant buffer register the globals are read from. Past `b0`–`b2`, which the built
+    /// in shaders use (`b2`: the rounded clip flags).
+    pub const GLOBALS_REGISTER: u32 = 4;
     /// The constant buffer register naga reads the batch's first vertex and instance from, as
     /// `int first_vertex, first_instance` followed by a word of padding.
     pub const CONSTANTS_REGISTER: u32 = 3;
-    /// The texture register the raw instance buffer is read from.
-    pub const INSTANCES_REGISTER: u32 = 2;
+    /// The texture register the raw instance buffer is read from. Past `t0`–`t3`, which the
+    /// built in shaders use (`t2`/`t3`: the path tile buffers).
+    pub const INSTANCES_REGISTER: u32 = 4;
 }
 
 /// Rewrites the `ConstantBuffer<T>` declarations naga emits, which need shader model 5.1, as
@@ -459,7 +461,7 @@ struct Registry {
 impl Registry {
     fn register(&self, source: ShaderSource) -> Result<ShaderId, ShaderError> {
         let key = {
-            let mut hasher = collections::FxHasher::default();
+            let mut hasher = gpui_util::collections::FxHasher::default();
             source.wgsl.hash(&mut hasher);
             hasher.finish()
         };
@@ -560,8 +562,9 @@ mod tests {
         let hlsl = program.to_hlsl().unwrap();
         assert!(hlsl.source.contains(&hlsl.vertex_entry));
         assert!(hlsl.source.contains(&hlsl.fragment_entry));
-        assert!(hlsl.source.contains("register(t2)"));
+        assert!(hlsl.source.contains("register(t4)"));
         assert!(hlsl.source.contains("register(b3)"));
+        assert!(hlsl.source.contains("register(b4)"));
         assert!(!hlsl.source.contains("ConstantBuffer<"));
         if let Ok(path) = std::env::var("GPUI_DUMP_SHADER_TRANSLATIONS") {
             std::fs::write(format!("{path}.hlsl"), &hlsl.source).unwrap();

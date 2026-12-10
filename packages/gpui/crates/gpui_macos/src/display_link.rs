@@ -1,4 +1,8 @@
-//! Frame pacing for macOS windows, built on `CVDisplayLink`.
+//! Frame pacing for macOS windows.
+//!
+//! On macOS 14 and later a window is paced by its view's `CADisplayLink`
+//! ([`gpui_apple::display_link::DisplayLink`]). Earlier systems use the shared
+//! `CVDisplayLink` registry described below ([`WindowFrameSource`]).
 //!
 //! CVDisplayLink has no safe teardown: `CVDisplayLinkStop` merely flags the
 //! link's io thread to exit "soon" and returns immediately, and there is no
@@ -50,6 +54,7 @@
 //! is a std implementation detail, not a guarantee; if it changes, the cost
 //! is added latency under contention, not incorrectness.)
 
+use crate::main_thread_marker;
 use anyhow::Result;
 use core_graphics::display::CGDirectDisplayID;
 use dispatch2::{
@@ -112,17 +117,11 @@ fn lock_registry() -> MutexGuard<'static, Registry> {
 }
 
 fn debug_assert_main_thread() {
-    #[cfg(debug_assertions)]
-    {
-        use objc::{class, msg_send, sel, sel_impl};
-        let is_main_thread: objc::runtime::BOOL =
-            unsafe { msg_send![class!(NSThread), isMainThread] };
-        debug_assert!(
-            is_main_thread == objc::runtime::YES,
-            "display link registry mutations must happen on the main thread; \
-             the registry's lock ordering and state consistency depend on it"
-        );
-    }
+    debug_assert!(
+        main_thread_marker().is_some(),
+        "display link registry mutations must happen on the main thread; \
+         the registry's lock ordering and state consistency depend on it"
+    );
 }
 
 unsafe extern "C" fn display_link_output_callback(
@@ -333,18 +332,16 @@ impl WindowFrameSource {
         Ok(())
     }
 
-    pub fn is_running(&self) -> bool {
-        self.registration.is_some()
+    pub fn debug_state(&self) -> serde_json::Value {
+        serde_json::json!({
+            "kind": "CVDisplayLink",
+            "attached": self.registration.is_some(),
+            "display_id": self.registration.map(|(display_id, _)| display_id),
+        })
     }
 
     pub fn take_signal(&self) -> Option<(Instant, FrameRequestSource)> {
         self.signal.take()
-    }
-
-    /// Returns a handle that asks for a frame from any thread, the way a vsync tick does. Asking
-    /// after the source is gone does nothing.
-    pub fn waker(&self) -> FrameWaker {
-        FrameWaker(self.frame_requests.clone())
     }
 
     pub fn stop(&mut self) {
@@ -352,20 +349,6 @@ impl WindowFrameSource {
             unsubscribe(display_id, subscriber_id);
         }
         self.signal.take();
-    }
-}
-
-/// Asks a window for a frame from any thread. See [`WindowFrameSource::waker`].
-pub struct FrameWaker(DispatchRetained<DispatchSource>);
-
-// SAFETY: dispatch sources are thread safe, and `dispatch_source_merge_data` may be called from
-// any thread. A cancelled source drops the merge.
-unsafe impl Send for FrameWaker {}
-unsafe impl Sync for FrameWaker {}
-
-impl FrameWaker {
-    pub fn wake(&self) {
-        self.0.merge_data(1);
     }
 }
 

@@ -472,6 +472,8 @@ pub fn apply(stillness: Stillness, pace: Pace, cx: &mut App) {
         Some(still) => cx.set_reduce_motion(still),
         None => system::settle(cx, generation),
     }
+    // PACE is a static, invisible to retained views; redraw them from scratch.
+    cx.refresh_windows();
 }
 
 pub fn animates(cx: &App) -> bool {

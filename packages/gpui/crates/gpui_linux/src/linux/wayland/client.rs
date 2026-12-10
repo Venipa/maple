@@ -17,10 +17,8 @@ use calloop::{
     ping::Ping,
     timer::{TimeoutAction, Timer},
 };
-use calloop_wayland_source::WaylandSource;
-use collections::HashMap;
 use filedescriptor::Pipe;
-use gpui_util::ResultExt as _;
+use gpui_util::{ResultExt as _, collections::FxHashMap};
 use http_client::Url;
 use smallvec::SmallVec;
 use wayland_backend::client::ObjectId;
@@ -95,7 +93,7 @@ use crate::linux::{
     wayland::{
         clipboard::{Clipboard, DataOffer, FILE_LIST_MIME_TYPE, TEXT_MIME_TYPES},
         cursor::Cursor,
-        serial::{Serial, SerialKind, SerialTracker},
+        serial::{ActivationContext, Serial, SerialKind, SerialTracker},
         to_shape,
         window::WaylandWindow,
     },
@@ -107,8 +105,8 @@ use gpui::{
     KeyUpEvent, Keystroke, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent,
     MouseExitEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection, Pixels, PlatformDisplay,
     PlatformFrameSignal, PlatformInput, PlatformKeyboardLayout, PlatformWindow, Point, ScrollDelta,
-    ScrollWheelEvent, SharedString, Size, TouchPhase, WindowButtonLayout, WindowKind, WindowParams,
-    point, px, size,
+    ScrollEvent, ScrollSource, SharedString, Size, TouchPhase, WindowButtonLayout, WindowKind,
+    WindowParams, point, px, size,
 };
 use gpui_wgpu::{CompositorGpuHint, GpuContext};
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{
@@ -244,6 +242,7 @@ pub struct Globals {
     pub qh: QueueHandle<WaylandClientStatePtr>,
     pub activation: Option<xdg_activation_v1::XdgActivationV1>,
     pub compositor: wl_compositor::WlCompositor,
+    pub fast_subcompositor: Option<wayland_client::protocol::wl_subcompositor::WlSubcompositor>,
     pub cursor_shape_manager: Option<wp_cursor_shape_manager_v1::WpCursorShapeManagerV1>,
     pub data_device_manager: Option<wl_data_device_manager::WlDataDeviceManager>,
     pub primary_selection_manager:
@@ -258,10 +257,10 @@ pub struct Globals {
     pub layer_shell: Option<zwlr_layer_shell_v1::ZwlrLayerShellV1>,
     /// KDE's own blur manager. KWin adds and removes this global as its blur effect is switched
     /// on and off, so the registry handler swaps it while the app runs.
-    pub blur_manager: Rc<RefCell<Option<org_kde_kwin_blur_manager::OrgKdeKwinBlurManager>>>,
-    pub background_effect_manager:
+    pub kde_blur_manager: Rc<RefCell<Option<org_kde_kwin_blur_manager::OrgKdeKwinBlurManager>>>,
+    pub background_effects_manager:
         Option<ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1>,
-    /// Whether `background_effect_manager` last reported that it can blur. The capability
+    /// Whether `background_effects_manager` last reported that it can blur. The capability
     /// arrives as an event some time after binding and can change while the app runs.
     pub background_blur: Rc<Cell<bool>>,
     pub text_input_manager: Option<zwp_text_input_manager_v3::ZwpTextInputManagerV3>,
@@ -310,11 +309,12 @@ impl Globals {
                 .bind(&qh, 1..=6, ())
                 .context("Wayland compositor does not provide xdg_wm_base")?,
             viewporter: globals.bind(&qh, 1..=1, ()).ok(),
+            fast_subcompositor: globals.bind(&qh, 1..=1, ()).ok(),
             fractional_scale_manager: globals.bind(&qh, 1..=1, ()).ok(),
             decoration_manager: globals.bind(&qh, 1..=1, ()).ok(),
             layer_shell: globals.bind(&qh, 1..=5, ()).ok(),
-            blur_manager: Rc::new(RefCell::new(globals.bind(&qh, 1..=1, ()).ok())),
-            background_effect_manager: globals.bind(&qh, 1..=1, ()).ok(),
+            kde_blur_manager: Rc::new(RefCell::new(globals.bind(&qh, 1..=1, ()).ok())),
+            background_effects_manager: globals.bind(&qh, 1..=1, ()).ok(),
             background_blur: Rc::default(),
             text_input_manager: globals.bind(&qh, 1..=1, ()).ok(),
             gesture_manager: globals.bind(&qh, 1..=3, ()).ok(),
@@ -382,15 +382,16 @@ pub(crate) struct WaylandClientState {
     composing: bool,
     last_ime_cursor_rectangle: Option<ImeCursorRectangle>,
     // Surface to Window mapping
-    windows: HashMap<ObjectId, WaylandWindowStatePtr>,
+    windows: FxHashMap<ObjectId, WaylandWindowStatePtr>,
+    pub(crate) fast_composition_input_surfaces: crate::fast::composition::wayland::InputSurfaces,
     // Output to scale mapping
-    outputs: HashMap<ObjectId, Output>,
+    outputs: FxHashMap<ObjectId, Output>,
     // Kept after each `done`, since outputs only resend the properties that
     // changed before the next one.
-    in_progress_outputs: HashMap<ObjectId, InProgressOutput>,
-    wl_outputs: HashMap<ObjectId, wl_output::WlOutput>,
+    in_progress_outputs: FxHashMap<ObjectId, InProgressOutput>,
+    wl_outputs: FxHashMap<ObjectId, wl_output::WlOutput>,
     // Registry global names of the outputs, for `global_remove`.
-    output_globals: HashMap<u32, ObjectId>,
+    output_globals: FxHashMap<u32, ObjectId>,
     // Registry global name of KDE's blur manager, for `global_remove`.
     blur_manager_global: Option<u32>,
     keyboard_layout: LinuxKeyboardLayout,
@@ -425,7 +426,6 @@ pub(crate) struct WaylandClientState {
     data_offers: Vec<DataOffer<WlDataOffer>>,
     primary_data_offer: Option<DataOffer<ZwpPrimarySelectionOfferV1>>,
     cursor: Cursor,
-    pending_activation: Option<PendingActivation>,
     startup_activation_token: Option<String>,
     /// The environment this connection was made in, without its activation token.
     graphical_environment: GraphicalEnvironment,
@@ -691,6 +691,14 @@ impl WaylandClientStatePtr {
         self.0.upgrade().unwrap().borrow().serial_tracker.get(kind)
     }
 
+    pub fn activation_context(&self) -> Option<ActivationContext> {
+        self.0
+            .upgrade()?
+            .borrow()
+            .serial_tracker
+            .activation_context()
+    }
+
     pub fn start_external_drag(
         &self,
         surface: &wl_surface::WlSurface,
@@ -729,11 +737,6 @@ impl WaylandClientStatePtr {
             window,
         });
         true
-    }
-
-    pub fn set_pending_activation(&self, window: ObjectId) {
-        self.0.upgrade().unwrap().borrow_mut().pending_activation =
-            Some(PendingActivation::Window(window));
     }
 
     pub fn enable_ime(&self) {
@@ -832,6 +835,7 @@ impl WaylandClientStatePtr {
         let client = self.get_client();
         let mut state = client.borrow_mut();
         let closed_window = state.windows.remove(surface_id).unwrap();
+        crate::fast::composition::wayland::forget_input_surfaces(&mut state, &closed_window);
         if let Some(window) = state.mouse_focused_window.take()
             && !window.ptr_eq(&closed_window)
         {
@@ -1027,11 +1031,10 @@ impl WaylandConnection {
 
         let mut seat: Option<wl_seat::WlSeat> = None;
         #[allow(clippy::mutable_key_type)]
-        let mut in_progress_outputs = HashMap::default();
+        let mut in_progress_outputs = FxHashMap::default();
         #[allow(clippy::mutable_key_type)]
-        let mut wl_outputs: HashMap<ObjectId, wl_output::WlOutput> = HashMap::default();
-        #[allow(clippy::mutable_key_type)]
-        let mut output_globals: HashMap<u32, ObjectId> = HashMap::default();
+        let mut wl_outputs: FxHashMap<ObjectId, wl_output::WlOutput> = FxHashMap::default();
+        let mut output_globals: FxHashMap<u32, ObjectId> = FxHashMap::default();
         let mut blur_manager_global = None;
         globals.contents().with_list(|list| -> anyhow::Result<()> {
             for global in list {
@@ -1109,12 +1112,14 @@ impl WaylandConnection {
             ime_pre_edit: None,
             composing: false,
             last_ime_cursor_rectangle: None,
-            outputs: HashMap::default(),
+            outputs: FxHashMap::default(),
             in_progress_outputs,
             output_globals,
             blur_manager_global,
             wl_outputs,
-            windows: HashMap::default(),
+            windows: FxHashMap::default(),
+            fast_composition_input_surfaces:
+                crate::fast::composition::wayland::InputSurfaces::default(),
             common,
             keyboard_layout: LinuxKeyboardLayout::new(UNKNOWN_KEYBOARD_LAYOUT_NAME),
             keymap_state: None,
@@ -1166,7 +1171,6 @@ impl WaylandConnection {
             data_offers: Vec::new(),
             primary_data_offer: None,
             cursor,
-            pending_activation: None,
             startup_activation_token: activation_token,
             graphical_environment: GraphicalEnvironment {
                 activation_token: None,
@@ -1228,6 +1232,27 @@ impl WaylandConnection {
                             client.cursor.set_size(size);
                         }
                     }
+                    XDPEvent::TextScaleFactor(scale) => {
+                        if let Some(client) = client.0.upgrade() {
+                            let common = client.borrow().common.clone();
+                            let callback = {
+                                let mut common = common.borrow_mut();
+                                if common.text_scale_factor == scale {
+                                    None
+                                } else {
+                                    common.text_scale_factor = scale;
+                                    common.callbacks.text_scale_factor_change.take()
+                                }
+                            };
+                            if let Some(mut callback) = callback {
+                                callback();
+                                let mut common = common.borrow_mut();
+                                if common.callbacks.text_scale_factor_change.is_none() {
+                                    common.callbacks.text_scale_factor_change = Some(callback);
+                                }
+                            }
+                        }
+                    }
                 }
             }),
             "failed to register desktop portal source",
@@ -1242,10 +1267,7 @@ impl WaylandConnection {
             .log_err();
 
         client.register_source(
-            handle.insert_source(WaylandSource::new(conn, event_queue), {
-                let mut client = pointer;
-                move |_, queue, _| queue.dispatch_pending(&mut client)
-            }),
+            crate::fast::wayland_connection::insert_source(&handle, conn, event_queue, pointer),
             "failed to register Wayland connection source",
         )?;
 
@@ -1433,16 +1455,15 @@ impl WaylandConnection {
     }
 
     pub(crate) fn open_uri(&self, uri: &str) {
-        let mut state = self.0.borrow_mut();
-        if let (Some(activation), Some(window)) = (
+        let state = self.0.borrow();
+        if let (Some(activation), Some(context)) = (
             state.globals.activation.clone(),
-            state.mouse_focused_window.clone(),
+            state.serial_tracker.activation_context(),
         ) {
-            state.pending_activation = Some(PendingActivation::Uri(uri.to_string()));
-            let token = activation.get_activation_token(&state.globals.qh, ());
-            let serial = state.serial_tracker.get(SerialKind::MousePress);
-            token.set_serial(serial.as_raw(), &state.wl_seat);
-            token.set_surface(&window.surface());
+            let token = activation
+                .get_activation_token(&state.globals.qh, PendingActivation::Uri(uri.to_string()));
+            token.set_serial(context.serial.as_raw(), &state.wl_seat);
+            token.set_surface(&context.requesting_surface);
             token.commit();
         } else {
             let executor = state.common.borrow().background_executor.clone();
@@ -1451,16 +1472,15 @@ impl WaylandConnection {
     }
 
     pub(crate) fn reveal_path(&self, path: PathBuf) {
-        let mut state = self.0.borrow_mut();
-        if let (Some(activation), Some(window)) = (
+        let state = self.0.borrow();
+        if let (Some(activation), Some(context)) = (
             state.globals.activation.clone(),
-            state.mouse_focused_window.clone(),
+            state.serial_tracker.activation_context(),
         ) {
-            state.pending_activation = Some(PendingActivation::Path(path));
-            let token = activation.get_activation_token(&state.globals.qh, ());
-            let serial = state.serial_tracker.get(SerialKind::MousePress);
-            token.set_serial(serial.as_raw(), &state.wl_seat);
-            token.set_surface(&window.surface());
+            let token =
+                activation.get_activation_token(&state.globals.qh, PendingActivation::Path(path));
+            token.set_serial(context.serial.as_raw(), &state.wl_seat);
+            token.set_surface(&context.requesting_surface);
             token.commit();
         } else {
             let executor = state.common.borrow().background_executor.clone();
@@ -1671,7 +1691,7 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
                 }
                 "org_kde_kwin_blur_manager" => {
                     let manager = registry.bind(name, 1, qh, ());
-                    state.globals.blur_manager.replace(Some(manager));
+                    state.globals.kde_blur_manager.replace(Some(manager));
                     state.blur_manager_global = Some(name);
                     drop(state);
                     this.background_blur_changed();
@@ -1681,7 +1701,7 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
             wl_registry::Event::GlobalRemove { name } => {
                 if state.blur_manager_global == Some(name) {
                     state.blur_manager_global = None;
-                    state.globals.blur_manager.take();
+                    state.globals.kde_blur_manager.take();
                     drop(state);
                     this.background_blur_changed();
                     return;
@@ -1773,45 +1793,12 @@ impl Dispatch<WlCallback, ObjectId> for WaylandClientStatePtr {
         };
         drop(state);
 
-        if let wl_callback::Event::Done { callback_data } = event {
-            window.frame_callback_fired(PlatformFrameSignal::capture(|| {
-                frame_callback_signal_at(callback_data)
-            }));
+        // The callback's timestamp uses a clock the protocol leaves unspecified,
+        // so frame timing measures from receipt, as the other platforms do.
+        if let wl_callback::Event::Done { .. } = event {
+            window.frame_callback_fired(PlatformFrameSignal::capture(Instant::now));
         }
     }
-}
-
-fn frame_callback_signal_at(callback_data: u32) -> Instant {
-    let mut monotonic = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // wl_surface.frame specifies an unspecified epoch. Mutter and Sway use
-    // CLOCK_MONOTONIC, but reject implausible ages for other compositor clocks.
-    let result = unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut monotonic) };
-    let received_at = Instant::now();
-    if result != 0 || monotonic.tv_sec < 0 || !(0..1_000_000_000).contains(&monotonic.tv_nsec) {
-        return received_at;
-    }
-    let monotonic_millis =
-        (monotonic.tv_sec as u64 * 1_000 + monotonic.tv_nsec as u64 / 1_000_000) as u32;
-    frame_callback_instant(callback_data, monotonic_millis, received_at)
-}
-
-fn frame_callback_instant(
-    callback_data: u32,
-    monotonic_millis: u32,
-    received_at: Instant,
-) -> Instant {
-    // The wire timestamp wraps every ~49 days. A future timestamp also wraps
-    // when subtracted, so the bound rejects it without guessing another epoch.
-    let age_millis = monotonic_millis.wrapping_sub(callback_data);
-    if age_millis > 60_000 {
-        return received_at;
-    }
-    received_at
-        .checked_sub(Duration::from_millis(u64::from(age_millis)))
-        .unwrap_or(received_at)
 }
 
 pub(crate) fn get_window(
@@ -2015,12 +2002,14 @@ impl Dispatch<xdg_wm_base::XdgWmBase, ()> for WaylandClientStatePtr {
     }
 }
 
-impl Dispatch<xdg_activation_token_v1::XdgActivationTokenV1, ()> for WaylandClientStatePtr {
+impl Dispatch<xdg_activation_token_v1::XdgActivationTokenV1, PendingActivation>
+    for WaylandClientStatePtr
+{
     fn event(
         this: &mut Self,
         token: &xdg_activation_token_v1::XdgActivationTokenV1,
         event: <xdg_activation_token_v1::XdgActivationTokenV1 as Proxy>::Event,
-        _: &(),
+        pending_activation: &PendingActivation,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
@@ -2030,21 +2019,21 @@ impl Dispatch<xdg_activation_token_v1::XdgActivationTokenV1, ()> for WaylandClie
         if let xdg_activation_token_v1::Event::Done { token } = event {
             let executor = state.common.borrow().background_executor.clone();
             let environment = state.graphical_environment.clone();
-            match state.pending_activation.take() {
-                Some(PendingActivation::Uri(uri)) => {
-                    open_uri_internal(executor, &uri, Some(token), environment)
+            match pending_activation {
+                PendingActivation::Uri(uri) => {
+                    open_uri_internal(executor, uri, Some(token), environment)
                 }
-                Some(PendingActivation::Path(path)) => {
-                    reveal_path_internal(executor, path, Some(token), environment)
+                PendingActivation::Path(path) => {
+                    reveal_path_internal(executor, path.clone(), Some(token), environment)
                 }
-                Some(PendingActivation::Window(window)) => {
-                    let Some(window) = get_window(&mut state, &window) else {
-                        return;
-                    };
-                    let activation = state.globals.activation.as_ref().unwrap();
-                    activation.activate(token, &window.surface());
+                PendingActivation::Window(window) => {
+                    let activation = state.globals.activation.clone();
+                    if let (Some(window), Some(activation)) =
+                        (get_window(&mut state, window), activation)
+                    {
+                        activation.activate(token, &window.surface());
+                    }
                 }
-                None => log::error!("activation token received with no pending activation"),
             }
         }
 
@@ -2233,7 +2222,15 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                 ..
             } => {
                 if key_state == wl_keyboard::KeyState::Pressed {
-                    state.serial_tracker.update(SerialKind::KeyPress, serial);
+                    let focused_surface = state
+                        .keyboard_focused_window
+                        .as_ref()
+                        .map(|window| window.surface());
+                    state.serial_tracker.update_with_focused_surface(
+                        SerialKind::KeyPress,
+                        serial,
+                        focused_surface,
+                    );
                 }
 
                 let focused_window = state.keyboard_focused_window.clone();
@@ -2478,16 +2475,21 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                 ..
             } => {
                 let position = point(px(surface_x as f32), px(surface_y as f32));
+                let position = crate::fast::composition::wayland::pointer_position(
+                    &mut state,
+                    Some(&surface.id()),
+                    position,
+                );
                 state.serial_tracker.update(SerialKind::MouseEnter, serial);
                 state.mouse_location = Some(position);
                 state.button_pressed = None;
 
-                if let Some(window) = get_window(&mut state, &surface.id()) {
+                if let Some(window) =
+                    crate::fast::composition::wayland::get_pointer_window(&mut state, &surface.id())
+                {
                     state.mouse_focused_window = Some(window.clone());
 
-                    if state.enter_token.is_some() {
-                        state.enter_token = None;
-                    }
+                    state.enter_token = None;
                     state.restore_cursor_after_hide();
                     if let Some(style) = state.cursor_style {
                         if let Some(cursor_shape_device) = &state.cursor_shape_device {
@@ -2541,7 +2543,11 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                 if state.mouse_focused_window.is_none() {
                     return;
                 }
-                state.mouse_location = Some(point(px(surface_x as f32), px(surface_y as f32)));
+                state.mouse_location = Some(crate::fast::composition::wayland::pointer_position(
+                    &mut state,
+                    None,
+                    point(px(surface_x as f32), px(surface_y as f32)),
+                ));
                 state.restore_cursor_after_hide();
 
                 if let Some(window) = state.mouse_focused_window.clone() {
@@ -2595,7 +2601,15 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                 // Record presses only. Requests referencing this serial (popup grabs,
                 // interactive moves) are declined when given a release serial.
                 if button_state == wl_pointer::ButtonState::Pressed {
-                    state.serial_tracker.update(SerialKind::MousePress, serial);
+                    let focused_surface = state
+                        .mouse_focused_window
+                        .as_ref()
+                        .map(|window| window.surface());
+                    state.serial_tracker.update_with_focused_surface(
+                        SerialKind::MousePress,
+                        serial,
+                        focused_surface,
+                    );
                 }
                 let button = linux_button_to_gpui(button);
                 let Some(button) = button else { return };
@@ -2801,27 +2815,30 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                                 }
                                 false => TouchPhase::Moved,
                             };
-                        inputs.push(PlatformInput::ScrollWheel(ScrollWheelEvent {
+                        inputs.push(PlatformInput::Scroll(ScrollEvent {
                             position,
                             delta: ScrollDelta::Pixels(continuous),
                             modifiers,
                             touch_phase,
+                            source: ScrollSource::Pointer,
                         }));
                     } else if let Some(discrete) = discrete {
-                        inputs.push(PlatformInput::ScrollWheel(ScrollWheelEvent {
+                        inputs.push(PlatformInput::Scroll(ScrollEvent {
                             position,
                             delta: ScrollDelta::Lines(discrete),
                             modifiers,
                             touch_phase: TouchPhase::Moved,
+                            source: ScrollSource::Pointer,
                         }));
                     }
                     if stopped && state.finger_scroll {
                         state.finger_scroll = false;
-                        inputs.push(PlatformInput::ScrollWheel(ScrollWheelEvent {
+                        inputs.push(PlatformInput::Scroll(ScrollEvent {
                             position,
                             delta: ScrollDelta::Pixels(point(px(0.0), px(0.0))),
                             modifiers,
                             touch_phase: TouchPhase::Ended,
+                            source: ScrollSource::Pointer,
                         }));
                     }
                     drop(state);
@@ -3007,7 +3024,10 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
             } => {
                 state.serial_tracker.update(SerialKind::DataDevice, serial);
                 if let Some(data_offer) = data_offer {
-                    let Some(drag_window) = get_window(&mut state, &surface.id()) else {
+                    let Some(drag_window) = crate::fast::composition::wayland::get_input_window(
+                        &mut state,
+                        &surface.id(),
+                    ) else {
                         return;
                     };
                     let uri_read_generation = state.drag.begin_uri_read();
@@ -3314,43 +3334,6 @@ mod tests {
         assert!(wl_output_version(1).is_err());
         assert_eq!(wl_seat_version(5).expect("minimum seat version"), 5);
         assert_eq!(wl_output_version(2).expect("minimum output version"), 2);
-    }
-
-    #[test]
-    fn frame_callback_timestamp_preserves_queue_delay() {
-        let received_at = Instant::now();
-        assert_eq!(
-            frame_callback_instant(1_000, 1_025, received_at),
-            received_at - Duration::from_millis(25),
-        );
-        assert_eq!(
-            frame_callback_instant(1_000, 1_000, received_at),
-            received_at,
-        );
-    }
-
-    #[test]
-    fn frame_callback_timestamp_wraps() {
-        let received_at = Instant::now();
-        assert_eq!(
-            frame_callback_instant(u32::MAX - 9, 15, received_at),
-            received_at - Duration::from_millis(25),
-        );
-    }
-
-    #[test]
-    fn frame_callback_timestamp_rejects_implausible_clock() {
-        let received_at = Instant::now();
-        for (callback_data, monotonic_millis) in [(1_001, 1_000), (0, 60_001), (0, u32::MAX)] {
-            assert_eq!(
-                frame_callback_instant(callback_data, monotonic_millis, received_at),
-                received_at,
-            );
-        }
-        assert_eq!(
-            frame_callback_instant(0, 60_000, received_at),
-            received_at - Duration::from_secs(60),
-        );
     }
 
     #[derive(Clone)]

@@ -382,7 +382,7 @@ fn open_window(cx: &mut App) {
     let look = settings.look();
     let background = ui::backdrop(look.blur_window, look.transparent);
 
-    cx.open_window(
+    let opened = cx.open_window(
         WindowOptions {
             window_bounds: Some(placement),
             display_id,
@@ -423,8 +423,10 @@ fn open_window(cx: &mut App) {
             state::remember_window(window, cx);
             cx.new(|cx| Root::new(session, library, playback, queue, window, cx))
         },
-    )
-    .expect("failed to open window");
+    );
+    cx.foreground_executor()
+        .spawn(async move { opened.await.expect("failed to open window") })
+        .detach();
 }
 
 // DWM only offers two rounded presets (no arbitrary radius): `Square` turns rounding off,

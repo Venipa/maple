@@ -2,9 +2,9 @@
 //! an action, the keys it has out of the box and where it listens. The user's choices are kept
 //! as a map from shortcut id to keystrokes, which [`bindings`] turns into key bindings.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, rc::Rc};
 
-use gpui::{Action, KeyBinding, Keystroke};
+use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate, Keystroke, OperatingSystem};
 use ui::{FORM_CONTEXT, INPUT_CONTEXT, MENU_CONTEXT, TABLE_CONTEXT};
 
 use crate::{
@@ -15,12 +15,19 @@ use crate::{
     ToggleWindowFullscreen, VolumeDown, VolumeUp, WORKSPACE_CONTEXT,
 };
 
+/// The host the keys are written for, so `secondary-` and the platform key spell as they do here.
+const OS: OperatingSystem = match () {
+    _ if cfg!(target_os = "macos") => OperatingSystem::Mac,
+    _ if cfg!(target_os = "windows") => OperatingSystem::Windows,
+    _ => OperatingSystem::Linux,
+};
+
 /// The modifiers that make a keystroke a command rather than typing. A key pressed without any
 /// of them would type into a field, so it only works away from text.
 const COMMAND_MODIFIERS: [&str; 6] = ["ctrl", "alt", "cmd", "super", "win", "fn"];
 
 /// Builds the binding of one keystroke to a shortcut's action in a context.
-type Bind = fn(&str, Option<&str>) -> KeyBinding;
+type Bind = fn(&str, Option<&str>, &App) -> Option<KeyBinding>;
 
 /// The group a shortcut is listed under in settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -378,14 +385,14 @@ pub fn shown(id: &str, overrides: &BTreeMap<String, Vec<String>>) -> Option<Stri
 
 /// The bindings of every shortcut, each to the user's keys or to its defaults. A saved key that
 /// does not parse, from a hand edit of `settings.json`, is skipped.
-pub(crate) fn bindings(overrides: &BTreeMap<String, Vec<String>>) -> Vec<KeyBinding> {
+pub(crate) fn bindings(overrides: &BTreeMap<String, Vec<String>>, cx: &App) -> Vec<KeyBinding> {
     shortcuts()
         .flat_map(|shortcut| {
             shortcut
                 .keys(overrides)
                 .into_iter()
                 .filter(|key| parse(key).is_some())
-                .map(|key| (shortcut.bind)(&key, shortcut.context(&key).as_deref()))
+                .filter_map(|key| (shortcut.bind)(&key, shortcut.context(&key).as_deref(), cx))
         })
         .collect()
 }
@@ -397,7 +404,7 @@ pub fn keystroke_of(keystroke: &Keystroke) -> Option<String> {
         keystroke.key.as_str(),
         "shift" | "control" | "ctrl" | "alt" | "platform" | "cmd" | "super" | "win" | "function"
     );
-    (!modifier && !keystroke.key.is_empty()).then(|| keystroke.unparse())
+    (!modifier && !keystroke.key.is_empty()).then(|| keystroke.unparse(OS))
 }
 
 /// Gives the shortcut `id` the key `keystroke` alone, and takes that key from every other
@@ -480,13 +487,20 @@ fn same(left: &str, right: &str) -> bool {
 fn parse(key: &str) -> Option<Keystroke> {
     match key.contains(' ') {
         true => None,
-        false => Keystroke::parse(key).ok(),
+        false => Keystroke::parse_with_os(key, OS).ok(),
     }
 }
 
-/// Binds `keystroke` to a fresh `A` in `context`.
-fn bind<A: Action + Default>(keystroke: &str, context: Option<&str>) -> KeyBinding {
-    KeyBinding::new(keystroke, A::default(), context)
+/// Binds `keystroke` to a fresh `A` in `context`, or `None` when the key does not parse.
+fn bind<A: Action + Default>(
+    keystroke: &str,
+    context: Option<&str>,
+    cx: &App,
+) -> Option<KeyBinding> {
+    let context = context.map(|context| {
+        Rc::new(KeyBindingContextPredicate::parse(context).expect("a valid shortcut context"))
+    });
+    KeyBinding::load(keystroke, Box::new(A::default()), context, false, None, cx).ok()
 }
 
 /// The context of a [`Scope::Browsing`] shortcut: the workspace with no text field, list, menu,
@@ -507,7 +521,8 @@ mod tests {
 
     /// The binding the default keymap gives action `A`.
     fn binding_of<A: Action>() -> KeyBinding {
-        crate::bindings(&BTreeMap::new())
+        gpui::TestAppContext::single()
+            .update(|cx| crate::bindings(&BTreeMap::new(), cx))
             .into_iter()
             .find(|binding| binding.action().as_any().is::<A>())
             .expect("the action has a default binding")

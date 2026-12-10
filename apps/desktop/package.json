@@ -3,7 +3,7 @@
   "private": true,
   "license": "GPL-3.0-or-later",
   "scripts": {
-    "dev": "RUSTC_WRAPPER= dx serve --hot-patch --package maple --features hot-reload",
+    "dev": "RUSTC_WRAPPER= __CARGO_TEMPORARY_BUILD_DIR_NEW_LAYOUT_OPT_OUT=1 dx serve --hot-patch --package maple --features hot-reload",
     "dev:run": "cargo run -p maple",
     "build": "cargo build -p maple --release",
     "check": "cargo check --workspace"

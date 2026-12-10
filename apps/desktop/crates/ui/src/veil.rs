@@ -142,14 +142,6 @@ impl Element for Stacked {
     }
 }
 
-impl IntoElement for Stacked {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 /// The band's blurs and its scrim, or its flat colour with effects off.
 fn bands(
     edge: VeilEdge,

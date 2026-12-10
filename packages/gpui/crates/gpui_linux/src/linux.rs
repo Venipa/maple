@@ -3,11 +3,13 @@ mod display_connection;
 mod headless;
 mod keyboard;
 mod platform;
+#[cfg(any(feature = "wayland", feature = "x11"))]
+mod power;
 mod system_notifications;
 #[cfg(any(feature = "wayland", feature = "x11"))]
 mod text_system;
 #[cfg(feature = "wayland")]
-mod wayland;
+pub(crate) mod wayland;
 #[cfg(feature = "x11")]
 mod x11;
 

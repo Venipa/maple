@@ -1,7 +1,7 @@
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, Axis, Div, ElementId, Entity, Hsla, Interactivity, MouseButton,
-    MouseMoveEvent, Pixels, ScrollWheelEvent, StyleRefinement, Window, div, px,
+    MouseMoveEvent, Pixels, ScrollEvent, StyleRefinement, Window, div, px,
 };
 
 use crate::button::Button;
@@ -229,12 +229,12 @@ impl RenderOnce for Scroller {
                     .restrict_scroll_to_axis()
                     .track_scroll(&scroll)
             })
-            .on_scroll_wheel(move |event: &ScrollWheelEvent, window, cx| {
-                match event.delta.precise() {
+            .on_scroll(
+                move |event: &ScrollEvent, window, cx| match event.delta.precise() {
                     true => gliding.update(cx, |bar, _| bar.stirred()),
                     false => gliding.update(cx, |bar, _| bar.nudge(window)),
-                }
-            })
+                },
+            )
             .children(children);
 
         surface.style().refine(&overrides);
