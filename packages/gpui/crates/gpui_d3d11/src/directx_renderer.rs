@@ -10,10 +10,16 @@ use gpui::{
     AtlasTextureId, Backdrop, BlurPasses, Bounds, DevicePixels, GAUSSIAN_REACH, GpuSpecs,
     KAWASE_LEVELS, Kawase, LayerEffect, MonochromeSprite, PaintSurface, PaintedPath, PathCurve,
     PathPaint, PathTile, PlatformAtlas, PolychromeSprite, PrimitiveBatch, Quad, ScaledPixels,
-    Scene, Shadow, ShaderId, ShaderQuad, Size, SubpixelSprite, Underline,
+    Scene, ShaderId, ShaderQuad, Shadow, Size, SubpixelSprite, Underline,
     WindowBackgroundAppearance, point, quad_depth, quad_depth_scale, size,
 };
 use gpui_util::{ResultExt, collections::FxHashMap};
+#[cfg(feature = "test-support")]
+use windows::Win32::Graphics::Direct3D11::{
+    D3D11_CPU_ACCESS_READ, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_USAGE_STAGING,
+};
+#[cfg(debug_assertions)]
+use windows::Win32::Graphics::Direct3D11::{D3D11_RLDO_DETAIL, ID3D11Debug};
 use windows::Win32::{
     Foundation::RECT,
     Graphics::{
@@ -26,12 +32,6 @@ use windows::Win32::{
         Dxgi::Common::DXGI_FORMAT_R32_TYPELESS,
     },
 };
-#[cfg(feature = "test-support")]
-use windows::Win32::Graphics::Direct3D11::{
-    D3D11_CPU_ACCESS_READ, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_USAGE_STAGING,
-};
-#[cfg(debug_assertions)]
-use windows::Win32::Graphics::Direct3D11::{D3D11_RLDO_DETAIL, ID3D11Debug};
 use windows::{
     Win32::{
         Foundation::HWND,
@@ -1187,17 +1187,14 @@ impl D3D11Renderer {
         // pre-pass cannot follow, so such a frame goes without them.
         let filtered = !scene.effects.is_empty() || !scene.backdrops.is_empty();
         let depth_scale = quad_depth_scale(scene.quads.len());
-        self.pre_draw(
-            &match background_appearance {
-                WindowBackgroundAppearance::Opaque => [1.0f32; 4],
-                _ => [0.0f32; 4],
-            },
-            depth_scale,
-            filtered,
-        )?;
+        let clear = match background_appearance {
+            WindowBackgroundAppearance::Opaque => [1.0f32; 4],
+            _ => [0.0f32; 4],
+        };
+        self.pre_draw(&clear, depth_scale, filtered)?;
         self.upload_scene_buffers(scene)?;
         if filtered {
-            let drawn = self.with_scissor(|renderer| renderer.render_filtered(scene));
+            let drawn = self.with_scissor(|renderer| renderer.render_filtered(scene, clear));
             self.release_targets_idle_at(self.frame_time);
             return drawn;
         }
@@ -1295,7 +1292,7 @@ impl D3D11Renderer {
     /// offscreen target and composited back through its filter, and a frame with backdrops is
     /// itself drawn offscreen so they can sample what lies under them. Every other batch draws as
     /// `fast::frame::draw_batch` draws it, into whichever target is open.
-    fn render_filtered(&mut self, scene: &Scene) -> Result<()> {
+    fn render_filtered(&mut self, scene: &Scene, clear: [f32; 4]) -> Result<()> {
         // Popup and composition surfaces lend the renderer their own viewport, so the targets
         // follow whichever surface is being drawn.
         if let Some(resources) = self.resources.as_mut() {
@@ -1308,7 +1305,9 @@ impl D3D11Renderer {
             }
         }
         // Backdrops read what the frame has drawn so far, which the swap chain cannot be sampled
-        // from, so a frame carrying them is drawn offscreen and blitted back at the end.
+        // from, so a frame carrying them is drawn offscreen and blitted back at the end. The copy
+        // starts as the swap chain does, or what nothing covers turns see-through only while a
+        // backdrop is on screen.
         let mirrored = !scene.backdrops.is_empty();
         if mirrored {
             let cleared = self.filter_target(FilterTarget::Frame)?.view;
@@ -1317,7 +1316,7 @@ impl D3D11Renderer {
                 unsafe {
                     devices
                         .device_context
-                        .ClearRenderTargetView(cleared, &[0.0f32; 4])
+                        .ClearRenderTargetView(cleared, &clear)
                 };
             }
         }
@@ -1500,7 +1499,6 @@ impl D3D11Renderer {
             .filters
             .touch(device, target, now)
     }
-
 
     /// Render `scene` to an offscreen CPU image **without presenting** so
     /// the window need never be shown or visible (the macOS headless path
@@ -1821,8 +1819,12 @@ impl D3D11Renderer {
             self.pipelines.path_paints.view.clone(),
         ];
         unsafe {
-            devices.device_context.VSSetShaderResources(2, Some(&buffers));
-            devices.device_context.PSSetShaderResources(2, Some(&buffers));
+            devices
+                .device_context
+                .VSSetShaderResources(2, Some(&buffers));
+            devices
+                .device_context
+                .PSSetShaderResources(2, Some(&buffers));
         }
         drawn
     }
@@ -3109,7 +3111,6 @@ fn create_render_texture(device: &ID3D11Device, width: u32, height: u32) -> Resu
     })
 }
 
-
 /// A buffer shaders read as a `ByteAddressBuffer`, written from the CPU every frame.
 fn create_raw_buffer(device: &ID3D11Device, size: usize) -> Result<ID3D11Buffer> {
     let desc = D3D11_BUFFER_DESC {
@@ -3155,7 +3156,6 @@ fn level_size(viewport: &D3D11_VIEWPORT, shrink: u32) -> (u32, u32) {
         viewport.Height as u32 / shrink,
     )
 }
-
 
 #[inline]
 fn create_depth_stencil_state(
@@ -3605,6 +3605,531 @@ fn stacked_backdrops_blend_once() -> anyhow::Result<()> {
             assert!(
                 a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 8),
                 "a backdrop elsewhere changed the band at y={y}: {a:?} vs {b:?}"
+            );
+        }
+        Ok(())
+    })();
+    unsafe {
+        DestroyWindow(hwnd)?;
+    }
+    result
+}
+
+/// A frame with a small backdrop (a card's glass button) and a later one over the whole window
+/// with a dim over it (a modal's scrim) leaves nothing undimmed, wherever the content sits in a
+/// filtered layer.
+#[cfg(all(test, feature = "test-support"))]
+#[::core::prelude::v1::test]
+fn a_later_backdrop_covers_an_earlier_one() -> anyhow::Result<()> {
+    use gpui::{Backdrop, BorderStyle, ContentMask, Corners, Edges, Filter, Quad, Scene, point};
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    use windows::core::w;
+    let px = |x: f32, y: f32, w: f32, h: f32| {
+        Bounds::new(
+            point(ScaledPixels(x), ScaledPixels(y)),
+            size(ScaledPixels(w), ScaledPixels(h)),
+        )
+    };
+    let full = px(0., 0., 128., 128.);
+    let quad = |scene: &mut Scene, bounds: Bounds<ScaledPixels>, color: gpui::Hsla| {
+        scene.insert_primitive(Quad {
+            order: 0,
+            border_style: BorderStyle::Solid,
+            bounds,
+            content_mask: ContentMask { bounds: full },
+            background: color.into(),
+            border_color: color,
+            corner_radii: Corners::default(),
+            border_widths: Edges::default(),
+            corner_smoothing: 0.,
+            pad: 0,
+        })
+    };
+    let backdrop = |scene: &mut Scene, bounds: Bounds<ScaledPixels>, blur: f32| {
+        scene.insert_primitive(Backdrop {
+            order: 0,
+            corner_smoothing: 0.,
+            blur,
+            opacity: 1.,
+            bounds,
+            content_mask: ContentMask { bounds: full },
+            corner_radii: Corners::default(),
+        })
+    };
+    // (content in a fading layer, scrim in a layer)
+    let build = |faded: bool, lingering: bool| {
+        let mut scene = Scene::default();
+        if faded {
+            let fade = Filter {
+                fade_top: 8.,
+                ..Filter::default()
+            };
+            scene.push_filter(full, full.center(), full, fade);
+        }
+        for y in 0..16 {
+            for x in 0..16 {
+                let color = if (x + y) % 2 == 0 {
+                    gpui::red()
+                } else {
+                    gpui::white()
+                };
+                quad(&mut scene, px(x as f32 * 8., y as f32 * 8., 8., 8.), color);
+            }
+        }
+        backdrop(&mut scene, px(80., 40., 24., 24.), 6.);
+        quad(
+            &mut scene,
+            px(80., 40., 24., 24.),
+            gpui::white().opacity(0.3),
+        );
+        if faded {
+            scene.pop_filter();
+        }
+        if lingering {
+            let filter = Filter {
+                scale: 0.98,
+                ..Filter::default()
+            };
+            scene.push_filter(full, full.center(), full, filter);
+        }
+        backdrop(&mut scene, full, 16.);
+        quad(&mut scene, full, gpui::black().opacity(0.5));
+        if lingering {
+            scene.pop_filter();
+        }
+        scene.finish();
+        scene
+    };
+    let hwnd = unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            w!("STATIC"),
+            w!("covered backdrop"),
+            WS_POPUP,
+            0,
+            0,
+            128,
+            128,
+            None,
+            None,
+            None,
+            None,
+        )?
+    };
+    let result = (|| {
+        let devices = DirectXDevices::new()?;
+        let mut renderer = test_renderer(hwnd, &devices)?;
+        renderer.try_resize(size(DevicePixels(128), DevicePixels(128)))?;
+        for (faded, lingering) in [(false, false), (true, false), (false, true), (true, true)] {
+            let image = renderer
+                .render_to_image(&build(faded, lingering), WindowBackgroundAppearance::Opaque)?;
+            // Inside the lingering scrim's edge (it is scaled down by 2%).
+            for y in 4..124 {
+                for x in 4..124 {
+                    let pixel = image.get_pixel(x, y).0;
+                    assert_eq!(
+                        pixel[3], 255,
+                        "faded {faded}, lingering {lingering}: ({x}, {y}) is see-through"
+                    );
+                    assert!(
+                        pixel[..3].iter().all(|channel| *channel < 160),
+                        "faded {faded}, lingering {lingering}: ({x}, {y}) is not under the dim: {pixel:?}"
+                    );
+                }
+            }
+        }
+        Ok(())
+    })();
+    unsafe {
+        DestroyWindow(hwnd)?;
+    }
+    result
+}
+
+/// A page like Maple's home: a fading vertical scroller holding a sideways rail of rounded
+/// covers, maybe lit as frosted cards with a glass button, under a modal's scrim (a backdrop
+/// blur with a dim). Everything ends up under the dim, and nothing see-through.
+#[cfg(all(test, feature = "test-support"))]
+#[gpui::test]
+fn a_scrim_covers_a_rail_of_frosted_cards(cx: &mut gpui::TestAppContext) {
+    use gpui::{
+        InteractiveElement as _, IntoElement, ParentElement as _, Render,
+        StatefulInteractiveElement as _, Styled as _, anchored, deferred, div, point,
+        prelude::FluentBuilder as _, px, rgb,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    use windows::core::w;
+
+    const W: f32 = 320.;
+    const H: f32 = 200.;
+    struct Home {
+        glass: bool,
+        veil: bool,
+    }
+    impl Render for Home {
+        fn render(
+            &mut self,
+            _: &mut gpui::Window,
+            _: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
+            let card = |index: usize, glass: bool| {
+                let cover = div()
+                    .flex_none()
+                    .relative()
+                    .w(px(48.))
+                    .h(px(48.))
+                    .rounded(px(6.))
+                    .overflow_hidden()
+                    .children((0..4).map(move |row| {
+                        div().flex().children((0..4).map(move |column| {
+                            let on = (row + column + index) % 2 == 0;
+                            div().w(px(12.)).h(px(12.)).bg(if on {
+                                rgb(0xff0000)
+                            } else {
+                                rgb(0xffffff)
+                            })
+                        }))
+                    }))
+                    .when(glass, |card| {
+                        card.child(
+                            div()
+                                .absolute()
+                                .right(px(4.))
+                                .bottom(px(4.))
+                                .size(px(16.))
+                                .rounded_full()
+                                .backdrop_blur(px(8.))
+                                .bg(gpui::rgba(0xffffff4c)),
+                        )
+                    });
+                div()
+                    .flex_none()
+                    .p(px(2.5))
+                    .rounded(px(7.))
+                    .when(glass, |frost| {
+                        frost.backdrop_blur(px(8.)).bg(gpui::rgba(0xffffff1a))
+                    })
+                    .child(cover)
+            };
+            let rail = div()
+                .id("rail")
+                .w_full()
+                .h(px(56.))
+                .overflow_x_scroll()
+                .restrict_scroll_to_axis()
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(8.))
+                        .children((0..10).map(|index| card(index, self.glass && index >= 4))),
+                );
+            let page = div()
+                .id("page")
+                .w(px(W))
+                .h(px(H))
+                .overflow_y_scroll()
+                .fade_edges(px(16.), px(0.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(8.))
+                        .child(div().h(px(24.)))
+                        .child(rail)
+                        .children((0..12).map(|index| {
+                            div().h(px(40.)).bg(if index % 2 == 0 {
+                                rgb(0xffffff)
+                            } else {
+                                rgb(0xff0000)
+                            })
+                        })),
+                );
+            let root = div().size_full().bg(rgb(0xffffff)).child(page);
+            if !self.veil {
+                return root;
+            }
+            root.child(deferred(
+                anchored().position(point(px(0.), px(0.))).child(
+                    div()
+                        .w(px(W))
+                        .h(px(H))
+                        .backdrop_blur(px(16.))
+                        .bg(gpui::rgba(0x00000080)),
+                ),
+            ))
+        }
+    }
+
+    let hwnd = unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            w!("STATIC"),
+            w!("scrim over rail"),
+            WS_POPUP,
+            0,
+            0,
+            64,
+            64,
+            None,
+            None,
+            None,
+            None,
+        )
+    }
+    .expect("a window to draw into");
+    let devices = DirectXDevices::new().expect("a Direct3D device");
+    let mut renderer = test_renderer(hwnd, &devices).expect("a renderer");
+
+    for glass in [false, true] {
+        let window = cx.add_window(|_, _| Home { glass, veil: false });
+        let draw = |cx: &mut gpui::TestAppContext| {
+            window
+                .update(cx, |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+        };
+        draw(cx);
+        draw(cx);
+        window
+            .update(cx, |home, _, cx| {
+                home.veil = true;
+                cx.notify();
+            })
+            .unwrap();
+        draw(cx);
+        // The first frame under the scrim, and one replayed from it.
+        for step in 0..2 {
+            window
+                .update(cx, |_, window, _| {
+                    let scale = window.scale_factor();
+                    let side = |logical: f32| DevicePixels((logical * scale) as i32);
+                    renderer.try_resize(size(side(W), side(H))).expect("resize");
+                    let image = renderer
+                        .render_to_image(window.painted_scene(), WindowBackgroundAppearance::Opaque)
+                        .expect("render");
+                    for (x, y, pixel) in image.enumerate_pixels() {
+                        assert_eq!(
+                            pixel.0[3], 255,
+                            "glass {glass}, step {step}: ({x}, {y}) is see-through"
+                        );
+                        assert!(
+                            pixel.0[..3].iter().all(|channel| *channel < 160),
+                            "glass {glass}, step {step}: ({x}, {y}) is not under the dim: {:?}",
+                            pixel.0
+                        );
+                    }
+                })
+                .unwrap();
+            draw(cx);
+        }
+    }
+    unsafe { DestroyWindow(hwnd) }.ok();
+}
+
+/// Backdrops of any radius and opacity, rounded and off the pixel grid, leave an opaque frame
+/// opaque: the hole each punches is filled by its blurred copy.
+#[cfg(all(test, feature = "test-support"))]
+#[::core::prelude::v1::test]
+fn backdrops_keep_an_opaque_frame_opaque() -> anyhow::Result<()> {
+    use gpui::{Backdrop, BorderStyle, ContentMask, Corners, Edges, Quad, Scene, point};
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    use windows::core::w;
+    let px = |x: f32, y: f32, w: f32, h: f32| {
+        Bounds::new(
+            point(ScaledPixels(x), ScaledPixels(y)),
+            size(ScaledPixels(w), ScaledPixels(h)),
+        )
+    };
+    let full = px(0., 0., 128., 128.);
+    let quad = |scene: &mut Scene, bounds: Bounds<ScaledPixels>, color: gpui::Hsla| {
+        scene.insert_primitive(Quad {
+            order: 0,
+            border_style: BorderStyle::Solid,
+            bounds,
+            content_mask: ContentMask { bounds: full },
+            background: color.into(),
+            border_color: color,
+            corner_radii: Corners::default(),
+            border_widths: Edges::default(),
+            corner_smoothing: 0.,
+            pad: 0,
+        })
+    };
+    let hwnd = unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            w!("STATIC"),
+            w!("opaque backdrops"),
+            WS_POPUP,
+            0,
+            0,
+            128,
+            128,
+            None,
+            None,
+            None,
+            None,
+        )?
+    };
+    let result = (|| {
+        let devices = DirectXDevices::new()?;
+        let mut renderer = test_renderer(hwnd, &devices)?;
+        renderer.try_resize(size(DevicePixels(128), DevicePixels(128)))?;
+        for blur in [0., 3., 8.] {
+            for opacity in [1., 0.4, 0.05] {
+                for scrim in [false, true] {
+                    let mut scene = Scene::default();
+                    for y in 0..16 {
+                        for x in 0..16 {
+                            let color = if (x + y) % 2 == 0 {
+                                gpui::red()
+                            } else {
+                                gpui::white()
+                            };
+                            quad(&mut scene, px(x as f32 * 8., y as f32 * 8., 8., 8.), color);
+                        }
+                    }
+                    scene.insert_primitive(Backdrop {
+                        order: 0,
+                        corner_smoothing: 0.6,
+                        blur,
+                        opacity,
+                        bounds: px(20.4, 18.6, 70.3, 75.2),
+                        content_mask: ContentMask { bounds: full },
+                        corner_radii: Corners::all(ScaledPixels(14.)),
+                    });
+                    if scrim {
+                        scene.insert_primitive(Backdrop {
+                            order: 0,
+                            corner_smoothing: 0.,
+                            blur: 6.,
+                            opacity: 1.,
+                            bounds: full,
+                            content_mask: ContentMask { bounds: full },
+                            corner_radii: Corners::default(),
+                        });
+                        quad(&mut scene, full, gpui::black().opacity(0.5));
+                    }
+                    scene.finish();
+                    let image =
+                        renderer.render_to_image(&scene, WindowBackgroundAppearance::Opaque)?;
+                    for (x, y, pixel) in image.enumerate_pixels() {
+                        assert_eq!(
+                            pixel.0[3], 255,
+                            "blur {blur}, opacity {opacity}, scrim {scrim}: ({x}, {y}) is see-through: {:?}",
+                            pixel.0
+                        );
+                    }
+                }
+            }
+        }
+        Ok(())
+    })();
+    unsafe {
+        DestroyWindow(hwnd)?;
+    }
+    result
+}
+
+/// A modal's panel with its drop shadows over a scrim, at the size of a real window, leaves no
+/// pixel see-through.
+#[cfg(all(test, feature = "test-support"))]
+#[::core::prelude::v1::test]
+fn a_modal_shadow_keeps_the_frame_opaque() -> anyhow::Result<()> {
+    use gpui::{Backdrop, BorderStyle, ContentMask, Corners, Edges, Quad, Scene, Shadow, point};
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    use windows::core::w;
+    let (width, height) = (1701u32, 1003u32);
+    let px = |x: f32, y: f32, w: f32, h: f32| {
+        Bounds::new(
+            point(ScaledPixels(x), ScaledPixels(y)),
+            size(ScaledPixels(w), ScaledPixels(h)),
+        )
+    };
+    let full = px(0., 0., width as f32, height as f32);
+    let quad = |scene: &mut Scene, bounds: Bounds<ScaledPixels>, color: gpui::Hsla, radius: f32| {
+        scene.insert_primitive(Quad {
+            order: 0,
+            border_style: BorderStyle::Solid,
+            bounds,
+            content_mask: ContentMask { bounds: full },
+            background: color.into(),
+            border_color: color,
+            corner_radii: Corners::all(ScaledPixels(radius)),
+            border_widths: Edges::default(),
+            corner_smoothing: 0.6,
+            pad: 0,
+        })
+    };
+    let hwnd = unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            w!("STATIC"),
+            w!("modal shadow"),
+            WS_POPUP,
+            0,
+            0,
+            width as i32,
+            height as i32,
+            None,
+            None,
+            None,
+            None,
+        )?
+    };
+    let result = (|| {
+        let devices = DirectXDevices::new()?;
+        let mut renderer = test_renderer(hwnd, &devices)?;
+        renderer.try_resize(size(
+            DevicePixels(width as i32),
+            DevicePixels(height as i32),
+        ))?;
+        for scrim in [false, true] {
+            let mut scene = Scene::default();
+            quad(&mut scene, full, gpui::hsla(0., 0., 0.05, 1.), 0.);
+            if scrim {
+                scene.insert_primitive(Backdrop {
+                    order: 0,
+                    corner_smoothing: 0.,
+                    blur: 6.,
+                    opacity: 1.,
+                    bounds: full,
+                    content_mask: ContentMask { bounds: full },
+                    corner_radii: Corners::default(),
+                });
+                quad(&mut scene, full, gpui::black().opacity(0.6), 0.);
+            }
+            let panel = px(376., 162., 957., 678.);
+            for (dy, blur, spread) in [(10., 15., -3.), (4., 6., -4.)] {
+                let shape = Bounds::new(
+                    point(panel.origin.x, panel.origin.y + ScaledPixels(dy)),
+                    panel.size,
+                )
+                .dilate(ScaledPixels(spread));
+                scene.insert_primitive(Shadow {
+                    order: 0,
+                    blur_radius: ScaledPixels(blur),
+                    bounds: shape,
+                    corner_radii: Corners::all(ScaledPixels(16. + spread)),
+                    content_mask: ContentMask { bounds: full },
+                    color: gpui::black().opacity(0.1),
+                    element_bounds: panel,
+                    element_corner_radii: Corners::all(ScaledPixels(16.)),
+                    inset: 0,
+                    element_corner_smoothing: 0.6,
+                });
+            }
+            quad(&mut scene, panel, gpui::hsla(0., 0., 0.1, 1.), 16.);
+            scene.finish();
+            let image = renderer.render_to_image(&scene, WindowBackgroundAppearance::Opaque)?;
+            let holes: Vec<_> = image
+                .enumerate_pixels()
+                .filter(|(_, _, pixel)| pixel.0[3] != 255)
+                .map(|(x, y, pixel)| (x, y, pixel.0))
+                .take(20)
+                .collect();
+            assert!(
+                holes.is_empty(),
+                "scrim {scrim}: see-through pixels {holes:?}"
             );
         }
         Ok(())

@@ -223,9 +223,14 @@ fn image_rect(sprite: &PolychromeSprite) -> Rect {
 /// pixel by how much of it the quad covers, so off the pixel grid it gets the same margin.
 fn quad_rect(quad: &Quad) -> Rect {
     let b = &quad.bounds;
-    let on_grid = [b.origin.x, b.origin.y, b.origin.x + b.size.width, b.origin.y + b.size.height]
-        .iter()
-        .all(|edge| edge.0.fract() == 0.0);
+    let on_grid = [
+        b.origin.x,
+        b.origin.y,
+        b.origin.x + b.size.width,
+        b.origin.y + b.size.height,
+    ]
+    .iter()
+    .all(|edge| edge.0.fract() == 0.0);
     let margin = if on_grid && borderless(&quad.border_widths) {
         0.0
     } else {

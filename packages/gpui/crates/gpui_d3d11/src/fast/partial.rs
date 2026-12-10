@@ -1220,7 +1220,8 @@ impl Drawer for RendererDrawer<'_> {
             .context("resources missing")?;
         let window = std::mem::replace(&mut resources.render_target_view, target.clone());
         self.window.get_or_insert(window);
-        self.renderer.pre_draw(&self.clear, self.depth_scale(), false)
+        self.renderer
+            .pre_draw(&self.clear, self.depth_scale(), false)
     }
 
     fn upload(&mut self) -> Result<()> {

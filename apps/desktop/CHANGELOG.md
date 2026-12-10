@@ -12,6 +12,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 - Clicking the see-through title bar no longer clicks what scrolls under it.
+- On Windows, spots no content covers no longer turn see-through while a blur is on screen.
 
 ## [1.2.6] - 2026-12-09
 

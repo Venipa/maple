@@ -369,13 +369,11 @@ pub(crate) fn draw_batch(
         PrimitiveBatch::Quads(range) if !occlusion.is_empty() => {
             // Hidden quads are skipped; the depth buffer culls what a
             // partly covered one has under later opaque rectangles.
-            crate::fast::occlusion::visible_runs(range, |i| {
-                occlusion.hides_quad(&scene.quads[i])
-            })
-            .into_iter()
-            .try_for_each(|run| {
-                draw.instances(&pipelines.quad_pipeline, run.start, run.len(), None)
-            })
+            crate::fast::occlusion::visible_runs(range, |i| occlusion.hides_quad(&scene.quads[i]))
+                .into_iter()
+                .try_for_each(|run| {
+                    draw.instances(&pipelines.quad_pipeline, run.start, run.len(), None)
+                })
         }
         PrimitiveBatch::Quads(range) => {
             draw.instances(&pipelines.quad_pipeline, range.start, range.len(), None)
@@ -411,12 +409,7 @@ pub(crate) fn draw_batch(
                 let sprites = &scene.monochrome_sprites;
                 crate::fast::occlusion::visible_runs(range, |i| {
                     let s = &sprites[i];
-                    occlusion.hides_glyph(
-                        s.order,
-                        &s.bounds,
-                        &s.content_mask,
-                        &s.transformation,
-                    )
+                    occlusion.hides_glyph(s.order, &s.bounds, &s.content_mask, &s.transformation)
                 })
                 .into_iter()
                 .try_for_each(|run| draw.instances(pipeline, run.start, run.len(), Some(&view)))
@@ -434,12 +427,7 @@ pub(crate) fn draw_batch(
                 let sprites = &scene.subpixel_sprites;
                 crate::fast::occlusion::visible_runs(range, |i| {
                     let s = &sprites[i];
-                    occlusion.hides_glyph(
-                        s.order,
-                        &s.bounds,
-                        &s.content_mask,
-                        &s.transformation,
-                    )
+                    occlusion.hides_glyph(s.order, &s.bounds, &s.content_mask, &s.transformation)
                 })
                 .into_iter()
                 .try_for_each(|run| draw.instances(pipeline, run.start, run.len(), Some(&view)))
