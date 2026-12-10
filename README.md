@@ -21,6 +21,10 @@ Your library, your playlists and the music on your disk, in one fast app.
 
 <img src=".github/screenshots/home.png" alt="Maple's Home page, with quick picks, your library and the player bar" width="100%">
 
+<br>
+
+<img width="720px" alt="image" src="https://github.com/user-attachments/assets/2d431e03-61ab-456a-a474-fddd007fa8c1" />
+
 </div>
 
 <br>
