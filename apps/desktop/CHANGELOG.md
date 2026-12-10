@@ -7,10 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-10
+
 ### Added
-- Lyrics from Better Lyrics and from Unison, its community-voted lyrics, both on by default.
+- Better Lyrics and Unison, its community-voted lyrics, as lyrics sources in Settings → Lyrics sources.
 
 ### Changed
+- A new renderer redraws only the parts of a page that changed.
 - The search field in the title bar sits on a dark backdrop, so it reads over any page.
 
 ### Fixed
