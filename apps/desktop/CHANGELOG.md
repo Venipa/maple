@@ -7,9 +7,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-12
+
 ### Fixed
 
-- A YouTube Music hiccup at startup no longer signs you out; only a sign-in Google really refused does
+- Maple no longer signs you out of YouTube Music when YouTube has a brief hiccup at startup
 
 ## [1.3.0] - 2026-12-10
 
