@@ -16,7 +16,7 @@ pub mod stream;
 pub mod util;
 pub mod video;
 
-pub use client::{NetworkBlocked, YtMusic};
+pub use client::{NetworkBlocked, SignedOut, YtMusic};
 pub use context::Client;
 pub use models::*;
 pub use player::SignInRequired;

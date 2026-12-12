@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- A YouTube Music hiccup at startup no longer signs you out; only a sign-in Google really refused does
+
 ## [1.3.0] - 2026-12-10
 
 ### Added

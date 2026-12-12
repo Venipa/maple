@@ -302,9 +302,9 @@ impl YouTubeProvider {
         Ok(self.authenticated_session(api, profile, &self.store_of(&id)))
     }
 
-    /// The session the stored cookies still hold, or nothing when YouTube refused them. A
-    /// failure that only says the host was unreachable is handed back instead, so a run without
-    /// a network never reads as an account that went bad.
+    /// The session the stored cookies still hold, or nothing when YouTube refused them. Every
+    /// other failure, an unreachable host, a 5xx or a page that is not the API, is handed back
+    /// instead, so a bad moment at boot never reads as an account that went bad.
     async fn restore_cookies(
         &self,
         id: &str,
@@ -331,14 +331,14 @@ impl YouTubeProvider {
                     .unwrap_or_else(|error| log::warn!("youtube: {error:#}"));
                 Ok(Some(self.authenticated_session(api, profile, &store)))
             }
-            Err(error) if crate::trouble::offline(&format!("{error:#}")) => Err(error),
-            Err(error) if error.is::<ytmusic::NetworkBlocked>() => {
-                Err(error.context(SignInFailure(SignInProblem::Blocked)))
-            }
-            Err(error) => {
+            Err(error) if error.is::<ytmusic::SignedOut>() => {
                 log::warn!("youtube: the cached cookies are no longer usable: {error:#}");
                 Ok(None)
             }
+            Err(error) if error.is::<ytmusic::NetworkBlocked>() => {
+                Err(error.context(SignInFailure(SignInProblem::Blocked)))
+            }
+            Err(error) => Err(error),
         }
     }
 

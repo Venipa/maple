@@ -69,6 +69,20 @@ impl std::fmt::Display for NetworkBlocked {
 
 impl std::error::Error for NetworkBlocked {}
 
+/// The error a signed-in request fails with when Google says the cookies sign no one in: a 401
+/// or 403, or an account menu with no active account. Any other failure, a 5xx, a 429 or a page
+/// that is not the API, says nothing about the cookies, so a caller must not drop them for it.
+#[derive(Clone, Copy, Debug)]
+pub struct SignedOut;
+
+impl std::fmt::Display for SignedOut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("google signed the cookies out")
+    }
+}
+
+impl std::error::Error for SignedOut {}
+
 pub struct YtMusic {
     pub(crate) http: reqwest::Client,
     visitor: RwLock<Option<String>>,
@@ -270,7 +284,9 @@ impl YtMusic {
             .await
             .with_context(|| format!("cannot reach {endpoint}"))?;
         let status = response.status();
+        // an error answer may clear cookies; keeping them lets a later try still sign in
         if let Some(authed) = authed
+            && status.is_success()
             && response.headers().contains_key(SET_COOKIE)
         {
             authed.save();
@@ -297,6 +313,17 @@ impl YtMusic {
             );
             bail!("{endpoint} returned non-json response with status {status}");
         };
+        if authenticated
+            && matches!(
+                status,
+                reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN
+            )
+        {
+            log::warn!("{endpoint} refused the cookies: {status}");
+            return Err(
+                anyhow::Error::new(SignedOut).context(format!("{endpoint} answered {status}"))
+            );
+        }
         if let Some(error) = value.get("error") {
             log::warn!("{endpoint} error body: {error}");
             let message = error
@@ -422,7 +449,7 @@ impl YtMusic {
         let status = response.status();
         let rotated = response.headers().get_all(SET_COOKIE).iter().count();
         log::debug!("ytmusic: RotateCookies: {status}, {rotated} cookies set");
-        if rotated > 0 {
+        if rotated > 0 && status.is_success() {
             authed.save();
         }
         if !status.is_success() {
@@ -835,6 +862,16 @@ fn sid_hash(timestamp: u64, secret: &str, origin: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A restore drops the stored account only on `SignedOut`, so the marker must survive the
+    /// context added on the way up, and a plain failure must not carry it.
+    #[test]
+    fn only_a_refusal_reads_as_signed_out() {
+        let refused = anyhow::Error::new(SignedOut).context("account/account_menu answered 401");
+        assert!(refused.context("cannot restore").is::<SignedOut>());
+        let busy = anyhow::anyhow!("account/account_menu failed with status 503");
+        assert!(!busy.is::<SignedOut>());
+    }
 
     #[test]
     fn seeds_a_header_value() {

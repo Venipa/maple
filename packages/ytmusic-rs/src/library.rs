@@ -2,7 +2,7 @@ use anyhow::Result;
 use serde_json::{Value, json};
 
 use crate::browse::MAX_PAGES;
-use crate::client::YtMusic;
+use crate::client::{SignedOut, YtMusic};
 use crate::context::Client;
 use crate::dedup;
 use crate::models::{Album, Identity, Playlist, Profile, Track, TrackKind};
@@ -198,7 +198,7 @@ impl YtMusic {
                 "profile: account_menu has no active account, response holds {}",
                 fields(&response)
             );
-            anyhow::bail!("account menu has no active account");
+            return Err(anyhow::Error::new(SignedOut).context("account menu has no active account"));
         };
         log::debug!(
             "profile: activeAccountHeaderRenderer holds {}",
