@@ -73,6 +73,8 @@ mod built {
 struct Contributor {
     name: String,
     commits: usize,
+    /// The GitHub login, known only when one of their commits used a GitHub noreply address.
+    login: Option<String>,
 }
 
 impl Contributor {
@@ -88,18 +90,39 @@ impl Contributor {
 }
 
 /// Reads `git shortlog -sne` lines (`  12<tab>Name <mail>`) into contributors, most commits
-/// first as git prints them. The mail address is dropped and bots are skipped.
+/// first. Lines of one name under different mail addresses become one person, bots are skipped,
+/// and a GitHub noreply address gives the person's login.
 fn parse_shortlog(log: &str) -> Vec<Contributor> {
-    log.lines()
-        .filter_map(|line| {
-            let (commits, who) = line.trim().split_once('\t')?;
-            let name = who.rsplit_once(" <").map_or(who, |(name, _)| name).trim();
-            (!name.is_empty() && !name.ends_with("[bot]")).then_some(Contributor {
+    let mut people: Vec<Contributor> = Vec::new();
+    for line in log.lines() {
+        let Some((commits, who)) = line.trim().split_once('\t') else {
+            continue;
+        };
+        let Ok(commits) = commits.trim().parse::<usize>() else {
+            continue;
+        };
+        let (name, mail) = who
+            .rsplit_once(" <")
+            .map_or((who, ""), |(name, mail)| (name, mail.trim_end_matches('>')));
+        let name = name.trim();
+        if name.is_empty() || name.ends_with("[bot]") {
+            continue;
+        }
+        let login = github_login(mail);
+        match people.iter_mut().find(|person| person.name == name) {
+            Some(person) => {
+                person.commits += commits;
+                person.login = person.login.take().or(login);
+            }
+            None => people.push(Contributor {
                 name: name.to_owned(),
-                commits: commits.trim().parse().ok()?,
-            })
-        })
-        .collect()
+                commits,
+                login,
+            }),
+        }
+    }
+    people.sort_by_key(|person| std::cmp::Reverse(person.commits));
+    people
 }
 
 impl SettingsView {
@@ -318,10 +341,23 @@ impl SettingsView {
                     |(index, person)| {
                         let tile = super::rows::tile_corners(index, count, cx);
                         let commits = t!("settings-contributor-commits", count = person.commits);
+                        let profile = person
+                            .login
+                            .as_ref()
+                            .map(|login| format!("https://github.com/{login}"));
+                        let linked = profile.is_some();
                         let row = div()
                             .id(("contributor", index))
-                            .role(gpui::accesskit::Role::ListItem)
+                            .role(match linked {
+                                true => gpui::accesskit::Role::Link,
+                                false => gpui::accesskit::Role::ListItem,
+                            })
                             .aria_label(person.name.clone())
+                            .group("contributor")
+                            .when_some(profile, |row, profile| {
+                                row.cursor_pointer()
+                                    .on_click(move |_, _, cx| cx.open_url(&profile))
+                            })
                             .aria_description(commits.clone())
                             .aria_position_in_set(index + 1)
                             .aria_size_of_set(count)
@@ -349,6 +385,9 @@ impl SettingsView {
                                     .min_w_0()
                                     .truncate()
                                     .font_weight(FontWeight::MEDIUM)
+                                    .when(linked, |name| {
+                                        name.group_hover("contributor", |style| style.underline())
+                                    })
                                     .child(person.name),
                             )
                             .child(
@@ -365,6 +404,13 @@ impl SettingsView {
     }
 }
 
+/// The GitHub login in the `[id+]login@users.noreply.github.com` address GitHub commits with.
+fn github_login(mail: &str) -> Option<String> {
+    let local = mail.strip_suffix("@users.noreply.github.com")?;
+    let login = local.rsplit_once('+').map_or(local, |(_, login)| login);
+    (!login.is_empty()).then(|| login.to_owned())
+}
+
 /// Notepad on Windows refuses a file that Maple still writes to, so the button opens a copy.
 /// `File::open` shares write access, and `fs::copy` documents no share mode.
 fn snapshot(log: &Path) -> io::Result<PathBuf> {
@@ -379,18 +425,20 @@ mod tests {
 
     #[test]
     fn shortlog_gives_names_and_counts() {
-        let log = "   412\tVenipa <a@b.c>\n     3\tdependabot[bot] <x@y.z>\n     2\tAda Lovelace <ada@x.y>\n\nnoise\n";
+        let log = "   412\tVenipa <a@b.c>\n     3\tdependabot[bot] <x@y.z>\n     2\tAda Lovelace <ada@users.noreply.github.com>\n     1\tVenipa <17952364+Venipa@users.noreply.github.com>\n\nnoise\n";
         let people = parse_shortlog(log);
         assert_eq!(
             people,
             [
                 Contributor {
                     name: "Venipa".into(),
-                    commits: 412
+                    commits: 413,
+                    login: Some("Venipa".into()),
                 },
                 Contributor {
                     name: "Ada Lovelace".into(),
-                    commits: 2
+                    commits: 2,
+                    login: Some("ada".into()),
                 },
             ]
         );
