@@ -7,6 +7,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-13
+
+### Changed
+- Contributors in Settings → About open their GitHub profile when clicked.
+
+### Fixed
+- Settings → About lists each contributor once.
+
 ## [1.3.2] - 2026-12-13
 
 ### Changed
