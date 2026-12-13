@@ -1,9 +1,14 @@
+use std::cell::RefCell;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, FontWeight, SharedString, div, img};
+use gpui::{
+    AnyElement, App, Context, DevicePixels, FontWeight, ImageCacheError, Pixels, RenderImage,
+    SharedString, SvgSize, Window, div, img, size,
+};
 use i18n::t;
 use state::Channel;
 use ui::{ActiveTheme as _, Text};
@@ -20,6 +25,42 @@ const BADGE: f32 = 0.7;
 const MARK_IN_BADGE: f32 = 0.5;
 /// The bare mark, as the binary's asset source serves it.
 const BADGE_MARK: &str = "brand/maple-mark.svg";
+
+/// The mark rasterized at the size it is drawn. `img` renders an SVG at twice its intrinsic
+/// 160 px and the GPU shrinks that without mipmaps, so at badge size the edges go jagged.
+fn sharp_mark(
+    drawn: Pixels,
+) -> impl Fn(&mut Window, &mut App) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
+    thread_local! {
+        static MARK: RefCell<Option<(i32, Arc<RenderImage>)>> = const { RefCell::new(None) };
+    }
+    move |window, cx| {
+        let side = (f32::from(drawn) * window.scale_factor()).round() as i32;
+        if let Some(image) = MARK.with_borrow(|mark| {
+            mark.as_ref()
+                .filter(|(at, _)| *at == side)
+                .map(|(_, image)| image.clone())
+        }) {
+            return Some(Ok(image));
+        }
+        let rendered = (|| {
+            let bytes = cx
+                .asset_source()
+                .load(BADGE_MARK)?
+                .ok_or_else(|| ImageCacheError::Asset(BADGE_MARK.into()))?;
+            let renderer = cx.svg_renderer();
+            let svg = renderer.parse_svg(&bytes)?;
+            let exact = SvgSize::ExactSize(size(DevicePixels(side), DevicePixels(side)));
+            Ok(renderer.render_parsed(&svg, exact)?)
+        })();
+        if let Ok(image) = &rendered
+            && let Some((_, old)) = MARK.replace(Some((side, image.clone())))
+        {
+            window.drop_image(old).ok();
+        }
+        Some(rendered)
+    }
+}
 
 /// `git shortlog -sne HEAD` as the build script captured it, empty when it could not.
 mod built {
@@ -206,7 +247,7 @@ impl SettingsView {
                     .border_1()
                     .border_color(theme.border)
                     .bg(theme.secondary)
-                    .child(img(BADGE_MARK).size(badge * MARK_IN_BADGE)),
+                    .child(img(sharp_mark(badge * MARK_IN_BADGE)).size(badge * MARK_IN_BADGE)),
             )
             .child(
                 div()
