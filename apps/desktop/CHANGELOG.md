@@ -7,6 +7,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-13
+
+### Changed
+- Settings → About credits Sonora, the project Maple is forked from.
+
+### Fixed
+- The Maple logo in Settings → About is sharp instead of jagged at the edges.
+
 ## [1.3.1] - 2026-12-12
 
 ### Fixed
