@@ -26,8 +26,10 @@ use crate::shared::transport::{next, previous, repeat, shuffle, toggle, toggle_l
 const BORDER: gpui::Pixels = px(1.);
 
 /// How many controls tall the round play button is, and the share of the foreground it lifts to.
-const PLAY_SCALE: f32 = 1.3;
+const PLAY_SCALE: f32 = 1.46;
 const PLAY_HOVER: f32 = 0.85;
+/// How many controls across the transport's other circles are, outside the Material group.
+const RING_SCALE: f32 = 1.125;
 /// How small a thumb's filled icon starts when it turns on, before it settles to full size.
 const GROW_FROM: f32 = 0.8;
 /// How many controls tall the Material transport group is: M3's small button, as tall as the
@@ -72,9 +74,14 @@ impl PlayerBar {
             guarded(self.sound(volume, cx)).flex_none()
         });
         let more = self.more_button(cx);
+        let control = cx.theme().metrics.control;
+        // The transport's circles outside the Material group, a little bigger than a control.
+        let ring = |button: Button| button.rounded_full().size(control * RING_SCALE);
         let expand = Button::new("player-expand")
             .ghost()
             .small()
+            .rounded_full()
+            .size(control)
             .icon(match open {
                 true => "icons/chevron-down.svg",
                 false => "icons/chevron-up.svg",
@@ -86,7 +93,7 @@ impl PlayerBar {
             .expanded(open)
             .on_click(|_, _, cx| Expanded::toggle(cx));
         // Immersive sits by the chevron, since it is a way of showing the expanded player.
-        let immersive = || guarded(self.immersive_button());
+        let immersive = || guarded(self.immersive_button(control));
         let side = || div().flex().flex_1().min_w_0().items_center();
         let cluster = || div().flex().flex_none().items_center().gap_1();
 
@@ -95,9 +102,9 @@ impl PlayerBar {
             YouTubeBarLayout::Ytm2025 => (
                 side()
                     .gap_1()
-                    .child(previous(&playback, false, cx))
+                    .child(ring(previous(&playback, false, cx)))
                     .child(play)
-                    .child(next(&playback, false, cx))
+                    .child(ring(next(&playback, false, cx)))
                     .children(clock.map(|clock| div().ml_2().child(clock))),
                 div()
                     .flex()
@@ -111,8 +118,8 @@ impl PlayerBar {
                     .gap_2()
                     .children(sound)
                     .when(wide, |this| {
-                        this.child(repeat(&playback, false, cx))
-                            .child(shuffle(&playback, false, cx))
+                        this.child(ring(repeat(&playback, false, cx)))
+                            .child(ring(shuffle(&playback, false, cx)))
                     })
                     .child(more)
                     .child(immersive())
@@ -137,11 +144,11 @@ impl PlayerBar {
             YouTubeBarLayout::Ytm2026 | YouTubeBarLayout::Floating => (
                 side().gap_3().child(song),
                 cluster()
-                    .when(wide, |this| this.child(shuffle(&playback, false, cx)))
-                    .child(previous(&playback, false, cx))
+                    .when(wide, |this| this.child(ring(shuffle(&playback, false, cx))))
+                    .child(ring(previous(&playback, false, cx)))
                     .child(play)
-                    .child(next(&playback, false, cx))
-                    .when(wide, |this| this.child(repeat(&playback, false, cx)))
+                    .child(ring(next(&playback, false, cx)))
+                    .when(wide, |this| this.child(ring(repeat(&playback, false, cx))))
                     .children(rating.map(|rating| rating.ml_3())),
                 side()
                     .justify_end()
@@ -205,6 +212,11 @@ impl PlayerBar {
         let (up, liked) = self.thumbs_up(cx);
         let (down, disliked) = self.thumbs_down(cx);
         if youtube_layout(cx) != YouTubeBarLayout::Material {
+            let control = cx.theme().metrics.control;
+            let (up, down) = (
+                up.rounded_full().size(control),
+                down.rounded_full().size(control),
+            );
             return guarded(
                 div()
                     .id("track-rating")
@@ -297,6 +309,8 @@ impl PlayerBar {
             Button::new("player-more")
                 .ghost()
                 .small()
+                .rounded_full()
+                .size(cx.theme().metrics.control)
                 .icon("icons/ellipsis-vertical.svg")
                 .tooltip_above("player-more")
                 .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {

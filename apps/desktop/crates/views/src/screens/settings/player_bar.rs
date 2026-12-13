@@ -178,6 +178,8 @@ fn sketch(
     cx: &App,
 ) -> Div {
     let theme = *cx.theme();
+    // the YouTube Music bars draw round buttons; Material keeps its connected group
+    let round = matches!(layout, Err(ytm) if ytm != YouTubeBarLayout::Material);
     let radius = theme.radius * 0.25;
     let ink = theme.foreground.opacity(0.6);
     let muted = theme.muted_foreground.opacity(0.4);
@@ -248,7 +250,7 @@ fn sketch(
         Err(YouTubeBarLayout::Ytm2025) => panel
             .border_color(gpui::transparent_black())
             .child(div().absolute().top_0().left_0().w_full().child(seek))
-            .child(transport(height, cx))
+            .child(transport(height, round, cx))
             .child(
                 div()
                     .flex_1()
@@ -259,7 +261,7 @@ fn sketch(
                     .gap(gap)
                     .child(cover)
                     .child(details(false).w(relative(0.3)))
-                    .child(transport(height, cx)),
+                    .child(transport(height, round, cx)),
             )
             .child(sound(0.5).w(relative(0.2))),
         // The song at the start, the transport in the middle and the tools at the end; the
@@ -295,7 +297,7 @@ fn sketch(
                     .child(cover)
                     .child(details(false).flex_1().min_w_0()),
             )
-            .child(transport(height, cx))
+            .child(transport(height, round, cx))
             .child(sound(0.5).flex_1()),
         Ok(PlayerBarLayout::Classic) => panel
             .child(
@@ -315,7 +317,7 @@ fn sketch(
                     .flex_col()
                     .items_center()
                     .gap(gap * 0.6)
-                    .child(transport(height, cx))
+                    .child(transport(height, round, cx))
                     .child(seek),
             )
             .child(sound(0.5).flex_1()),
@@ -328,7 +330,7 @@ fn sketch(
                     .items_center()
                     .gap(gap)
                     .child(cover)
-                    .child(transport(height, cx)),
+                    .child(transport(height, round, cx)),
             )
             .child(
                 div()
@@ -344,7 +346,7 @@ fn sketch(
         Ok(PlayerBarLayout::Compact) => panel
             .child(cover)
             .child(details(false).w(relative(0.14)))
-            .child(transport(height, cx))
+            .child(transport(height, round, cx))
             .child(div().flex_1().child(seek))
             .child(sound(1.).w(relative(0.12))),
     };
@@ -385,8 +387,9 @@ fn stroke(width: f32, thickness: Pixels, fill: Hsla, radius: Pixels) -> Div {
         .bg(fill)
 }
 
-/// Three muted marks that suggest the playback buttons without drawing the live icons.
-fn transport(height: Pixels, cx: &App) -> Div {
+/// Three muted marks that suggest the playback buttons without drawing the live icons. `round`
+/// draws them as the round bars do: circles, the middle one bigger in the cover's colour.
+fn transport(height: Pixels, round: bool, cx: &App) -> Div {
     let theme = cx.theme();
     let mark = height * 0.07;
     div()
@@ -394,10 +397,20 @@ fn transport(height: Pixels, cx: &App) -> Div {
         .flex()
         .items_center()
         .gap(mark * 0.8)
-        .children((0..3).map(|_| {
+        .children((0..3).map(|index| {
+            let play = round && index == 1;
             div()
-                .size(mark)
-                .rounded(theme.radius * 0.15)
-                .bg(theme.muted_foreground.opacity(0.45))
+                .size(match play {
+                    true => mark * 1.3,
+                    false => mark,
+                })
+                .map(|this| match round {
+                    true => this.rounded_full(),
+                    false => this.rounded(theme.radius * 0.15),
+                })
+                .bg(match play {
+                    true => theme.primary.opacity(0.6),
+                    false => theme.muted_foreground.opacity(0.45),
+                })
         }))
 }

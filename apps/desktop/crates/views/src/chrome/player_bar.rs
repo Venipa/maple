@@ -229,6 +229,8 @@ impl PlayerBar {
                 Button::new("volume")
                     .ghost()
                     .small()
+                    .rounded_full()
+                    .size(theme.metrics.control)
                     .icon(volume_icon(level))
                     .tooltip_above(match muted {
                         true => "player-unmute",
@@ -281,6 +283,8 @@ impl PlayerBar {
             Button::new(id)
                 .ghost()
                 .small()
+                .rounded_full()
+                .size(theme.metrics.control)
                 .icon(icon)
                 .tooltip_above(hint)
                 .selected(showing)
@@ -320,12 +324,14 @@ impl PlayerBar {
             .into_any_element()
     }
 
-    /// The button that enters Immersive, opening the expanded player first. Immersive's leave
-    /// button stands in the same spot.
-    pub(super) fn immersive_button(&self) -> Button {
+    /// The button that enters Immersive, opening the expanded player first, as a circle
+    /// `diameter` across. Immersive's leave button stands in the same spot.
+    pub(super) fn immersive_button(&self, diameter: Pixels) -> Button {
         Button::new("toggle-immersive")
             .ghost()
             .small()
+            .rounded_full()
+            .size(diameter)
             .icon("icons/maximize.svg")
             .tooltip_above("player-immersive")
             .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleImmersive), cx))
@@ -824,7 +830,7 @@ impl Render for PlayerBar {
                         .child(guarded(
                             self.sound(Volume::Slider(Self::volume_width(span)), cx),
                         ))
-                        .child(guarded(self.immersive_button())),
+                        .child(guarded(self.immersive_button(theme.metrics.control))),
                 ),
             (false, false, PlayerBarLayout::Centered) => base
                 .items_center()
@@ -864,7 +870,7 @@ impl Render for PlayerBar {
                         .gap_2()
                         .child(guarded(buttons))
                         .child(guarded(self.sound(Volume::Slider(px(VOLUME_WIDTH)), cx)))
-                        .child(guarded(self.immersive_button())),
+                        .child(guarded(self.immersive_button(theme.metrics.control))),
                 ),
             (false, false, PlayerBarLayout::Compact) => base
                 .items_center()
@@ -877,7 +883,7 @@ impl Render for PlayerBar {
                 .child(guard(div().flex_1().min_w_0()).child(seek))
                 .child(guarded(buttons))
                 .child(guarded(self.sound(Volume::Slider(px(VOLUME_WIDTH)), cx)))
-                .child(guarded(self.immersive_button())),
+                .child(guarded(self.immersive_button(theme.metrics.control))),
             // The two sides share what the middle leaves them evenly, so the transport and the
             // seek bar stay centred. `classic` works out how wide the middle is and how the
             // volume draws.
@@ -907,7 +913,7 @@ impl Render for PlayerBar {
                             .gap_2()
                             .child(guarded(buttons))
                             .child(guarded(self.sound(volume, cx)))
-                            .child(guarded(self.immersive_button())),
+                            .child(guarded(self.immersive_button(theme.metrics.control))),
                     )
             }
         };
