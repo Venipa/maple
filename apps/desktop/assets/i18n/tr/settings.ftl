@@ -281,7 +281,7 @@ settings-license = Lisans
 settings-license-detail = GNU Genel Kamu Lisansı sürüm 3 ya da sonrası
 settings-source = Kaynak kodu
 settings-source-detail = Bu yapıya karşılık gelen kaynak
-settings-notice = Copyright © 2026 Maple Contributors. Maple kesinlikle hiçbir garanti vermez. Bu özgür bir yazılımdır ve GNU Genel Kamu Lisansı sürüm 3 ya da sonrasının koşulları altında yeniden dağıtabilirsin. Maple resmi değildir ve YouTube ile bağlantısı yoktur.
+settings-notice = Copyright © 2026 Sonora Contributors. Copyright © 2026 Maple Contributors. Maple kesinlikle hiçbir garanti vermez. Bu özgür bir yazılımdır ve GNU Genel Kamu Lisansı sürüm 3 ya da sonrasının koşulları altında yeniden dağıtabilirsin. Maple resmi değildir ve YouTube ile bağlantısı yoktur.
 
 # themes
 theme-system = Sistem

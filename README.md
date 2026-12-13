@@ -5,7 +5,8 @@
 # Maple
 
 **A native YouTube Music client for your desktop.**<br>
-Your library, your playlists and the music on your disk, in one fast app.
+Your library, your playlists and the music on your disk, in one fast app.<br>
+A YouTube Music–focused fork of [Sonora](https://github.com/sonorahq/sonora).
 
 [![Release](https://img.shields.io/github/v/release/Venipa/maple?style=flat-square&label=release&color=e2483f)](https://github.com/Venipa/maple/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Venipa/maple/total?style=flat-square&color=e2483f)](https://github.com/Venipa/maple/releases)
@@ -156,12 +157,17 @@ cargo run --release --locked --package maple
 
 ## Credits
 
+- Maple is a YouTube Music–focused fork of [Sonora](https://github.com/sonorahq/sonora), by the Sonora contributors.
+- [gpui-fast](https://github.com/longbridge/gpui-fast) is the GPUI fork that Maple's `gpui` is built on.
 - [Zed](https://github.com/zed-industries/zed) gives Maple `gpui`, its native Rust UI framework.
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) inspired some of the YouTube handling in [ytmusic-rs](packages/ytmusic-rs).
 
 ## License
 
-Copyright (C) 2026 Maple Contributors. Maple is free software under the
+Copyright (C) 2026 Sonora Contributors<br>
+Copyright (C) 2026 Maple Contributors
+
+Maple is a YouTube Music–focused fork of [Sonora](https://github.com/sonorahq/sonora) and is free software under the
 [GNU General Public License version 3 or later](apps/desktop/COPYING). It is an unofficial client and
 is not affiliated with, endorsed by, or sponsored by Google or YouTube.
 

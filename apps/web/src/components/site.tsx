@@ -11,7 +11,9 @@ export function SiteLayout({ children }: { children: ReactNode }) {
 			<footer className="small mt-auto bg-fd-card py-10 text-fd-muted-foreground">
 				<div className="mx-auto flex w-full max-w-(--page-width) flex-wrap items-center justify-between gap-3 px-(--gutter)">
 					<span>Maple, a native client for YouTube Music and your local files.</span>
-					<span>GPL-3.0-or-later</span>
+					<span>
+						A YouTube Music–focused fork of <a href="https://github.com/sonorahq/sonora" className="underline hover:text-fd-foreground">Sonora</a> · GPL-3.0-or-later
+					</span>
 				</div>
 			</footer>
 		</HomeLayout>

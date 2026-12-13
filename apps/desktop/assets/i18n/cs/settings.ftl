@@ -283,7 +283,7 @@ settings-license = Licence
 settings-license-detail = GNU General Public License verze 3 nebo novější
 settings-source = Zdrojový kód
 settings-source-detail = Zdrojový kód pro toto sestavení
-settings-notice = Copyright © 2026 Přispěvatelé projektu Maple. Maple je poskytována bez jakýchkoli záruk. Jde o svobodný software a můžeš ji šířit za podmínek GNU General Public License verze 3 nebo novější. Maple není oficiální a není spojena se YouTube.
+settings-notice = Copyright © 2026 Přispěvatelé projektu Sonora. Copyright © 2026 Přispěvatelé projektu Maple. Maple je poskytována bez jakýchkoli záruk. Jde o svobodný software a můžeš ji šířit za podmínek GNU General Public License verze 3 nebo novější. Maple není oficiální a není spojena se YouTube.
 
 # themes
 theme-system = Podle systému

@@ -290,7 +290,7 @@ settings-license = Лицензия
 settings-license-detail = GNU General Public License версии 3 или новее
 settings-source = Исходный код
 settings-source-detail = Исходный код, соответствующий этой сборке
-settings-notice = Copyright © 2026 Maple Contributors. Maple поставляется без каких-либо гарантий. Это свободное программное обеспечение, и вы можете распространять его на условиях GNU General Public License версии 3 или новее. Maple — неофициальный клиент и не связан со YouTube.
+settings-notice = Copyright © 2026 Sonora Contributors. Copyright © 2026 Maple Contributors. Maple поставляется без каких-либо гарантий. Это свободное программное обеспечение, и вы можете распространять его на условиях GNU General Public License версии 3 или новее. Maple — неофициальный клиент и не связан со YouTube.
 
 # themes
 theme-system = Системная

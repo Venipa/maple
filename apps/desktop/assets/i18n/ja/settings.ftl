@@ -281,7 +281,7 @@ settings-license = ライセンス
 settings-license-detail = GNU General Public License バージョン 3 以降
 settings-source = ソースコード
 settings-source-detail = このビルドの対応ソース
-settings-notice = Copyright © 2026 Maple Contributors. Maple は完全に無保証です。フリーソフトウェアであり、GNU General Public License バージョン 3 以降の条件のもとで自由に再配布できます。Maple は非公式であり、YouTube とは無関係です。
+settings-notice = Copyright © 2026 Sonora Contributors. Copyright © 2026 Maple Contributors. Maple は完全に無保証です。フリーソフトウェアであり、GNU General Public License バージョン 3 以降の条件のもとで自由に再配布できます。Maple は非公式であり、YouTube とは無関係です。
 
 # themes
 theme-system = システム

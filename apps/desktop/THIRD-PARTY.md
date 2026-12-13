@@ -1,7 +1,10 @@
 # Third-party licenses
 
-Maple is licensed under the GNU General Public License v3.0 or later; the full
-text is in `COPYING`. The complete corresponding source is the tagged commit of
+Maple is a YouTube Music–focused fork of Sonora
+<https://github.com/sonorahq/sonora>, Copyright (C) 2026 Sonora Contributors,
+modified by the Maple contributors, and is licensed, like Sonora, under the
+GNU General Public License v3.0 or later; the full text is in `COPYING`. The
+complete corresponding source is the tagged commit of
 <https://github.com/Venipa/maple> together with the dependency revisions
 pinned in `Cargo.lock`.
 

@@ -12,6 +12,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 
-This repository is a fork of GPUI from the Zed repository
+This repository is a fork of gpui-fast (https://github.com/longbridge/gpui-fast),
+itself a fork of GPUI from the Zed repository
 (https://github.com/zed-industries/zed). Maple contributors have modified
 the files since the fork.

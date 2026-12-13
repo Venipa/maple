@@ -284,7 +284,7 @@ settings-license = Lizenz
 settings-license-detail = GNU General Public License Version 3 oder später
 settings-source = Quellcode
 settings-source-detail = Der zu diesem Build gehörende Quellcode
-settings-notice = Copyright © 2026 Maple Contributors. Maple kommt ohne jede Gewährleistung. Es ist freie Software, und du darfst es unter den Bedingungen der GNU General Public License Version 3 oder später weitergeben. Maple ist inoffiziell und steht in keiner Verbindung zu YouTube.
+settings-notice = Copyright © 2026 Sonora Contributors. Copyright © 2026 Maple Contributors. Maple kommt ohne jede Gewährleistung. Es ist freie Software, und du darfst es unter den Bedingungen der GNU General Public License Version 3 oder später weitergeben. Maple ist inoffiziell und steht in keiner Verbindung zu YouTube.
 
 # themes
 theme-system = System

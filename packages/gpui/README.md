@@ -1,6 +1,6 @@
 # gpui
 
-[Maple](https://github.com/Venipa/maple)'s fork of [GPUI](https://github.com/zed-industries/zed),
+[Maple](https://github.com/Venipa/maple)'s fork of [gpui-fast](https://github.com/longbridge/gpui-fast), itself a fork of [GPUI](https://github.com/zed-industries/zed),
 the GPU-accelerated UI framework behind Zed. Everything below works on wgpu, Metal and DirectX.
 
 ## What the fork adds

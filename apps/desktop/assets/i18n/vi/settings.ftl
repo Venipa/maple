@@ -345,7 +345,7 @@ settings-license = Giấy phép
 settings-license-detail = Giấy phép Công cộng GNU phiên bản 3 trở lên
 settings-source = Mã nguồn
 settings-source-detail = Mã nguồn tương ứng của bản dựng này
-settings-notice = Bản quyền © 2026 Những người đóng góp cho Maple. Maple hoàn toàn không đi kèm bất kỳ bảo hành nào. Đây là phần mềm tự do và bạn được phép phân phối lại theo các điều khoản của Giấy phép Công cộng GNU phiên bản 3 trở lên. Maple là ứng dụng không chính thức và không liên kết với YouTube.
+settings-notice = Bản quyền © 2026 Những người đóng góp cho Sonora. Bản quyền © 2026 Những người đóng góp cho Maple. Maple hoàn toàn không đi kèm bất kỳ bảo hành nào. Đây là phần mềm tự do và bạn được phép phân phối lại theo các điều khoản của Giấy phép Công cộng GNU phiên bản 3 trở lên. Maple là ứng dụng không chính thức và không liên kết với YouTube.
 
 # themes
 theme-system = Hệ thống

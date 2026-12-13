@@ -282,7 +282,7 @@ settings-license = 许可证
 settings-license-detail = GNU 通用公共许可证第 3 版或更高版本
 settings-source = 源代码
 settings-source-detail = 此构建对应的源代码
-settings-notice = 版权所有 © 2026 Maple 贡献者。Maple 不提供任何担保。它是自由软件，你可以根据 GNU 通用公共许可证第 3 版或更高版本的条款重新分发。Maple 是非官方项目，与 YouTube 无关联。
+settings-notice = 版权所有 © 2026 Sonora 贡献者。版权所有 © 2026 Maple 贡献者。Maple 不提供任何担保。它是自由软件，你可以根据 GNU 通用公共许可证第 3 版或更高版本的条款重新分发。Maple 是非官方项目，与 YouTube 无关联。
 
 # themes
 theme-system = 系统

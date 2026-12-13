@@ -282,7 +282,7 @@ settings-license = Licenca
 settings-license-detail = GNU General Public License version 3 ose më vonë
 settings-source = Kodi burimor
 settings-source-detail = Burimi përkatës për këtë ndërtim
-settings-notice = Copyright © 2026 Maple Contributors. Maple vjen pa asnjë garanci. Është softuer i lirë, dhe mund ta rishpërndash sipas kushteve të GNU General Public License version 3 ose më vonë. Maple është jozyrtare dhe nuk është e lidhur me YouTube.
+settings-notice = Copyright © 2026 Sonora Contributors. Copyright © 2026 Maple Contributors. Maple vjen pa asnjë garanci. Është softuer i lirë, dhe mund ta rishpërndash sipas kushteve të GNU General Public License version 3 ose më vonë. Maple është jozyrtare dhe nuk është e lidhur me YouTube.
 
 # themes
 theme-system = Sistemi

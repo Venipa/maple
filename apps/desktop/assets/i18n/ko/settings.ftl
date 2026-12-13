@@ -435,7 +435,7 @@ settings-license = 라이선스
 settings-license-detail = GNU 일반 공중 사용 허가서(GPL) 버전 3 이상
 settings-source = 소스 코드
 settings-source-detail = 이 빌드에 해당하는 소스 코드
-settings-notice = Copyright © 2026 Maple Contributors. Maple는 어떠한 보증도 제공하지 않습니다. 본 프로그램은 자유 소프트웨어이며 GNU 일반 공중 사용 허가서(GPL) 버전 3 이상의 조건에 따라 재배포할 수 있습니다. Maple는 비공식 앱이며 YouTube와 제휴 관계가 없습니다.
+settings-notice = Copyright © 2026 Sonora Contributors. Copyright © 2026 Maple Contributors. Maple는 어떠한 보증도 제공하지 않습니다. 본 프로그램은 자유 소프트웨어이며 GNU 일반 공중 사용 허가서(GPL) 버전 3 이상의 조건에 따라 재배포할 수 있습니다. Maple는 비공식 앱이며 YouTube와 제휴 관계가 없습니다.
 
 # themes
 theme-system = 시스템
