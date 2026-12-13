@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.4] - 2026-12-13
+
 ### Changed
 - The player bar's buttons are round, with a bigger play button in the song's cover colour.
 - With blur on, the expanded player lets the page show through, frosted.
