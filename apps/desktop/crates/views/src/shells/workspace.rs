@@ -530,6 +530,8 @@ impl Render for Workspace {
         });
         let hidden = self.hidden(window, cx);
         let player = crate::chrome::expanded_shown(cx);
+        // With blur on, the page stays under the open player, which frosts over it.
+        let page = !player || crate::chrome::expanded_frosted(immersive, cx);
         // Escape is bound in the workspace's context, which nothing holds before a first click,
         // as right after a start, so the open player takes the focus to answer it.
         if player && window.focused(cx).is_none() {
@@ -677,8 +679,8 @@ impl Render for Workspace {
                                     .min_h_0()
                                     .when(hidden > 0. || player, |this| this.overflow_hidden())
                                     // The expanded player takes the whole area and its tint is drawn behind the
-                                    // window, so the page under it is left out until it closes.
-                                    .when(!player, |this| {
+                                    // window, so without blur the page under it is left out until it closes.
+                                    .when(page, |this| {
                                         this.child(
                                             div()
                                                 .absolute()
@@ -710,7 +712,7 @@ impl Render for Workspace {
                                     // The header comes last, so it paints over the page and
                                     // the scrim, and spans the same width the page does
                                     // beneath an overlaid sidebar.
-                                    .when_some(header.filter(|_| !player), |this, header| {
+                                    .when_some(header.filter(|_| page), |this, header| {
                                         this.child(
                                             div()
                                                 .absolute()

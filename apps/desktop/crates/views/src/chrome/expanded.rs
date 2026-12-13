@@ -19,6 +19,8 @@ use crate::chrome::{Aside, Chrome, ImmersiveStage, PlayerBar};
 
 /// How much of the cover's colour the player's background takes at its brightest corner.
 const TINT: f32 = 0.34;
+/// How much of the page colour the open player lays over the page it frosts, with blur on.
+const PAGE_FILL: f32 = 0.85;
 /// The widest the cover and the queue column grow, and the gap between them, in logical pixels.
 /// The pair is centred in the content area, so what is left over splits evenly on both sides.
 const COVER_MAX: f32 = 560.;
@@ -617,7 +619,7 @@ impl Render for ExpandedPlayer {
             });
 
         let rise = window.viewport_size().height * RISE;
-        match (cx.reduce_motion(), leaving) {
+        let player = match (cx.reduce_motion(), leaving) {
             (true, _) => player.into_any_element(),
             // Closing runs the opening backwards: the player sinks and fades over the page.
             (false, true) => player
@@ -646,8 +648,59 @@ impl Render for ExpandedPlayer {
                     },
                 )
                 .into_any_element(),
+        };
+        // With blur on, the page stays drawn under the player and shows through a frosted fill.
+        if !frosted(immersive, cx) {
+            return player;
         }
+        let fill = div()
+            .absolute()
+            .inset_0()
+            .bg(theme.background.opacity(PAGE_FILL))
+            .backdrop_blur(ui::BAR_BLUR)
+            .when(!leaving, |this| this.occlude())
+            .when_some(wash_tint(&self.playback, cx), |this, tint| {
+                this.child(div().absolute().inset_0().bg(wash(tint)))
+            });
+        let fill = match (cx.reduce_motion(), leaving) {
+            (true, _) => fill.into_any_element(),
+            (false, true) => fill
+                .with_animation(
+                    "expanded-fill-sink",
+                    Animation::new(Motion::Base.span()).with_easing(ease_out_cubic),
+                    |this, progress| this.opacity(1. - progress),
+                )
+                .into_any_element(),
+            (false, false) => fill
+                .with_animation(
+                    "expanded-fill-rise",
+                    Animation::new(Motion::Base.span()).with_easing(ease_out_cubic),
+                    |this, progress| this.opacity(progress),
+                )
+                .into_any_element(),
+        };
+        div()
+            .absolute()
+            .inset_0()
+            .child(fill)
+            .child(player)
+            .into_any_element()
     }
+}
+
+/// Whether the open player frosts over the page rather than hiding it: only with the blur
+/// setting on, and never in Immersive, which has its own background.
+pub(crate) fn frosted(immersive: bool, cx: &App) -> bool {
+    ui::blurring(cx) && !immersive
+}
+
+/// The cover's tint as the wash draws it: strongest at the top left, gone by three quarters.
+fn wash(tint: gpui::Hsla) -> gpui::Background {
+    linear_gradient(
+        135.,
+        linear_color_stop(tint.opacity(TINT), 0.),
+        linear_color_stop(tint.opacity(0.), 0.75),
+    )
 }
 
 /// Whether the workspace draws the expanded player. Every style opens it, the Quiet bar included,
@@ -700,11 +753,7 @@ impl Render for ExpandedWash {
         let (Some(tint), true) = (tint, shown(cx)) else {
             return div().into_any_element();
         };
-        let wash = div().absolute().inset_0().bg(linear_gradient(
-            135.,
-            linear_color_stop(tint.opacity(TINT), 0.),
-            linear_color_stop(tint.opacity(0.), 0.75),
-        ));
+        let wash = div().absolute().inset_0().bg(wash(tint));
         match cx.reduce_motion() {
             true => wash.into_any_element(),
             false => wash

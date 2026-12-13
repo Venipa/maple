@@ -24,7 +24,8 @@ pub(crate) mod video;
 
 pub(crate) use aside::{Aside, VerseLook, verse, verse_gap, verse_sizes};
 pub(crate) use expanded::{
-    Expanded, ExpandedPlayer, ExpandedTab, ExpandedWash, shown as expanded_shown,
+    Expanded, ExpandedPlayer, ExpandedTab, ExpandedWash, frosted as expanded_frosted,
+    shown as expanded_shown,
 };
 pub(crate) use immersive::ImmersiveStage;
 pub(crate) use members::Members;
