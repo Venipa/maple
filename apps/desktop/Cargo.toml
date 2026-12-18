@@ -45,6 +45,9 @@ discord-rich-presence = "1.1"
 deunicode = "1.6"
 env_logger = "0.11"
 fastrand = "2.5"
+# Only libavcodec, linked from the system. Its build reads the installed headers through bindgen,
+# so it follows whichever FFmpeg the distro ships.
+ffmpeg-sys-next = { version = "9.1", default-features = false, features = ["avcodec"] }
 futures = "0.3"
 fluent-bundle = "0.16"
 gpui = { path = "../../packages/gpui/crates/gpui" }
