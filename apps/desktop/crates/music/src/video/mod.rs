@@ -53,8 +53,9 @@ const JUMP_BACK: Duration = Duration::from_millis(1000);
 const SLACK: Duration = Duration::from_millis(40);
 /// How long the decode thread naps when there is nothing for it to do.
 const NAP: Duration = Duration::from_millis(8);
-/// shortcut: a guess at the output's latency between a sample being drawn and being heard;
-/// measure it from cpal's output timestamps once the picture is seen to lead the sound.
+/// The time between a sample being drawn and being heard, where the output does not say its own.
+/// shortcut: a guess; measure it from cpal's output timestamps once the picture is seen to lead
+/// the sound there.
 const OUTPUT_LATENCY: Duration = Duration::from_millis(40);
 
 /// A decoded picture, BGRA, with when it is shown.
@@ -127,6 +128,8 @@ pub fn decoder(track: &Track) -> Result<Box<dyn VideoDecoder>> {
 /// pictures between them and the painter. Dropping it stops both.
 pub struct Lane {
     shared: Arc<Shared>,
+    /// The sound's clock, read for how long the output holds what it has drawn.
+    clock: Clock,
     pub width: u32,
     pub height: u32,
 }
@@ -187,7 +190,7 @@ impl Lane {
         if let Some((playing, position)) = clock.now()
             && playing == id
         {
-            held.want = segment_at(&segments, position);
+            held.want = segment_at(&segments, heard(&clock, position));
             held.placed = true;
         }
         let shared = Arc::new(Shared {
@@ -204,6 +207,7 @@ impl Lane {
         tokio::spawn(fetch(shared.clone(), feed.ranges, segments.clone()));
         let lane = Self {
             shared: shared.clone(),
+            clock: clock.clone(),
             width: track.width,
             height: track.height,
         };
@@ -228,7 +232,7 @@ impl Lane {
             .frames
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        pick(&mut frames, position.saturating_sub(OUTPUT_LATENCY))
+        pick(&mut frames, heard(&self.clock, position))
     }
 
     /// The most the picture is drawn at in device pixels. Pictures are scaled down to it.
@@ -344,11 +348,12 @@ fn decode(
     opened: Instant,
 ) {
     log::debug!(
-        "video: {} {}x{} decoding with {}",
+        "video: {} {}x{} decoding with {}, shown {:?} behind what the output draws",
         shared.id,
         track.width,
         track.height,
-        decoder.name()
+        decoder.name(),
+        clock.latency().unwrap_or(OUTPUT_LATENCY)
     );
     let mut next: Option<usize> = None;
     let mut pending: VecDeque<Sample> = VecDeque::new();
@@ -364,7 +369,7 @@ fn decode(
             continue;
         }
         let position = match clock.now() {
-            Some((id, position)) if id == shared.id => position,
+            Some((id, position)) if id == shared.id => heard(&clock, position),
             _ => {
                 thread::sleep(NAP);
                 continue;
@@ -477,6 +482,12 @@ fn decode(
             }
         }
     }
+}
+
+/// Where the sound being heard is when `clock` reads `position`: what the output has drawn, less
+/// what it still holds.
+fn heard(clock: &Clock, position: Duration) -> Duration {
+    position.saturating_sub(clock.latency().unwrap_or(OUTPUT_LATENCY))
 }
 
 /// The newest picture due at `at`, dropping every older one, or `None` when nothing new is due.

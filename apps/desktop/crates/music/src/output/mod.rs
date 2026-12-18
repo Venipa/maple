@@ -857,6 +857,16 @@ impl Output {
         self.device.info.format.rate
     }
 
+    /// How long a sample the mixer draws waits in the stream before it is heard, where that is
+    /// known: on Linux cpal double-buffers both a PulseAudio stream and a sound card opened
+    /// directly, so two of the stream's buffers. `None` elsewhere.
+    pub fn latency(&self) -> Option<Duration> {
+        cfg!(target_os = "linux").then(|| {
+            let frames = f64::from(self.device.info.buffer) * 2.;
+            Duration::from_secs_f64(frames / f64::from(self.device.info.format.rate.max(1)))
+        })
+    }
+
     pub fn set_volume(&self, gain: f32) {
         self.chain.volume.set(gain);
     }
