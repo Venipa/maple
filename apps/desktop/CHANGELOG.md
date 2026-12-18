@@ -7,6 +7,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Videos with no song version, such as live recordings, play their picture in the expanded player.
+
 ## [1.3.4] - 2026-12-13
 
 ### Changed
