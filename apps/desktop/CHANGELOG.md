@@ -7,6 +7,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Music videos play on Linux too: turn on Settings → Playback → Music videos and pick Video in the expanded player.
+
 ## [1.3.4] - 2026-12-13
 
 ### Changed

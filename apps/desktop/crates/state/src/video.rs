@@ -147,7 +147,7 @@ impl Video {
         }
     }
 
-    /// Whether this system can show a video at all. Linux has no decoder yet.
+    /// Whether this system can show a video at all.
     pub fn supported() -> bool {
         music::video::SUPPORTED
     }
