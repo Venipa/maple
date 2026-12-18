@@ -6,13 +6,15 @@
 //! held in memory only. The OS decoder turns each H.264 access unit into NV12, which is scaled to
 //! the slot it is drawn in and queued as BGRA for whoever paints it.
 //!
-//! [`VideoDecoder`] is what a backend implements. Windows uses Media Foundation and macOS
-//! VideoToolbox. Other systems have none yet, so [`SUPPORTED`] is false there and the lane never
-//! starts; an ffmpeg backend would plug in behind the same trait.
+//! [`VideoDecoder`] is what a backend implements. Windows uses Media Foundation, macOS
+//! VideoToolbox and Linux the system's FFmpeg. Other systems have none yet, so [`SUPPORTED`] is
+//! false there and the lane never starts.
 
 mod convert;
 mod mp4;
 
+#[cfg(target_os = "linux")]
+mod ffmpeg;
 #[cfg(windows)]
 mod media_foundation;
 #[cfg(target_os = "macos")]
@@ -34,7 +36,7 @@ pub use mp4::{Avc, Sample, Track};
 use crate::{Clock, VideoSource};
 
 /// Whether this system has a video decoder at all.
-pub const SUPPORTED: bool = cfg!(any(windows, target_os = "macos"));
+pub const SUPPORTED: bool = cfg!(any(windows, target_os = "macos", target_os = "linux"));
 
 /// How many segments are held ahead of the one being decoded. YouTube cuts video into segments
 /// of about five seconds, so this is some twenty-five seconds of picture.
@@ -115,7 +117,9 @@ pub fn decoder(track: &Track) -> Result<Box<dyn VideoDecoder>> {
     return Ok(Box::new(media_foundation::Decoder::new(track)?));
     #[cfg(target_os = "macos")]
     return Ok(Box::new(video_toolbox::Decoder::new(track)?));
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    return Ok(Box::new(ffmpeg::Decoder::new(track)?));
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         let _ = track;
         bail!("video is not supported on this system yet")
