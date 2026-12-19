@@ -4,7 +4,7 @@
 
 use gpui::accesskit::Role;
 use gpui::prelude::*;
-use gpui::{AnyElement, App, ClickEvent, FontWeight, Hsla, Pixels, SharedString, Window, div, px};
+use gpui::{AnyElement, App, ClickEvent, FontWeight, Pixels, SharedString, Window, div, px};
 use i18n::t;
 use music::SoundServer;
 use state::{Maple, Requirement, UpdateState};
@@ -24,8 +24,6 @@ struct Chip {
     /// The chip's leading icon, or `None` for the spinner of a download in flight.
     icon: Option<&'static str>,
     label: SharedString,
-    /// Tints a chip that reports a problem.
-    alarm: bool,
     title: SharedString,
     detail: Option<SharedString>,
     /// The one filled action, first in the panel's bottom row.
@@ -86,7 +84,6 @@ fn requirement(requirement: Requirement, popovers: &Popovers) -> Chip {
         key,
         icon: Some(icon),
         label,
-        alarm: true,
         title,
         detail: Some(detail),
         action: Some(link(
@@ -149,7 +146,6 @@ fn update(popovers: &Popovers, cx: &App) -> Option<Chip> {
         key: "update",
         icon,
         label,
-        alarm: false,
         title,
         detail,
         action: None,
@@ -217,7 +213,6 @@ fn update(popovers: &Popovers, cx: &App) -> Option<Chip> {
                 t!("update-chip-failed"),
                 Some(t!("update-failed")),
             );
-            chip.alarm = true;
             chip.later = Some(later(updates));
             chip
         }
@@ -232,23 +227,18 @@ fn element(chip: Chip, popovers: &Popovers, cx: &App) -> AnyElement {
         key,
         icon,
         label,
-        alarm,
         title,
         detail,
         action,
         later,
         extra,
     } = chip;
-    let ink: Hsla = match alarm {
-        true => theme.danger,
-        false => theme.foreground,
-    };
     let leading = match icon {
         Some(icon) => gpui::svg()
             .path(icons::path(icon))
             .size(ICON)
             .flex_none()
-            .text_color(ink)
+            .text_color(theme.foreground)
             .into_any_element(),
         None => ui::Spinner::new(SharedString::from(format!("{key}-spinner"))).into_any_element(),
     };
@@ -301,7 +291,6 @@ fn element(chip: Chip, popovers: &Popovers, cx: &App) -> AnyElement {
     Picker::plain(key, popovers, label)
         .chip()
         .leading(leading)
-        .when(alarm, |chip| chip.tint(theme.danger))
         .menu(menu)
         .into_any_element()
 }

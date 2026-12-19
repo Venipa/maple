@@ -16,6 +16,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Clicking a playing video plays or pauses it, like clicking the cover does.
 - A video says there is no sound output instead of loading forever when the audio device cannot be opened.
 - Sound plays on Linux systems where no other app has used PulseAudio yet.
+- The title bar's warnings are readable on every theme.
 - The Library tabs stay clear of the search bar when window chrome is translucent.
 
 ## [1.3.5] - 2026-12-19
