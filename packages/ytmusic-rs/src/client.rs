@@ -95,6 +95,8 @@ pub struct YtMusic {
     page_id: Option<String>,
     pub(crate) resolve_cache: crate::dedup::ResolveCache,
     pub(crate) po_tokens: crate::potoken::PoTokens,
+    /// The signed-in client's last player answers, which a track's sound and picture share.
+    pub(crate) answers: crate::player::Answers,
     /// The account's data sync id, once it has been looked for. The inner `None` records a
     /// look that found nothing, so a signed-in run asks Google for it exactly once.
     data_sync: RwLock<Option<Option<String>>>,
@@ -158,6 +160,7 @@ impl YtMusic {
             page_id: None,
             resolve_cache: crate::dedup::ResolveCache::memory(),
             po_tokens: crate::potoken::PoTokens::default(),
+            answers: crate::player::Answers::default(),
             data_sync: RwLock::new(None),
             flags: RwLock::new(None),
             hl: "en".to_string(),

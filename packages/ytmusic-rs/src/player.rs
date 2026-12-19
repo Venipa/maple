@@ -1,5 +1,5 @@
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, bail};
 use serde_json::{Value, json};
@@ -36,6 +36,42 @@ impl std::fmt::Display for NoPremiumStream {
 }
 
 impl std::error::Error for NoPremiumStream {}
+
+/// How many tracks' player answers are kept: the one playing, the next one and a skip or two.
+const ANSWERS: usize = 4;
+/// How old an answer may be and still open a picture. It covers the song before the one it was
+/// asked for, and its urls last about six hours.
+const PICTURE_KEEP: Duration = Duration::from_secs(60 * 60);
+/// How old an answer may be and still open a track's sound: only one the picture asked for as
+/// the same track started, so a track that failed to play is asked about again.
+const SOUND_KEEP: Duration = Duration::from_secs(5);
+
+/// The formats of one player answer, still ciphered, and the solver that deciphers them.
+type Formats = (Arc<Vec<Value>>, Arc<crate::deobf::Solver>);
+
+/// One track's answer and when it came. The lock is held while it is being asked for, so a
+/// second caller waits for that answer instead of sending the same request.
+type Slot = Arc<tokio::sync::Mutex<Option<(Instant, Formats)>>>;
+
+/// The signed-in client's player answers by video id, oldest first.
+#[derive(Default)]
+pub(crate) struct Answers(Mutex<Vec<(String, Slot)>>);
+
+impl Answers {
+    /// The place of `video_id`'s answer, now the newest, dropping the oldest past [`ANSWERS`].
+    fn slot(&self, video_id: &str) -> Slot {
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let slot = match kept.iter().position(|(id, _)| id == video_id) {
+            Some(at) => kept.remove(at).1,
+            None => Slot::default(),
+        };
+        kept.push((video_id.to_string(), slot.clone()));
+        if kept.len() > ANSWERS {
+            kept.remove(0);
+        }
+        slot
+    }
+}
 
 /// What an embed page hands its player: the host flags and the visitor they were issued to.
 struct EmbedPage {
@@ -89,15 +125,21 @@ impl YtMusic {
             .await
     }
 
-    /// The proof-of-origin token the signed-in client puts on the stream url of `video_id`,
-    /// bound as [`stream_binding`](YtMusic::stream_binding) says. Empty when the binding cannot
-    /// be worked out, since a token for the wrong identity is worse than none.
-    async fn po_token(&self, video_id: &str) -> String {
-        let Some(binding) = self.stream_binding(video_id).await else {
+    /// `formats` together with what the token on their stream urls is bound to, as
+    /// [`stream_binding`](YtMusic::stream_binding) says, worked out side by side since neither
+    /// needs the other. `None` when the binding cannot be worked out: the url then goes out
+    /// without a token, which is better than one for the wrong identity.
+    async fn bound<T>(
+        &self,
+        video_id: &str,
+        formats: impl Future<Output = Result<T>>,
+    ) -> Result<(T, Option<String>)> {
+        let (found, binding) =
+            tokio::try_join!(formats, async { Ok(self.stream_binding(video_id).await) })?;
+        if binding.is_none() {
             log::warn!("potoken: no session binding, the stream goes out without a token");
-            return String::new();
-        };
-        self.po_tokens.token(&binding).await
+        }
+        Ok((found, binding))
     }
 
     /// The stream to play `video_id` from.
@@ -308,14 +350,13 @@ impl YtMusic {
     /// Premium streams to a proof-of-origin token, and a renewal mints one if it turns out to.
     /// Any other stream asks the minter for the token its url needs.
     async fn signed_audio(&self, video_id: &str, choice: Choice) -> Result<AudioFormat> {
-        let (chosen, solver) = self.signed_streams(video_id, choice).await?;
-        let token = match PREMIUM.contains(&chosen.itag) {
-            true => self
-                .stream_binding(video_id)
-                .await
-                .map(|binding| crate::potoken::cold_start(&binding))
-                .unwrap_or_default(),
-            false => self.po_token(video_id).await,
+        let ((chosen, solver), binding) = self
+            .bound(video_id, self.signed_streams(video_id, choice))
+            .await?;
+        let token = match binding {
+            Some(binding) if PREMIUM.contains(&chosen.itag) => crate::potoken::cold_start(&binding),
+            Some(binding) => self.po_tokens.token(&binding).await,
+            None => String::new(),
         };
         signed(chosen, &solver, &token).await
     }
@@ -339,7 +380,16 @@ impl YtMusic {
         client: Client,
         choice: Choice,
     ) -> Result<(Ciphered, Arc<crate::deobf::Solver>)> {
-        let (formats, solver) = self.adaptive_formats(video_id, client).await?;
+        let (formats, solver) = match client {
+            Client::Music => {
+                let keep = match choice {
+                    Choice::Itag(_) => Duration::ZERO,
+                    Choice::Premium | Choice::Within(_) => SOUND_KEEP,
+                };
+                self.signed_formats(video_id, keep).await?
+            }
+            _ => self.adaptive_formats(video_id, client).await?,
+        };
         let audio: Vec<Ciphered> = formats
             .iter()
             .filter_map(|format| ciphered(format, "audio/"))
@@ -380,9 +430,16 @@ impl YtMusic {
         if !self.is_cookie_auth() {
             bail!("video streams are only asked for by a signed-in session");
         }
-        let token = self.po_token(video_id).await;
-        self.signed_video(video_id, VideoChoice::Within(max_height), &token)
-            .await
+        let (formats, binding) = self
+            .bound(video_id, self.signed_formats(video_id, PICTURE_KEEP))
+            .await?;
+        // The first picture does not wait on a mint: the stream renews its url if the host
+        // wants the real token later on.
+        let token = match binding {
+            Some(binding) => self.po_tokens.ready(&binding).await,
+            None => String::new(),
+        };
+        signed_video(video_id, formats, VideoChoice::Within(max_height), &token).await
     }
 
     /// The video-only stream for `video_id` as [`video_format`](Self::video_format) picks it,
@@ -409,60 +466,31 @@ impl YtMusic {
             .await_minted(&binding)
             .await
             .context("no proof-of-origin token was minted in time")?;
-        self.signed_video(video_id, VideoChoice::Itag(itag), &token)
-            .await
+        let formats = self.signed_formats(video_id, Duration::ZERO).await?;
+        signed_video(video_id, formats, VideoChoice::Itag(itag), &token).await
     }
 
-    /// The signed-in client's video stream for `video_id` as `choice` picks it, deciphered and
-    /// carrying `token`.
-    async fn signed_video(
-        &self,
-        video_id: &str,
-        choice: VideoChoice,
-        token: &str,
-    ) -> Result<VideoFormat> {
-        let (formats, solver) = self.adaptive_formats(video_id, Client::Music).await?;
-        let video: Vec<Ciphered> = formats
-            .iter()
-            .filter_map(|format| ciphered(format, "video/"))
-            .collect();
-        log::debug!(
-            "player: {} offers {video_id} video as {}",
-            Client::Music.name(),
-            video
-                .iter()
-                .map(|format| format!("{}:{}p:{}", format.itag, format.height, format.codec))
-                .collect::<Vec<_>>()
-                .join(" ")
-        );
-        let chosen = match choice {
-            VideoChoice::Itag(itag) => video
-                .into_iter()
-                .find(|format| format.itag == itag)
-                .with_context(|| format!("the player no longer offers video itag {itag}"))?,
-            // shortcut: the OS decoders Maple uses take H.264 only, so VP9 is never picked;
-            // drop this filter once a VP9-capable (ffmpeg) backend exists.
-            VideoChoice::Within(max_height) => choose_video(
-                video
-                    .into_iter()
-                    .filter(|format| format.codec.starts_with("avc1"))
-                    .collect(),
-                max_height,
-                |format| (&format.codec, format.height, format.fps, format.bitrate),
-            )
-            .with_context(|| format!("no h.264 video stream for {video_id}"))?,
-        };
-        let url = decipher(&solver, &chosen).await?;
-        Ok(chosen.into_video(with_pot(&url, token), Client::Music))
+    /// Every adaptive format the signed-in client offers for `video_id`, from an answer no
+    /// older than `keep` when there is one. The sound and the picture of a track ask for the
+    /// same answer, so whichever comes second costs no request. Zero always asks, which is what
+    /// a refused url needs.
+    async fn signed_formats(&self, video_id: &str, keep: Duration) -> Result<Formats> {
+        let slot = self.answers.slot(video_id);
+        let mut held = slot.lock().await;
+        if let Some((at, formats)) = held.as_ref()
+            && at.elapsed() < keep
+            && !formats.1.stale()
+        {
+            return Ok(formats.clone());
+        }
+        let formats = self.adaptive_formats(video_id, Client::Music).await?;
+        *held = Some((Instant::now(), formats.clone()));
+        Ok(formats)
     }
 
     /// Every adaptive format `client` offers for `video_id`, audio and video, still ciphered,
     /// and the solver that deciphers them.
-    async fn adaptive_formats(
-        &self,
-        video_id: &str,
-        client: Client,
-    ) -> Result<(Vec<Value>, Arc<crate::deobf::Solver>)> {
+    async fn adaptive_formats(&self, video_id: &str, client: Client) -> Result<Formats> {
         let solver = self.solver().await?;
         log::debug!(
             "player: asking {} for {video_id}, player {} sts {}",
@@ -498,7 +526,7 @@ impl YtMusic {
             .execute_visiting("player", client, payload, signed_in, visitor.as_deref())
             .await?;
         let formats = playable(&response, video_id)?.clone();
-        Ok((formats, solver))
+        Ok((Arc::new(formats), solver))
     }
 
     async fn guest_player(&self, video_id: &str) -> Result<Value> {
@@ -633,6 +661,48 @@ async fn signed(
 ) -> Result<AudioFormat> {
     let url = decipher(solver, &chosen).await?;
     Ok(chosen.into_format(with_pot(&url, token), Client::Music))
+}
+
+/// The signed-in client's video stream for `video_id` out of `formats` as `choice` picks it,
+/// deciphered and carrying `token`.
+async fn signed_video(
+    video_id: &str,
+    (formats, solver): Formats,
+    choice: VideoChoice,
+    token: &str,
+) -> Result<VideoFormat> {
+    let video: Vec<Ciphered> = formats
+        .iter()
+        .filter_map(|format| ciphered(format, "video/"))
+        .collect();
+    log::debug!(
+        "player: {} offers {video_id} video as {}",
+        Client::Music.name(),
+        video
+            .iter()
+            .map(|format| format!("{}:{}p:{}", format.itag, format.height, format.codec))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
+    let chosen = match choice {
+        VideoChoice::Itag(itag) => video
+            .into_iter()
+            .find(|format| format.itag == itag)
+            .with_context(|| format!("the player no longer offers video itag {itag}"))?,
+        // shortcut: the OS decoders Maple uses take H.264 only, so VP9 is never picked;
+        // drop this filter once a VP9-capable (ffmpeg) backend exists.
+        VideoChoice::Within(max_height) => choose_video(
+            video
+                .into_iter()
+                .filter(|format| format.codec.starts_with("avc1"))
+                .collect(),
+            max_height,
+            |format| (&format.codec, format.height, format.fps, format.bitrate),
+        )
+        .with_context(|| format!("no h.264 video stream for {video_id}"))?,
+    };
+    let url = decipher(&solver, &chosen).await?;
+    Ok(chosen.into_video(with_pot(&url, token), Client::Music))
 }
 
 /// A format of `kind` (`"audio/"` or `"video/"`) as a player answer lists it, url or cipher.
@@ -917,6 +987,23 @@ fn audio_format(format: &Value, client: Client) -> Option<AudioFormat> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_track_shares_one_answer_until_newer_tracks_push_it_out() {
+        let answers = Answers::default();
+        let first = answers.slot("first");
+        answers.slot("second");
+        assert!(Arc::ptr_eq(&first, &answers.slot("first")));
+        // asked for again just now, so `second` is the oldest and goes before it
+        for id in ["third", "fourth", "fifth"] {
+            answers.slot(id);
+        }
+        assert!(Arc::ptr_eq(&first, &answers.slot("first")));
+        for id in ["sixth", "seventh", "eighth", "ninth"] {
+            answers.slot(id);
+        }
+        assert!(!Arc::ptr_eq(&first, &answers.slot("first")));
+    }
 
     #[test]
     fn skips_ciphered_formats() {

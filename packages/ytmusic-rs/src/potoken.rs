@@ -76,6 +76,14 @@ impl PoTokens {
         cold_start(binding)
     }
 
+    /// Like [`token`](Self::token), without waiting on a mint under way: the minter is still
+    /// asked, so the real token is there by the time the stream has to renew its url.
+    pub(crate) async fn ready(&self, binding: &str) -> String {
+        tokio::time::timeout(Duration::ZERO, self.token(binding))
+            .await
+            .unwrap_or_else(|_| cold_start(binding))
+    }
+
     /// Whether a host installed a minter at all. A run without one only ever sends cold
     /// start tokens, which is worth saying once in a log rather than on every track.
     pub fn has_minter(&self) -> bool {

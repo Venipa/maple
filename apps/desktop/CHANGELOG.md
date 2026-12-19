@@ -12,6 +12,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 - Home opens with your last shelves right away while the new ones load.
+- A video's picture starts sooner when its song was already lined up to play.
 
 ### Fixed
 - A video no longer keeps loading after seeking or pausing in the middle of it.
