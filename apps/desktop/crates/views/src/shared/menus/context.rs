@@ -8,12 +8,12 @@ use i18n::t;
 use music::{Album, GenreItem, MediaKind, Playlist, SavedArtist, Track};
 use router::{Destination, navigate};
 use state::{
-    Addition, Collection, Detail, History, Library, Maple, Origin, Outcome, Playback, Progress,
-    QueuePlacement, Shelf, Toasts,
+    Addition, Collection, Detail, History, Library, LibraryPart, Maple, Origin, Outcome, Playback,
+    Progress, QueuePlacement, Shelf, Toasts,
 };
 use ui::{
     ActiveTheme as _, ArrowRing, Artwork, Button, Menu, MenuItem, MenuSearch, Pin, PinKind,
-    Scrollbar, SubmenuState, Text,
+    Scrollbar, Spinner, SubmenuState, Text,
 };
 
 use crate::shared::confirm::Confirm;
@@ -34,6 +34,9 @@ const SELECTION_MENU_WIDTH: Pixels = px(248.);
 
 /// The side of the cover in a song menu's header.
 const HEADER_COVER: Pixels = px(40.);
+
+/// The side of the spinner at the end of a playlist row, smaller than the row's cover.
+const ROW_SPINNER: Pixels = px(12.);
 
 /// Something a context menu can open on, wherever it was clicked.
 #[derive(Clone)]
@@ -210,7 +213,8 @@ impl ItemMenu {
     /// `shelf` the listener can add to. The lead rows hide while a search narrows the playlists.
     /// A playlist holding every named track is checked, and picking it takes the tracks out
     /// again with the menu left open. An album is never checked, since its tracks are only read
-    /// once it is added, and picking a playlist for it closes the menu.
+    /// once it is added, and picking a playlist for it closes the menu. While a playlist change
+    /// runs every playlist is disabled, and the ones it touches show a spinner.
     pub(crate) fn playlist_rows(
         &self,
         addition: Addition,
@@ -232,6 +236,7 @@ impl ItemMenu {
             Addition::Album(_) => Vec::new(),
         };
         let album = matches!(addition, Addition::Album(_));
+        let changing = library.read(cx).changing_playlists();
         let created = addition.clone();
         let new_playlist = MenuItem::new("new-playlist", t!("menu-new-playlist"))
             .icon("icons/plus.svg")
@@ -246,12 +251,18 @@ impl ItemMenu {
                 );
             });
         if playlists.is_empty() {
+            let waiting = library.read(cx).waiting(shelf, LibraryPart::Playlists, cx);
             Menu::new("playlist-submenu")
                 .w(gpui::px(220.))
                 .items(lead)
                 .item(new_playlist)
                 .item(MenuItem::separator("playlist-separator"))
-                .item(MenuItem::new("no-playlists", t!("menu-no-playlists")).disabled())
+                .item(match waiting {
+                    true => MenuItem::new("playlists-loading", t!("spinner-loading"))
+                        .trailing(Spinner::new("playlists-loading-spinner").size(ROW_SPINNER))
+                        .disabled(),
+                    false => MenuItem::new("no-playlists", t!("menu-no-playlists")).disabled(),
+                })
         } else {
             let query = self.playlist_search.query(cx);
             let searching = !query.is_empty();
@@ -283,8 +294,21 @@ impl ItemMenu {
                     let item =
                         MenuItem::new(format!("playlist-{}", playlist.id), playlist.name.clone())
                             .artwork(playlist.cover.clone())
-                            .checked(held)
                             .when(!album, MenuItem::stays_open);
+                    if let Some(changing) = changing {
+                        return match changing.contains(&playlist.id) {
+                            true => item.trailing(
+                                Spinner::new(SharedString::from(format!(
+                                    "playlist-{}-changing",
+                                    playlist.id
+                                )))
+                                .size(ROW_SPINNER),
+                            ),
+                            false => item.checked(held),
+                        }
+                        .disabled();
+                    }
+                    let item = item.checked(held);
                     if album {
                         let library = library.clone();
                         let addition = addition.clone();
@@ -569,7 +593,7 @@ struct TrackHead {
 }
 
 impl RenderOnce for TrackHead {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         div()
             .flex()
@@ -580,7 +604,7 @@ impl RenderOnce for TrackHead {
             .child(
                 Artwork::new(self.cover)
                     .size(HEADER_COVER)
-                    .corner_radius(Artwork::rounding(cx))
+                    .corner_radius(ui::tucked(theme.radius, window))
                     .flex_none(),
             )
             .child(
@@ -588,6 +612,8 @@ impl RenderOnce for TrackHead {
                     .flex()
                     .flex_col()
                     .flex_1()
+                    // no width of its own, so a long title truncates instead of widening the menu
+                    .w_0()
                     .min_w_0()
                     .child(
                         div()

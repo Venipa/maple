@@ -324,6 +324,8 @@ impl Aside {
         cx.observe(&lyrics, |_, _, cx| cx.notify()).detach();
         let settings = Maple::global(cx).settings.clone();
         cx.observe(&settings, |_, _, cx| cx.notify()).detach();
+        let library = Maple::global(cx).library.clone();
+        cx.observe(&library, |_, _, cx| cx.notify()).detach();
         let verse_bar = cx.new(|_| {
             Scrollbar::new(ScrollHandle::new())
                 .spring(Springs::LYRICS_SCROLL)

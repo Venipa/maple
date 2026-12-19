@@ -1239,7 +1239,8 @@ pub struct Library {
     shelves: [Held; 2],
     session: Entity<Session>,
     io: Io,
-    playlist_task: Option<Task<()>>,
+    /// The playlist change running now, with the ids of the playlists it touches.
+    playlist_task: Option<(Vec<String>, Task<()>)>,
     /// Reads the streaming playlists again after one changed elsewhere, without the rest of
     /// the shelf.
     relisting: Option<Task<()>>,
@@ -3076,6 +3077,12 @@ impl Library {
             .find(|album| album.id == id)
     }
 
+    /// The playlists the running change touches, or `None` while no change runs. Another change
+    /// is refused until it ends.
+    pub fn changing_playlists(&self) -> Option<&[String]> {
+        self.playlist_task.as_ref().map(|(ids, _)| ids.as_slice())
+    }
+
     pub fn holds(&self, playlist_id: &str, track_id: &str) -> Option<bool> {
         Some(self.contents.get(playlist_id)?.contains(track_id))
     }
@@ -3343,7 +3350,8 @@ impl Library {
             .first()
             .and_then(|id| self.session.read(cx).catalog(id));
         let io = self.io.clone();
-        self.playlist_task = Some(cx.spawn(async move |this, cx| {
+        let touched = invalidated.clone();
+        let task = cx.spawn(async move |this, cx| {
             let result = join(io.spawn(async move { mutation(client).await })).await;
             // A change that failed part way may still have landed in part.
             if let Some(catalog) = catalog {
@@ -3380,7 +3388,9 @@ impl Library {
                 cx.notify();
             })
             .ok();
-        }));
+        });
+        self.playlist_task = Some((touched, task));
+        cx.notify();
         true
     }
 
