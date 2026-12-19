@@ -9,6 +9,9 @@
 
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read as _, Write as _};
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use cpal::traits::{DeviceTrait as _, HostTrait as _};
@@ -16,6 +19,9 @@ use pulseaudio::protocol::port_info::PortAvailable;
 use pulseaudio::protocol::{SampleFormat, SinkInfo};
 
 use super::{DeviceOption, Format, Port, Sample, Sink, output_alsa};
+
+/// How long a PulseAudio cookie is. The server refuses any other length.
+const COOKIE_LENGTH: usize = 256;
 
 /// The PulseAudio host every caller shares while its connection to the server holds.
 static SERVER_HOST: Mutex<Option<ServerHost>> = Mutex::new(None);
@@ -54,12 +60,35 @@ pub(super) fn host() -> Arc<cpal::Host> {
             }
         }
     }
+    if let Err(error) = ensure_cookie() {
+        log::debug!("output: cannot create the sound server's cookie: {error}");
+    }
     let host = Arc::new(cpal::default_host());
     *shared = is_server(&host).then(|| ServerHost {
         host: host.clone(),
         listing_error: None,
     });
     host
+}
+
+/// Creates the cookie PulseAudio clients sign in with when this user has none yet, as libpulse
+/// does. The server hangs up on a client without one, and the `pulseaudio` crate only reads it.
+fn ensure_cookie() -> io::Result<()> {
+    if pulseaudio::socket_path_from_env().is_none() || pulseaudio::cookie_path_from_env().is_some()
+    {
+        return Ok(());
+    }
+    let home = std::env::home_dir().ok_or(io::ErrorKind::NotFound)?;
+    let folder = home.join(".config/pulse");
+    fs::create_dir_all(&folder)?;
+    let mut cookie = [0; COOKIE_LENGTH];
+    File::open("/dev/urandom")?.read_exact(&mut cookie)?;
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(folder.join("cookie"))?
+        .write_all(&cookie)
 }
 
 /// Whether `host` is a sound server, which mixes every app's streams and routes them to its
