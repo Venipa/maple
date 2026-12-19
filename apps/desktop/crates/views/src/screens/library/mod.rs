@@ -804,7 +804,7 @@ impl LibraryView {
             .flex_col()
             .flex_none()
             .gap_2()
-            .pt(theme.metrics.inset)
+            .pt(theme.metrics.inset + Chrome::top(cx))
             .pb(theme.metrics.pad)
             .px(theme.metrics.inset + Chrome::margin(window, cx))
             .child(
@@ -878,7 +878,6 @@ impl LibraryView {
         Scroller::new("library-uploads", &self.upload_scrollbar)
             .hold()
             .bottom_inset(Chrome::bottom(cx))
-            .top_inset(Chrome::top(cx))
             .py(pad)
             .px(pad + Chrome::margin(window, cx))
             .child(
@@ -902,14 +901,11 @@ impl LibraryView {
             .into_any_element()
     }
 
-    /// The viewport of a table that opens the page with no header above it. `lead` is the space
-    /// the page leaves above the table.
+    /// The table's viewport below the fixed tabs. `lead` is the space above the table in the scroller.
     fn viewport(scroll: &ScrollHandle, lead: Pixels, window: &Window, cx: &App) -> Viewport {
         quantize(scroll, window);
-        // the band under the see-through title bar is out of view; the inset already moved the rows
-        let visible = scroll.bounds().size.height - Chrome::top(cx);
-
-        Viewport::measured(scrolled(scroll) - lead, visible, window).covered(Chrome::bottom(cx))
+        Viewport::measured(scrolled(scroll) - lead, scroll.bounds().size.height, window)
+            .covered(Chrome::bottom(cx))
     }
 
     /// The shown section's table, framed like the artist page's when `framed` is true.
@@ -1163,7 +1159,6 @@ impl LibraryView {
 
         Scroller::new("library-cards", &self.card_scrollbar)
             .bottom_inset(crate::chrome::Chrome::bottom(cx))
-            .top_inset(crate::chrome::Chrome::top(cx))
             .px(crate::chrome::Chrome::margin(window, cx))
             .py(inset)
             .child(
@@ -1250,7 +1245,6 @@ impl LibraryView {
 
         Scroller::new("library-cards", &self.card_scrollbar)
             .bottom_inset(crate::chrome::Chrome::bottom(cx))
-            .top_inset(crate::chrome::Chrome::top(cx))
             .px(crate::chrome::Chrome::margin(window, cx))
             .py(inset)
             .child(
@@ -1476,12 +1470,17 @@ impl Render for LibraryView {
         if mode == Mode::List {
             self.table(self.section).claim(cx);
             let scroll = self.scrollbar.read(cx).scroll().clone();
-            let viewport = match (self.section.listing(), framed) {
-                (true, true) => page::viewport(&scroll, inset, window, cx),
-                (true, false) => page::viewport(&scroll, inset, window, cx),
-                (false, true) => Self::viewport(&scroll, inset, window, cx),
-                (false, false) => Self::viewport(&scroll, Pixels::ZERO, window, cx),
+            let lead = match (self.section.listing(), framed) {
+                (true, _) => {
+                    inset
+                        + scroll
+                            .bounds_for_item(0)
+                            .map_or(Pixels::ZERO, |bounds| bounds.size.height)
+                }
+                (false, true) => inset,
+                (false, false) => Pixels::ZERO,
             };
+            let viewport = Self::viewport(&scroll, lead, window, cx);
             self.table(self.section).set_viewport(viewport, cx);
         }
 
@@ -1520,7 +1519,6 @@ impl Render for LibraryView {
             (section, Mode::List) if section.listing() => {
                 Scroller::new("library-page", &self.scrollbar)
                     .bottom_inset(crate::chrome::Chrome::bottom(cx))
-                    .top_inset(crate::chrome::Chrome::top(cx))
                     .px(crate::chrome::Chrome::margin(window, cx))
                     .pt(inset)
                     .pb(inset)
@@ -1531,7 +1529,6 @@ impl Render for LibraryView {
             }
             (_, Mode::List) => Scroller::new("library-page", &self.scrollbar)
                 .bottom_inset(crate::chrome::Chrome::bottom(cx))
-                .top_inset(crate::chrome::Chrome::top(cx))
                 .px(crate::chrome::Chrome::margin(window, cx))
                 .when(framed, |this| this.pt(inset))
                 .pb(inset)

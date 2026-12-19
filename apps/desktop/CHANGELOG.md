@@ -7,6 +7,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- The Library tabs stay clear of the search bar when window chrome is translucent.
+
 ## [1.3.5] - 2026-12-19
 
 ### Fixed
