@@ -251,18 +251,19 @@ impl Video {
         });
     }
 
-    /// Starts or stops the picture to match what is playing and whether it is seen. Only the
-    /// video half of a pair, signed in, on a system with a decoder, with the expanded player
-    /// open and, when the listener asked for it, off a metered connection, gets a picture.
+    /// Starts or stops the picture to match what is playing and whether it is seen. Only a
+    /// video, the video half of a pair or one with no song linked, signed in, on a system with a
+    /// decoder, with the expanded player open and, when the listener asked for it, off a metered
+    /// connection, gets a picture.
     fn sync(&mut self, cx: &mut Context<Self>) {
         let videos = self.settings.read(cx).videos();
-        let playing = self
+        let (playing, video) = self
             .playback
             .read(cx)
             .track()
-            .and_then(|track| track.id.clone());
+            .map_or((None, false), |track| (track.id.clone(), track.video));
         let wanted = playing
-            .filter(|id| self.pair.as_ref().is_some_and(|pair| pair.video_id == *id))
+            .filter(|id| pictured(id, video, self.pair.as_ref()))
             .filter(|_| videos.enabled && Self::supported())
             .filter(|_| self.session.read(cx).authenticated())
             .filter(|_| !(videos.audio_only_on_metered && crate::metered()));
@@ -420,6 +421,17 @@ fn availability(enabled: bool, signed_in: bool, pair: Option<&Counterpart>) -> A
     }
 }
 
+/// Whether the track playing as `id`, which YouTube Music calls a `video` or not, shows its
+/// picture: the video half of its pair, or a video with no song linked, such as a live
+/// recording, which has nothing to swap to. A pair still being looked up reads as none, so a
+/// video starts its picture at once.
+fn pictured(id: &str, video: bool, pair: Option<&Counterpart>) -> bool {
+    match pair {
+        Some(pair) => pair.video_id == id,
+        None => video,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -458,6 +470,17 @@ mod tests {
                 video_id: "omv1".into(),
             }
         );
+    }
+
+    #[test]
+    fn only_a_video_shows_its_picture() {
+        // the two halves of a pair, whatever the track first said it was
+        assert!(pictured("omv1", true, Some(&pair())));
+        assert!(!pictured("song1", true, Some(&pair())));
+        assert!(!pictured("song1", false, Some(&pair())));
+        // a video with no song linked, and a song with no video
+        assert!(pictured("live1", true, None));
+        assert!(!pictured("song2", false, None));
     }
 
     #[test]
