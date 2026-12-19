@@ -247,6 +247,7 @@ impl Video {
             // arrives, and a position past its end is left to the engine to end the track.
             let at = playback.live_position();
             track.id = Some(target);
+            track.video = prefer_video;
             playback.play_at(&track, at, cx);
         });
     }
