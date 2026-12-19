@@ -322,6 +322,7 @@ pub fn init(
             queue.clone(),
             settings.clone(),
             &equalizer,
+            &library,
             cx,
         )
     });

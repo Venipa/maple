@@ -153,7 +153,7 @@ fn show(value: &Value) -> String {
         ),
         Value::Queue(queue) => show_queue(queue),
         Value::Lyrics(lyrics) => show_lyrics(lyrics),
-        Value::Liked(liked) => match liked {
+        Value::Liked(on) | Value::Disliked(on) => match on {
             true => "on".to_owned(),
             false => "off".to_owned(),
         },
@@ -265,7 +265,7 @@ fn json(value: &Value) -> String {
         Value::Session(session) => serde_json::to_string(session),
         Value::Queue(queue) => serde_json::to_string(queue),
         Value::Lyrics(lyrics) => serde_json::to_string(lyrics),
-        Value::Liked(liked) => serde_json::to_string(liked),
+        Value::Liked(on) | Value::Disliked(on) => serde_json::to_string(on),
     };
     printed.unwrap_or_default()
 }
@@ -328,9 +328,7 @@ fn describe(failure: &Failure) -> String {
         Failure::NoAccount(name) => format!("{name} has no account to switch to; sign in first"),
         Failure::SignInFailed(name) => format!("{name} did not sign in"),
         Failure::Busy => "Maple is busy; try again in a moment".to_owned(),
-        Failure::FavoriteUpdateFailed => {
-            "could not update the current track's favorite state".to_owned()
-        }
+        Failure::FavoriteUpdateFailed => "could not update the current track's rating".to_owned(),
         Failure::NothingFound(query) => format!("nothing found for '{query}'"),
     }
 }

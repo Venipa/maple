@@ -106,15 +106,12 @@ pub(crate) fn like(track: Option<&music::Track>, playback: &Entity<Playback>, cx
         .on_click(move |_, _, cx| toggle_like(&playback, cx))
 }
 
-/// Likes the track `playback` holds, taking back a dislike first, or drops its like. Dropping
-/// a like never dislikes.
+/// Likes the track `playback` holds, which takes back a dislike, or drops its like. Dropping a
+/// like never dislikes.
 pub(crate) fn toggle_like(playback: &Entity<Playback>, cx: &mut App) {
     let Some(track) = playback.read(cx).track().cloned() else {
         return;
     };
-    if let Some(id) = track.id.clone().filter(|id| playback.read(cx).disliked(id)) {
-        playback.update(cx, |playback, cx| playback.toggle_dislike(&id, cx));
-    }
     Maple::global(cx)
         .library
         .clone()

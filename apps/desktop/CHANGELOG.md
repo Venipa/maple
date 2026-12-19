@@ -7,8 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- `maple dislike` prints or changes the dislike of the current song, and `maple current` shows it.
+
 ### Fixed
 - Commands such as `maple pause` work on Windows instead of saying Maple is not running.
+- Liking a disliked song, or the other way round, always leaves the last rating in place.
 
 ## [1.4.0] - 2026-12-19
 

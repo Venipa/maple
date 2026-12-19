@@ -1,4 +1,4 @@
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -13,6 +13,7 @@ use music::{
     Analyzer, Meter, MusicApi, PlaybackConfig, PlaybackEvent as BackendEvent, PlaybackEvents,
     PlaybackFactory, Player, Quality, Spectrum, Track, TrackSignal,
 };
+use tokio::sync::oneshot;
 use ui::{Pin, PinKind};
 
 /// Why the provider will play nothing more this session. Every later load fails the same way
@@ -59,8 +60,8 @@ use crate::queue::{Queue, QueuePlacement};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AppSettings, Equalizer, Io, Network, Outcome, Reconnected, Session, SessionEvent, SessionState,
-    Target, Toast, Toasts,
+    AppSettings, Equalizer, Io, Library, Maple, Network, Outcome, Reconnected, Session,
+    SessionEvent, SessionState, Target, Toast, Toasts,
 };
 
 const POSITION_INTERVAL: Duration = Duration::from_millis(500);
@@ -578,8 +579,8 @@ pub struct Playback {
     topping: Option<Task<()>>,
     /// The tracks the listener thumbed down this session, for the thumb to show lit.
     disliked: HashSet<String>,
-    /// The rating request in flight.
-    rating: Option<Task<()>>,
+    /// The rating requests in flight, by track id.
+    ratings: HashMap<String, Task<()>>,
     /// Continuations in a row that brought no track the queue had not already heard.
     dry: u8,
     /// The streaming engine's event pump; dropping it stops listening.
@@ -668,8 +669,20 @@ impl Playback {
         queue: Entity<Queue>,
         settings: Entity<AppSettings>,
         equalizer: &Entity<Equalizer>,
+        library: &Entity<Library>,
         cx: &mut Context<Self>,
     ) -> Self {
+        // A like replaces the dislike once the provider took it, wherever in the app it was made.
+        cx.observe(library, |this, library, cx| {
+            let held = this.disliked.len();
+            let library = library.read(cx);
+            this.disliked
+                .retain(|id| !library.saved(id) || library.pending(id));
+            if this.disliked.len() != held {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe(&session, |this, session, event, cx| match event {
             SessionEvent::SignedIn => {
                 let Some(playback) = session.read(cx).playback() else {
@@ -688,7 +701,11 @@ impl Playback {
                 };
                 this.rebind(playback, cx);
             }
-            SessionEvent::SignedOut => this.teardown(cx),
+            SessionEvent::SignedOut => {
+                this.disliked.clear();
+                this.ratings.clear();
+                this.teardown(cx);
+            }
             // The online engine gives way to the one that plays downloads, picking the current
             // track up where it was. A provider with none stops streaming altogether.
             SessionEvent::WentOffline => match session.read(cx).playback() {
@@ -772,7 +789,7 @@ impl Playback {
             station: None,
             topping: None,
             disliked: HashSet::new(),
-            rating: None,
+            ratings: HashMap::new(),
             dry: 0,
             task: None,
             local_task: None,
@@ -1794,41 +1811,67 @@ impl Playback {
         self.disliked.contains(id)
     }
 
-    /// Thumbs `id` down or takes the thumb back, lighting it at once and putting it back when
-    /// the provider refuses. Nothing happens for a track whose provider keeps no ratings.
-    pub fn toggle_dislike(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some(client) = self.client_for(id, cx) else {
-            return;
-        };
-        if !self
+    /// Whether a rating of `id` is still on its way to the provider.
+    pub fn rating(&self, id: &str) -> bool {
+        self.ratings.contains_key(id)
+    }
+
+    /// Thumbs `id` down or takes the thumb back and reports whether the provider accepted it. The
+    /// thumb lights at once, and a like goes with it since the provider keeps one rating; both are
+    /// put back when the provider refuses. Nothing happens for a track whose provider keeps no
+    /// ratings or while another rating of it is on its way.
+    pub fn set_disliked(
+        &mut self,
+        id: &str,
+        on: bool,
+        cx: &mut Context<Self>,
+    ) -> oneshot::Receiver<bool> {
+        let (completion, result) = oneshot::channel();
+        let library = Maple::global(cx).library.clone();
+        let takes = self
             .session
             .read(cx)
             .capabilities_of(crate::Shelf::of(id))
-            .dislike
-        {
-            return;
-        }
-        let id = id.to_owned();
-        let on = self.disliked.insert(id.clone());
-        if !on {
-            self.disliked.remove(&id);
-        }
+            .dislike;
+        let busy = self.rating(id) || library.read(cx).pending(id);
+        let Some(client) = self.client_for(id, cx).filter(|_| takes && !busy) else {
+            completion.send(false).ok();
+            return result;
+        };
+        let was = match on {
+            true => !self.disliked.insert(id.to_owned()),
+            false => self.disliked.remove(id),
+        };
+        let like = on
+            .then(|| library.update(cx, |library, cx| library.liked_elsewhere(id, None, cx)))
+            .flatten();
         cx.notify();
-        let sent = id.clone();
-        self.rating = Some(Io::global(cx).load(
+        let (sent, id) = (id.to_owned(), id.to_owned());
+        let key = id.clone();
+        let task = Io::global(cx).load(
             async move { client.set_track_disliked(&sent, on).await },
-            move |this, result, cx| {
+            move |this: &mut Self, result, cx| {
+                this.ratings.remove(&id);
+                let accepted = result.is_ok();
                 if let Err(error) = result {
                     log::warn!("playback: cannot rate the track: {error:#}");
-                    match on {
-                        true => this.disliked.remove(&id),
-                        false => this.disliked.insert(id),
+                    match was {
+                        true => this.disliked.insert(id.clone()),
+                        false => this.disliked.remove(&id),
                     };
-                    cx.notify();
+                    if let Some(like) = like {
+                        library.update(cx, |library, cx| {
+                            library.liked_elsewhere(&id, Some(like), cx)
+                        });
+                    }
                 }
+                completion.send(accepted).ok();
+                cx.notify();
             },
             cx,
-        ));
+        );
+        self.ratings.insert(key, task);
+        result
     }
 
     fn forget_similar(&mut self, cx: &mut Context<Self>) {

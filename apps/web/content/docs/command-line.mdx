@@ -41,6 +41,7 @@ A command never starts Maple. With none running it exits with code 3. Run `maple
 | Command | What it does |
 | --- | --- |
 | `maple current` | Print what plays now as JSON |
+| `maple like / dislike [on \| off \| toggle]` | Print or change the rating of the current song |
 | `maple watch [--position]` | Print a line of JSON on every change |
 | `maple session [start \| join CODE \| leave]` | Print, start, join or leave a Session |
 | `maple completions <shell>` | Print a completion script |
@@ -61,7 +62,7 @@ bind = SUPER, left, exec, maple seek -10
 
 ## Scripts and status bars [#scripts]
 
-Add `--json` to any command for one line of JSON. `current` always prints JSON, or `null` when nothing is loaded. It has the state, the song, the position in seconds, the volume as a percent, shuffle, repeat, whether the song is liked and what it plays from.
+Add `--json` to any command for one line of JSON. `current` always prints JSON, or `null` when nothing is loaded. It has the state, the song, the position in seconds, the volume as a percent, shuffle, repeat, whether the song is liked or disliked, and what it plays from.
 
 `watch` prints the same JSON again whenever the song, state, volume, shuffle or repeat changes. `--position` adds a line every second while a song plays.
 

@@ -51,6 +51,8 @@ pub enum Request {
     Lyrics,
     /// Reads or changes whether the current track is a favorite. Stands for `maple like`
     Like(Option<Switch>),
+    /// Reads or changes whether the current track is disliked. Stands for `maple dislike`
+    Dislike(Option<Switch>),
 }
 
 impl Request {

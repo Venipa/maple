@@ -16,7 +16,8 @@ use tokio::sync::{Semaphore, oneshot};
 use crate::guest_likes::GuestLikes;
 use crate::snapshot::{Kind, Remembered, Snapshots};
 use crate::{
-    Io, Network, Outcome, Session, SessionEvent, SessionState, Target, Toast, Toasts, join, mosaic,
+    Io, Maple, Network, Outcome, Session, SessionEvent, SessionState, Target, Toast, Toasts, join,
+    mosaic,
 };
 
 const FATAL: [LibraryPart; 3] = [
@@ -725,7 +726,8 @@ impl Library {
             finish_save(completion, false);
             return;
         };
-        if S::requests(self).contains_key(&id) {
+        // a dislike still on its way could land after this and win at the provider
+        if S::requests(self).contains_key(&id) || Maple::global(cx).playback.read(cx).rating(&id) {
             finish_save(completion, false);
             return;
         }
@@ -3446,26 +3448,32 @@ impl Library {
     }
 
     /// Shows a like, or the taking back of one, made in another of the account's apps, without
-    /// asking the provider again. `track` comes with a like; an unlike needs only `id`. A change
-    /// still on its way from this app wins.
-    pub fn liked_elsewhere(&mut self, id: &str, track: Option<Track>, cx: &mut Context<Self>) {
+    /// asking the provider again. `track` comes with a like; an unlike needs only `id` and gives
+    /// back the track it took out. A change still on its way from this app wins.
+    pub fn liked_elsewhere(
+        &mut self,
+        id: &str,
+        track: Option<Track>,
+        cx: &mut Context<Self>,
+    ) -> Option<Track> {
         if self.pending.contains_key(id) {
-            return;
+            return None;
         }
-        match track {
-            Some(_) if self.saved(id) => return,
+        let dropped = match track {
+            Some(_) if self.saved(id) => return None,
             Some(mut track) => {
-                track.added_at = Some(stamp());
+                track.added_at = track.added_at.or_else(|| Some(stamp()));
                 self.set_saved(track, true);
+                None
             }
             None => {
-                let Some(track) = <Track as Savable>::saved_now(self, id) else {
-                    return;
-                };
-                self.set_saved(track, false);
+                let track = <Track as Savable>::saved_now(self, id)?;
+                self.set_saved(track.clone(), false);
+                Some(track)
             }
-        }
+        };
         cx.notify();
+        dropped
     }
 
     fn set_saved(&mut self, track: Track, saved: bool) {

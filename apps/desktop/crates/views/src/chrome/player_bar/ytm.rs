@@ -408,10 +408,9 @@ impl PlayerBar {
     }
 
     /// The thumbs-down with whether the listener has disliked the playing track. Disliking a
-    /// liked track drops the like first, since YouTube keeps one rating.
+    /// liked track drops the like, since YouTube keeps one rating.
     fn thumbs_down(&self, cx: &Context<Self>) -> (Button, bool) {
         let playback = self.playback.clone();
-        let library = Maple::global(cx).library.clone();
         let id = playback.read(cx).shown_track(cx).and_then(|track| track.id);
         let disliked = id
             .as_deref()
@@ -434,17 +433,13 @@ impl PlayerBar {
             })
             .disabled(id.is_none())
             .on_click(move |_, _, cx| {
-                let Some(track) = playback.read(cx).track().cloned() else {
+                let Some(id) = playback.read(cx).track().and_then(|track| track.id.clone()) else {
                     return;
                 };
-                let Some(id) = track.id.clone() else {
-                    return;
-                };
-                let liked = library.read(cx).saved(&id);
-                if liked && !playback.read(cx).disliked(&id) {
-                    library.update(cx, |library, cx| library.toggle(track, cx));
-                }
-                playback.update(cx, |playback, cx| playback.toggle_dislike(&id, cx));
+                playback.update(cx, |playback, cx| {
+                    let on = !playback.disliked(&id);
+                    playback.set_disliked(&id, on, cx);
+                });
             });
         (button, disliked)
     }

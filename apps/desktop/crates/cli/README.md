@@ -24,6 +24,7 @@ maple search crescent shaped depression | fzf | awk '{print $NF}' | xargs maple 
 | `maple queue` | Print the queue: what played, what plays and what follows, without changing it |
 | `maple lyrics` | Print the lyrics of the current track, without looking any up |
 | `maple like [on\|off\|toggle]` | Print or change whether the current track is a favorite |
+| `maple dislike [on\|off\|toggle]` | Print or change whether the current track is disliked |
 | `maple watch [--position]` | Print what plays again on every change, one line of JSON each, until stopped |
 | `maple volume [N\|+N\|-N]` | Print the volume, set it from 0 to 100, or step it |
 | `maple mute [on\|off\|toggle]` | Print or change whether playback is muted |
@@ -46,6 +47,11 @@ maple search crescent shaped depression | fzf | awk '{print $NF}' | xargs maple 
 `like` prints `on` or `off`; `--json` prints the state as a boolean. `on` and `off` are
 idempotent, and `toggle` flips the current track's favorite state. The same state appears in
 `maple current` as `liked`.
+
+`dislike` works the same way and appears in `maple current` as `disliked`. A track keeps one rating,
+so a dislike drops its like and a like drops its dislike. YouTube does not say which tracks were
+disliked before, so Maple only reports dislikes made since it started; `off` takes back an earlier
+one all the same.
 
 `mute` prints `on` or `off`; `--json` prints a boolean. Muting remembers the current volume for
 unmute, and a volume change while muted clears that remembered level.
@@ -127,6 +133,7 @@ maple search daft punk --json | jq -r '.[0].link'
   "repeat": "off",
   "provider": "youtube",
   "liked": true,
+  "disliked": false,
   "origin": { "kind": "album", "id": "…", "name": "Discovery" }
 }
 ```
@@ -157,7 +164,7 @@ queued from, `null` when it was queued on its own; its `kind` is `album`, `playl
 ### Watching
 
 `watch` prints what plays as `current` does, then again on every change of the track, the state,
-the volume, shuffle or repeat, one line of JSON each, for a status bar to follow without asking
+the volume, shuffle, repeat or the rating, one line of JSON each, for a status bar to follow without asking
 every second. `--position` also prints a line every second while a track plays, for a clock.
 
 ```sh

@@ -193,6 +193,7 @@ impl Control {
             Request::Session(command) => session(command, cx),
             Request::Lyrics => Reply::Value(Value::Lyrics(lyrics(self.playback.read(cx), cx))),
             Request::Like(switch) => return self.like(switch, reply, cx),
+            Request::Dislike(switch) => return self.dislike(switch, reply, cx),
             // a watch is answered as a stream, by `watch`, and never reaches here
             Request::Watch(_) => Reply::Failed(Failure::Malformed),
         };
@@ -206,32 +207,19 @@ impl Control {
         reply: oneshot::Sender<Reply>,
         cx: &mut Context<Self>,
     ) {
-        let Some(track) = self.playback.read(cx).shown_track(cx) else {
-            reply.send(Reply::Failed(Failure::NoCurrentTrack)).ok();
-            return;
-        };
-        let Some(id) = track.id.as_deref() else {
-            reply.send(Reply::Failed(Failure::MissingTrackId)).ok();
-            return;
-        };
-        let shelf = Shelf::of(id);
-        if self.session.read(cx).client_of(shelf).is_none() {
-            reply.send(Reply::Failed(Failure::Unsupported)).ok();
-            return;
-        }
-        let saved = {
-            let library = self.library.read(cx);
-            if library.loading(shelf, LibraryPart::Tracks) || library.pending(id) {
-                reply.send(Reply::Failed(Failure::Busy)).ok();
+        let (track, id) = match self.rated(cx) {
+            Ok(rated) => rated,
+            Err(failure) => {
+                reply.send(Reply::Failed(failure)).ok();
                 return;
             }
-            library.saved(id)
         };
+        let saved = self.library.read(cx).saved(&id);
         let Some(switch) = switch else {
             reply.send(Reply::Value(Value::Liked(saved))).ok();
             return;
         };
-        let wanted = favorite_target(saved, switch);
+        let wanted = rating_target(saved, switch);
         if wanted == saved {
             reply.send(Reply::Done).ok();
             return;
@@ -239,6 +227,75 @@ impl Control {
         let completed = self
             .library
             .update(cx, |library, cx| library.save_track(track, wanted, cx));
+        self.confirm(completed, reply, cx);
+    }
+
+    /// Reads or changes whether the track shown by the active playback device is disliked.
+    fn dislike(
+        &mut self,
+        switch: Option<Switch>,
+        reply: oneshot::Sender<Reply>,
+        cx: &mut Context<Self>,
+    ) {
+        let rated = self.rated(cx).and_then(|(_, id)| {
+            let session = self.session.read(cx);
+            match session.capabilities_of(Shelf::of(&id)).dislike {
+                true => Ok(id),
+                false => Err(Failure::Unsupported),
+            }
+        });
+        let id = match rated {
+            Ok(id) => id,
+            Err(failure) => {
+                reply.send(Reply::Failed(failure)).ok();
+                return;
+            }
+        };
+        let disliked = self.playback.read(cx).disliked(&id);
+        let Some(switch) = switch else {
+            reply.send(Reply::Value(Value::Disliked(disliked))).ok();
+            return;
+        };
+        let wanted = rating_target(disliked, switch);
+        // Maple does not know of a dislike made before it started, so `off` is still sent, but
+        // never for a liked track, which would lose its like.
+        if wanted == disliked && (wanted || self.library.read(cx).saved(&id)) {
+            reply.send(Reply::Done).ok();
+            return;
+        }
+        let completed = self
+            .playback
+            .update(cx, |playback, cx| playback.set_disliked(&id, wanted, cx));
+        self.confirm(completed, reply, cx);
+    }
+
+    /// The track shown by the active playback device and its id, once its rating can be read and
+    /// changed.
+    fn rated(&self, cx: &App) -> Result<(Track, String), Failure> {
+        let playback = self.playback.read(cx);
+        let track = playback.shown_track(cx).ok_or(Failure::NoCurrentTrack)?;
+        let id = track.id.clone().ok_or(Failure::MissingTrackId)?;
+        let shelf = Shelf::of(&id);
+        if self.session.read(cx).client_of(shelf).is_none() {
+            return Err(Failure::Unsupported);
+        }
+        let library = self.library.read(cx);
+        if library.loading(shelf, LibraryPart::Tracks)
+            || library.pending(&id)
+            || playback.rating(&id)
+        {
+            return Err(Failure::Busy);
+        }
+        Ok((track, id))
+    }
+
+    /// Answers once the provider has taken or refused a rating.
+    fn confirm(
+        &mut self,
+        completed: oneshot::Receiver<bool>,
+        reply: oneshot::Sender<Reply>,
+        cx: &mut Context<Self>,
+    ) {
         let key = self.issued;
         self.issued += 1;
         let task = cx.spawn(async move |this, cx| {
@@ -246,7 +303,7 @@ impl Control {
                 Ok(true) => Reply::Done,
                 Ok(false) => Reply::Failed(Failure::FavoriteUpdateFailed),
                 Err(error) => {
-                    log::warn!("control: favorite update ended before it completed: {error}");
+                    log::warn!("control: rating update ended before it completed: {error}");
                     Reply::Failed(Failure::FavoriteUpdateFailed)
                 }
             };
@@ -638,8 +695,8 @@ impl Control {
     }
 }
 
-/// Resolves an explicit or relative favorite command to the state it asks for.
-fn favorite_target(saved: bool, switch: Switch) -> bool {
+/// Resolves an explicit or relative like or dislike command to the state it asks for.
+fn rating_target(saved: bool, switch: Switch) -> bool {
     match switch {
         Switch::On => true,
         Switch::Off => false,
@@ -841,6 +898,7 @@ fn current(playback: &Playback, cx: &App) -> Option<Current> {
         repeat: wire_repeat(playback.shown_repeat(cx)),
         provider,
         liked: id.is_some_and(|id| maple.library.read(cx).saved(id)),
+        disliked: id.is_some_and(|id| playback.disliked(id)),
         origin: playback.origin(cx).map(wire_origin),
     })
 }
@@ -1220,11 +1278,11 @@ mod tests {
 
     #[test]
     fn explicit_favorite_commands_are_idempotent() {
-        assert!(favorite_target(false, Switch::On));
-        assert!(favorite_target(true, Switch::On));
-        assert!(!favorite_target(false, Switch::Off));
-        assert!(!favorite_target(true, Switch::Off));
-        assert!(favorite_target(false, Switch::Toggle));
-        assert!(!favorite_target(true, Switch::Toggle));
+        assert!(rating_target(false, Switch::On));
+        assert!(rating_target(true, Switch::On));
+        assert!(!rating_target(false, Switch::Off));
+        assert!(!rating_target(true, Switch::Off));
+        assert!(rating_target(false, Switch::Toggle));
+        assert!(!rating_target(true, Switch::Toggle));
     }
 }

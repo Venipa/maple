@@ -53,6 +53,8 @@ pub enum Value {
     Lyrics(LyricsSnapshot),
     /// Whether the current track is a favorite, as `maple like` prints it.
     Liked(bool),
+    /// Whether the current track was disliked since Maple started, as `maple dislike` prints it.
+    Disliked(bool),
 }
 
 /// At most this many lines of lyrics are reported, from the start, so a very long text never
@@ -264,6 +266,10 @@ pub struct Current {
     /// Whether the track is saved to the library.
     #[serde(default)]
     pub liked: bool,
+    /// Whether the track was disliked since Maple started. A provider does not tell of a
+    /// dislike made earlier or elsewhere.
+    #[serde(default)]
+    pub disliked: bool,
     /// The collection the track was queued from, `None` when it was queued on its own.
     #[serde(default)]
     pub origin: Option<Origin>,

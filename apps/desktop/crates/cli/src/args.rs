@@ -105,6 +105,8 @@ enum Sub {
     Shuffle { switch: Option<SwitchArg> },
     /// Print the current track's favorite state, or change it.
     Like { switch: Option<SwitchArg> },
+    /// Print whether the current track was disliked since Maple started, or change it.
+    Dislike { switch: Option<SwitchArg> },
     /// Print repeat, or set it.
     Repeat { repeat: Option<RepeatArg> },
     /// Queue files or links after the tracks queued by hand.
@@ -313,6 +315,7 @@ fn into_command(args: Args, line: &mut Command) -> Result<CommandType, clap::Err
         Sub::Mute { switch } => play(PlaybackCommand::Mute(switch.map(Switch::from))),
         Sub::Shuffle { switch } => play(PlaybackCommand::Shuffle(switch.map(Switch::from))),
         Sub::Like { switch } => Request::Like(switch.map(Switch::from)),
+        Sub::Dislike { switch } => Request::Dislike(switch.map(Switch::from)),
         Sub::Repeat { repeat } => play(PlaybackCommand::Repeat(repeat.map(Repeat::from))),
         Sub::Add { items, searched } => Request::Queue(QueueCommand::Add(searched.or(items))),
         Sub::PlayNext { items, searched } => {
