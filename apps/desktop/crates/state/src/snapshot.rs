@@ -201,7 +201,8 @@ fn key(provider: &str, kind: Kind, part: LibraryPart) -> String {
     format!("{provider}/{}{}", kind.prefix(), part.key())
 }
 
-fn stamp() -> i64 {
+/// Now, in seconds since the epoch, as the cache dates what it keeps.
+pub(crate) fn stamp() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()

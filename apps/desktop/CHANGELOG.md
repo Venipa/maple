@@ -10,6 +10,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 - Videos with no song version, such as live recordings, play their picture in the expanded player.
 
+### Changed
+- Home opens with your last shelves right away while the new ones load.
+
 ### Fixed
 - A video no longer keeps loading after seeking or pausing in the middle of it.
 - Videos on Windows show their picture sooner after seeking.

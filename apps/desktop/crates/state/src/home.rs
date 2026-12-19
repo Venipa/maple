@@ -31,6 +31,10 @@ const PICKS_LIMIT: usize = 30;
 /// lists.
 const RECENT_LIMIT: usize = 10;
 
+/// What the feed is filed under in the cache, behind the provider's slug. The library drops
+/// everything under that slug when the account signs out, this included.
+const KEPT: &str = "home";
+
 /// What the home feed is narrowed to: nothing, the files on this computer, or one of the
 /// provider's mood chips by its params.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -45,6 +49,12 @@ pub struct Home {
     library: Entity<Library>,
     session: Entity<Session>,
     io: Io,
+    cache: storage::Cache,
+    /// Whether what is on the page is the last run's feed. It stays until this run's has come
+    /// whole and then gives way to it in one go, as the library's shelves do.
+    primed: bool,
+    /// Reads the last run's feed back at launch.
+    priming: Task<()>,
     /// What the provider listed as played lately, as it came.
     recent: Rc<Vec<GenreItem>>,
     /// The tracks that follow the recent ones: the provider's Quick picks, or a mix from the
@@ -87,8 +97,11 @@ impl Home {
         let picks_seed = fastrand::u64(..);
 
         cx.subscribe(&session, |this, _, event, cx| match event {
+            // What the last run left stays up while this run's feed is on its way.
+            SessionEvent::SignedIn if this.primed => this.feed(cx),
             SessionEvent::SignedIn => this.reload(cx),
             SessionEvent::SignedOut => {
+                this.priming = Task::ready(());
                 this.clear();
                 this.chips = Rc::new(Vec::new());
                 this.filter = HomeFilter::All;
@@ -105,16 +118,26 @@ impl Home {
 
         cx.observe(&library, |this, _, cx| this.mix(cx)).detach();
         // A restore that ends offline sends no event of its own, and Quick picks wait for it.
-        cx.observe(&session, |this, _, cx| {
+        cx.observe(&session, |this, session, cx| {
+            // With no account to fetch from, nothing is coming to replace the last run's feed.
+            if this.primed && !session.read(cx).is_pending() && session.read(cx).client().is_none()
+            {
+                this.clear();
+            }
             this.mix(cx);
             cx.notify();
         })
         .detach();
 
+        let cache = storage::Cache::standard();
+        let priming = Self::prime(&session, &io, &cache, cx);
         let mut home = Self {
             library,
             session,
+            priming,
             io,
+            cache,
+            primed: false,
             recent: Rc::new(Vec::new()),
             picks: Rc::new(Vec::new()),
             quick_picks: Rc::new(Vec::new()),
@@ -141,6 +164,73 @@ impl Home {
         };
         home.feed(cx);
         home
+    }
+
+    /// Puts the last run's feed on the page while the account is still being restored, so a
+    /// launch shows shelves before the provider has answered.
+    fn prime(
+        session: &Entity<Session>,
+        io: &Io,
+        cache: &storage::Cache,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        let Some(provider) = session.read(cx).provider_slug() else {
+            return Task::ready(());
+        };
+        let (io, cache) = (io.clone(), cache.clone());
+        cx.spawn(async move |this, cx| {
+            let read = io.spawn_blocking(move || {
+                cache.read(&format!("{provider}/{KEPT}"), |value| {
+                    serde_json::from_str::<HomeFeed>(value)
+                })
+            });
+            let feed = match read.await {
+                Ok(Ok(Some(Ok(feed)))) => feed,
+                Ok(Ok(None)) | Err(_) => return,
+                Ok(Ok(Some(Err(error)))) => {
+                    return log::debug!("home: the kept feed no longer parses: {error}");
+                }
+                Ok(Err(error)) => return log::warn!("home: cannot read the kept feed: {error:#}"),
+            };
+            this.update(cx, |this, cx| {
+                let session = this.session.read(cx);
+                // An account that is offline by now has nothing to play these from.
+                let coming = session.is_pending() || session.client().is_some();
+                let untouched = this.sections.is_empty() && this.recent.is_empty();
+                if coming && untouched && this.filter == HomeFilter::All && !this.is_local(cx) {
+                    this.take(feed, cx);
+                    this.primed = true;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+    }
+
+    /// Files the whole feed for the next launch to open with. Only the streaming account's
+    /// unnarrowed one, since that is what a launch asks for.
+    fn keep(&self, feed: HomeFeed, cx: &App) {
+        let Some(provider) = self.session.read(cx).provider_slug() else {
+            return;
+        };
+        if self.filter != HomeFilter::All || self.is_local(cx) || feed.sections.is_empty() {
+            return;
+        }
+        let cache = self.cache.clone();
+        drop(self.io.spawn_blocking(move || {
+            let kept = serde_json::to_string(&feed)
+                .map_err(anyhow::Error::from)
+                .and_then(|value| {
+                    cache.write(
+                        &format!("{provider}/{KEPT}"),
+                        &value,
+                        crate::snapshot::stamp(),
+                    )
+                });
+            if let Err(error) = kept {
+                log::warn!("home: cannot keep the feed: {error:#}");
+            }
+        }));
     }
 
     pub fn sections(&self) -> Rc<Vec<GenreSection>> {
@@ -221,6 +311,7 @@ impl Home {
     fn clear(&mut self) {
         self.task = None;
         self.naming = None;
+        self.primed = false;
         self.recent = Rc::new(Vec::new());
         self.picks = Rc::new(Vec::new());
         self.quick_picks = Rc::new(Vec::new());
@@ -249,7 +340,7 @@ impl Home {
     }
 
     pub fn feed(&mut self, cx: &mut Context<Self>) {
-        if self.feeding || !self.sections.is_empty() {
+        if self.feeding || !(self.primed || self.sections.is_empty()) {
             return;
         }
         self.fetch(cx);
@@ -295,7 +386,9 @@ impl Home {
             };
 
             // Every lot is the whole feed so far, so each one replaces the last on the page.
+            let mut whole = None;
             while let Some(lot) = feed.recv().await {
+                whole = lot.as_ref().ok().cloned();
                 let landed = this.update(cx, |this, cx| {
                     match lot {
                         Ok(feed) => this.land(feed, cx),
@@ -310,7 +403,16 @@ impl Home {
                     return;
                 }
             }
-            this.update(cx, |this, cx| this.fed(cx)).ok();
+            this.update(cx, |this, cx| {
+                if let Some(feed) = whole {
+                    if this.primed {
+                        this.take(feed.clone(), cx);
+                    }
+                    this.keep(feed, cx);
+                }
+                this.fed(cx)
+            })
+            .ok();
         }));
     }
 
@@ -321,6 +423,9 @@ impl Home {
     fn land(&mut self, feed: HomeFeed, cx: &mut Context<Self>) {
         self.error = None;
         Network::reached(cx);
+        if self.primed {
+            return;
+        }
         if !self.visible {
             self.pending = None;
             self.take(feed, cx);
@@ -365,6 +470,7 @@ impl Home {
 
     /// Puts a lot on the page as it is.
     fn take(&mut self, feed: HomeFeed, cx: &mut Context<Self>) {
+        self.primed = false;
         let mut recent = feed.listen_again;
         recent.truncate(RECENT_LIMIT);
         self.recent = Rc::new(recent);
@@ -423,7 +529,7 @@ impl Home {
     fn fed(&mut self, cx: &mut Context<Self>) {
         self.feeding = false;
         self.mix(cx);
-        if self.sections.is_empty() && self.recent.is_empty() {
+        if self.primed || (self.sections.is_empty() && self.recent.is_empty()) {
             if let Some(&after) = RETRIES.get(self.failures) {
                 self.failures += 1;
                 self.task = Some(cx.spawn(async move |this, cx| {
