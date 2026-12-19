@@ -4,7 +4,8 @@ use std::time::{Duration, Instant};
 use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{
-    App, Context, Entity, Global, ObjectFit, Pixels, RenderImage, Task, Window, div, img, px, svg,
+    App, ClickEvent, Context, Entity, Global, ObjectFit, Pixels, RenderImage, Task, Window, div,
+    img, px, svg,
 };
 use i18n::t;
 use state::{Availability, Maple, PlaybackState, Video, VideoMode};
@@ -94,6 +95,8 @@ pub(crate) struct VideoPicture {
     shaded_at: Instant,
     /// When the picture last changed, to tell a stall from a still frame.
     last_frame: Instant,
+    /// When a click on the picture last played or paused, and whether it now plays.
+    cue: Option<(Instant, bool)>,
     hovered: bool,
     /// When the pointer last moved over the stage.
     moved: Instant,
@@ -128,6 +131,7 @@ impl VideoPicture {
             veil: 1.,
             shaded_at: now,
             last_frame: now,
+            cue: None,
             hovered: false,
             moved: now,
             drawn_at: now,
@@ -344,7 +348,10 @@ impl Render for VideoPicture {
                         true => "video-fullscreen-leave",
                         false => "video-fullscreen",
                     })
-                    .on_click(|_, _, cx| VideoStage::toggle(cx)),
+                    .on_click(|_, _, cx| {
+                        cx.stop_propagation();
+                        VideoStage::toggle(cx);
+                    }),
             );
             let play = stage.then(|| {
                 backing(
@@ -357,6 +364,7 @@ impl Render for VideoPicture {
                         })
                         .tooltip_above("video-play-pause")
                         .on_click(|_, _, cx| {
+                            cx.stop_propagation();
                             Maple::global(cx)
                                 .playback
                                 .clone()
@@ -447,6 +455,30 @@ impl Render for VideoPicture {
                                 ),
                         )
                     })
+                    .child(
+                        div()
+                            .id("video-toggle")
+                            .role(Role::Button)
+                            .aria_label(t!("video-play-pause"))
+                            .absolute()
+                            .inset_0()
+                            .cursor_pointer()
+                            // A double click toggles twice before it toggles fullscreen, so the
+                            // play state comes out as it was.
+                            .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                                let playback = Maple::global(cx).playback.clone();
+                                let playing = playback.update(cx, |playback, cx| {
+                                    playback.toggle_play(cx);
+                                    playback.wants_playing()
+                                });
+                                this.cue = Some((Instant::now(), playing));
+                                cx.notify();
+                                if event.click_count() == 2 {
+                                    VideoStage::toggle(cx);
+                                }
+                            })),
+                    )
+                    .children(crate::chrome::expanded::cue(self.cue, window, cx))
                     .children(controls),
             )
             .into_any_element()

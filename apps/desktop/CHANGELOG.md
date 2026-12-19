@@ -13,6 +13,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 - A video no longer keeps loading after seeking or pausing in the middle of it.
 - Videos on Windows show their picture sooner after seeking.
+- Clicking a playing video plays or pauses it, like clicking the cover does.
 - Sound plays on Linux systems where no other app has used PulseAudio yet.
 - The Library tabs stay clear of the search bar when window chrome is translucent.
 

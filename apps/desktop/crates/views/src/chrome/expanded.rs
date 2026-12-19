@@ -306,52 +306,6 @@ impl ExpandedPlayer {
         }
     }
 
-    /// The badge a click on the cover leaves in its middle: the play or pause it just did,
-    /// growing a little as it fades away. Gone once it has faded.
-    fn cue(&self, window: &mut Window, cx: &App) -> Option<impl IntoElement + use<>> {
-        let theme = *cx.theme();
-        let (since, playing) = self.cue?;
-        let at = since.elapsed().as_secs_f32() / CUE_SPAN.as_secs_f32();
-        if at >= 1. {
-            return None;
-        }
-        window.request_animation_frame();
-        let eased = ease_out_cubic(at);
-        let grow = match cx.reduce_motion() {
-            true => 0.,
-            false => eased,
-        };
-        let size = CUE * (1. + CUE_GROW * grow);
-        let icon = match playing {
-            true => "icons/play-filled.svg",
-            false => "icons/pause-filled.svg",
-        };
-        Some(
-            div()
-                .absolute()
-                .inset_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(
-                    div()
-                        .size(size)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_full()
-                        .bg(theme.overlay)
-                        .opacity(1. - eased)
-                        .child(
-                            svg()
-                                .path(icons::path(icon))
-                                .size(size * 0.4)
-                                .text_color(theme.overlay_foreground),
-                        ),
-                ),
-        )
-    }
-
     /// The cover with the track's title and artists under it.
     fn playing(
         &self,
@@ -427,7 +381,7 @@ impl ExpandedPlayer {
                                 }))
                                 .child(Artwork::new(cover).size(side).corner_radius(theme.radius)),
                         )
-                        .children(self.cue(window, cx))
+                        .children(cue(self.cue, window, cx))
                         // The button shows only while the pointer is over the cover.
                         .when(lit > 0., |this| {
                             this.child(
@@ -765,6 +719,56 @@ impl Render for ExpandedWash {
                 .into_any_element(),
         }
     }
+}
+
+/// The badge a click on the cover or the video leaves in its middle: the play or pause it just did,
+/// growing a little as it fades away. Gone once it has faded.
+pub(crate) fn cue(
+    last: Option<(std::time::Instant, bool)>,
+    window: &mut Window,
+    cx: &App,
+) -> Option<impl IntoElement + use<>> {
+    let theme = *cx.theme();
+    let (since, playing) = last?;
+    let at = since.elapsed().as_secs_f32() / CUE_SPAN.as_secs_f32();
+    if at >= 1. {
+        return None;
+    }
+    window.request_animation_frame();
+    let eased = ease_out_cubic(at);
+    let grow = match cx.reduce_motion() {
+        true => 0.,
+        false => eased,
+    };
+    let size = CUE * (1. + CUE_GROW * grow);
+    let icon = match playing {
+        true => "icons/play-filled.svg",
+        false => "icons/pause-filled.svg",
+    };
+    Some(
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .size(size)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .bg(theme.overlay)
+                    .opacity(1. - eased)
+                    .child(
+                        svg()
+                            .path(icons::path(icon))
+                            .size(size * 0.4)
+                            .text_color(theme.overlay_foreground),
+                    ),
+            ),
+    )
 }
 
 /// The edge, in device pixels, a cover drawn `side` wide is fetched at. It stays at the widest
