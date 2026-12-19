@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.5] - 2026-12-19
+
 ### Fixed
 - Add to playlist shows a spinner on the playlist being changed and disables the others until it is done.
 - A song's right-click menu no longer grows with a long title or artist, and its cover follows the menu's corner.
