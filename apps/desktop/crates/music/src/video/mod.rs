@@ -87,6 +87,9 @@ pub trait VideoDecoder {
     /// What the logs call it, with whether it runs on the GPU.
     fn name(&self) -> String;
     fn decode(&mut self, sample: &Sample, emit: &mut Emit<'_>) -> Result<()>;
+    /// Says that pictures before `at` are thrown away, so a decoder that pays to read a picture
+    /// back may hand those out with empty planes.
+    fn skip_to(&mut self, _at: Duration) {}
     /// Hands back the pictures still held, at the end of the stream.
     fn flush(&mut self, emit: &mut Emit<'_>) -> Result<()>;
     /// Drops everything held, before decoding from another keyframe.
@@ -408,9 +411,11 @@ fn decode(
             thread::sleep(NAP);
             continue;
         }
+        let due = position.saturating_sub(SLACK);
+        decoder.skip_to(due);
         let mut emit = |picture: Nv12<'_>| {
             decoded = Some(decoded.map_or(picture.pts, |at| at.max(picture.pts)));
-            if picture.pts + SLACK < position {
+            if picture.pts < due {
                 return;
             }
             let fit = shared.fit.load(Ordering::Relaxed);

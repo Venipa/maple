@@ -12,6 +12,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 - A video no longer keeps loading after seeking or pausing in the middle of it.
+- Videos on Windows show their picture sooner after seeking.
 - The Library tabs stay clear of the search bar when window chrome is translucent.
 
 ## [1.3.5] - 2026-12-19

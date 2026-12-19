@@ -40,6 +40,8 @@ pub struct Decoder {
     height: u32,
     coded_height: u32,
     stride: usize,
+    /// Pictures before this are not shown, so they stay on the GPU.
+    skip_to: Duration,
 }
 
 impl Decoder {
@@ -88,6 +90,7 @@ impl Decoder {
                 height: track.height,
                 coded_height: track.height,
                 stride: track.width as usize,
+                skip_to: Duration::ZERO,
             };
             decoder.choose_output()?;
             decoder
@@ -176,6 +179,19 @@ impl Decoder {
     unsafe fn picture(&self, sample: &IMFSample, emit: &mut Emit<'_>) -> Result<()> {
         unsafe {
             let pts = Duration::from_nanos(sample.GetSampleTime().unwrap_or(0).max(0) as u64 * 100);
+            // Reading a picture back waits on the GPU and takes most of the decoder's time.
+            if pts < self.skip_to {
+                emit(Nv12 {
+                    pts,
+                    width: self.width,
+                    height: self.height,
+                    y: &[],
+                    y_stride: 0,
+                    uv: &[],
+                    uv_stride: 0,
+                });
+                return Ok(());
+            }
             let buffer = sample.ConvertToContiguousBuffer()?;
             let mut stride = self.stride;
             let (data, unlock): (*mut u8, Box<dyn Fn()>) = match buffer.cast::<IMF2DBuffer>() {
@@ -255,6 +271,10 @@ impl VideoDecoder for Decoder {
             }
             self.drain(emit)
         }
+    }
+
+    fn skip_to(&mut self, at: Duration) {
+        self.skip_to = at;
     }
 
     fn flush(&mut self, emit: &mut Emit<'_>) -> Result<()> {
