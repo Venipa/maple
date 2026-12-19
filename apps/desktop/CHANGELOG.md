@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-19
+
 ### Added
 - `maple dislike` prints or changes the dislike of the current song, and `maple current` shows it.
 
