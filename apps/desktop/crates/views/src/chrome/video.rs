@@ -109,6 +109,8 @@ impl VideoPicture {
     pub(crate) fn new(stage: bool, cx: &mut Context<Self>) -> Self {
         let video = Maple::global(cx).video.clone();
         cx.observe(&video, |_, _, cx| cx.notify()).detach();
+        let outputs = Maple::global(cx).outputs.clone();
+        cx.observe(&outputs, |_, _, cx| cx.notify()).detach();
         cx.observe_global::<VideoStage>(|_, cx| cx.notify())
             .detach();
         let now = Instant::now();
@@ -278,9 +280,12 @@ impl Render for VideoPicture {
         // first picture, lays the accented overlay over the cover; buffering keeps the picture
         // in view with a small scrim behind the spinner.
         let loading = self.image.is_none();
-        let waiting = loading
-            || state == PlaybackState::Loading
-            || (playing && self.last_frame.elapsed() > STARVED);
+        // The picture follows the sound, so with no output to play on none is coming.
+        let silent = Maple::global(cx).outputs.read(cx).failing();
+        let waiting = !silent
+            && (loading
+                || state == PlaybackState::Loading
+                || (playing && self.last_frame.elapsed() > STARVED));
         let now = Instant::now();
         let dt = now.duration_since(self.shaded_at).as_secs_f32().min(0.05);
         self.shaded_at = now;
@@ -294,8 +299,9 @@ impl Render for VideoPicture {
             }
         };
         self.shade = step(self.shade, waiting);
-        self.veil = step(self.veil, loading);
-        if self.shade != f32::from(waiting) || self.veil != f32::from(loading) {
+        let veiled = loading && !silent;
+        self.veil = step(self.veil, veiled);
+        if self.shade != f32::from(waiting) || self.veil != f32::from(veiled) {
             window.request_animation_frame();
         }
         let veil = {
@@ -452,6 +458,30 @@ impl Render for VideoPicture {
                                                 .text_color(theme.overlay_foreground)
                                         })
                                         .child(Spinner::new("video-loading")),
+                                ),
+                        )
+                    })
+                    .when(silent, |this| {
+                        let label = t!("requirement-audio-output-title");
+                        this.child(
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(
+                                    div()
+                                        .id("video-silent")
+                                        .role(Role::Status)
+                                        .aria_label(label.clone())
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_full()
+                                        .bg(theme.overlay)
+                                        .text_color(theme.overlay_foreground)
+                                        .text_size(theme.text(Text::Small))
+                                        .child(label),
                                 ),
                         )
                     })
