@@ -372,8 +372,9 @@ fn decode(
             .unwrap_or_else(PoisonError::into_inner)
             .front()
             .map(|frame| frame.pts);
-        if next.is_none() || jumped(position, front, decoded) {
-            let index = segment_at(&segments, position);
+        let index = segment_at(&segments, position);
+        let reached = next.is_some_and(|next| index < next);
+        if next.is_none() || jumped(position, front, decoded, reached) {
             next = Some(index);
             pending.clear();
             decoded = None;
@@ -485,9 +486,16 @@ fn pick(frames: &mut VecDeque<Frame>, at: Duration) -> Option<Frame> {
 }
 
 /// Whether the clock at `position` has left what the decoder is working on: past the newest
-/// decoded picture by more than a stall explains, or back before the oldest queued one.
-fn jumped(position: Duration, front: Option<Duration>, decoded: Option<Duration>) -> bool {
-    let behind = decoded.is_some_and(|decoded| position > decoded + JUMP_AHEAD);
+/// decoded picture by more than a stall explains, or back before the oldest queued one. Once the
+/// decoder has `reached` the segment holding `position` it only has to catch up: starting that
+/// segment again would put it just as far behind, and over and over.
+fn jumped(
+    position: Duration,
+    front: Option<Duration>,
+    decoded: Option<Duration>,
+    reached: bool,
+) -> bool {
+    let behind = !reached && decoded.is_some_and(|decoded| position > decoded + JUMP_AHEAD);
     let back = front
         .or(decoded)
         .is_some_and(|front| position + JUMP_BACK < front);
@@ -556,10 +564,12 @@ mod tests {
     #[test]
     fn a_seek_reads_as_a_jump_and_a_stall_does_not() {
         let at = Duration::from_millis;
-        assert!(!jumped(at(1_000), Some(at(1_030)), Some(at(1_300))));
-        assert!(jumped(at(5_000), Some(at(1_030)), Some(at(1_300))));
-        assert!(jumped(at(1_000), Some(at(30_000)), Some(at(30_300))));
-        assert!(!jumped(at(1_000), None, None));
+        assert!(!jumped(at(1_000), Some(at(1_030)), Some(at(1_300)), true));
+        assert!(jumped(at(5_000), Some(at(1_030)), Some(at(1_300)), false));
+        assert!(jumped(at(1_000), Some(at(30_000)), Some(at(30_300)), true));
+        assert!(!jumped(at(1_000), None, None, false));
+        // a seek into the middle of a segment, decoding from its start
+        assert!(!jumped(at(9_000), None, Some(at(5_000)), true));
     }
 
     #[test]

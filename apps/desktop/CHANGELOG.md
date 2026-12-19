@@ -11,6 +11,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Videos with no song version, such as live recordings, play their picture in the expanded player.
 
 ### Fixed
+- A video no longer keeps loading after seeking or pausing in the middle of it.
 - The Library tabs stay clear of the search bar when window chrome is translucent.
 
 ## [1.3.5] - 2026-12-19
