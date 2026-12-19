@@ -5,4 +5,4 @@ mod run;
 pub mod wire;
 
 pub use args::{Refusal, parse};
-pub use run::{local, not_running, run};
+pub use run::{local, not_running, run, unanswered};

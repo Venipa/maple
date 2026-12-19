@@ -93,6 +93,13 @@ pub fn not_running() -> ExitCode {
     ExitCode::from(NOT_RUNNING)
 }
 
+/// Ends the process when the running Maple takes too long to answer, for a connection that cannot
+/// time out by itself.
+pub fn unanswered() -> ! {
+    eprintln!("maple: the running Maple did not answer in time");
+    std::process::exit(FAILED.into())
+}
+
 /// A queried value for a person: the track as JSON, a list as a table, anything else as a
 /// bare word.
 fn show(value: &Value) -> String {

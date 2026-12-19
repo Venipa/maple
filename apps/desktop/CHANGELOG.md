@@ -7,6 +7,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- Commands such as `maple pause` work on Windows instead of saying Maple is not running.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added

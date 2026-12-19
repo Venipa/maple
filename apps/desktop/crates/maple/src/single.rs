@@ -104,10 +104,18 @@ pub fn claim(
 /// changes.
 pub fn connect(streams: bool) -> io::Result<Stream> {
     let stream = Stream::connect(name()?)?;
-    stream.set_recv_timeout(match streams {
-        true => None,
-        false => Some(ANSWER),
-    })?;
+    if !streams {
+        match stream.set_recv_timeout(Some(ANSWER)) {
+            // Windows pipes take no timeout, so this short-lived process ends itself instead
+            Err(error) if error.kind() == ErrorKind::Unsupported => {
+                thread::spawn(|| {
+                    thread::sleep(ANSWER);
+                    cli::unanswered()
+                });
+            }
+            result => result?,
+        }
+    }
     Ok(stream)
 }
 
@@ -118,7 +126,11 @@ fn serve(
     sender: &UnboundedSender<Vec<String>>,
     commands: &UnboundedSender<Asked>,
 ) {
-    if let Err(error) = connection.set_recv_timeout(Some(PATIENCE)) {
+    // shortcut: Windows pipes take no timeout, so a stalled peer holds this thread until it exits;
+    // read with overlapped I/O if that ever piles up. Only this user's processes can connect.
+    if let Err(error) = connection.set_recv_timeout(Some(PATIENCE))
+        && error.kind() != ErrorKind::Unsupported
+    {
         log::warn!("single: cannot bound the read: {error:#}");
     }
     let mut reader = BufReader::new(&connection);
