@@ -7,6 +7,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Music videos play on Linux too.
+
 ## [1.5.0] - 2026-12-19
 
 ### Added

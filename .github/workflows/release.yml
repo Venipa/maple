@@ -77,7 +77,33 @@ jobs:
             libasound2-dev libfontconfig1-dev libfreetype-dev \
             libx11-dev libxcb1-dev libxcursor-dev libxi-dev \
             libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
-            libvulkan-dev libdbus-1-dev
+            libvulkan-dev libdbus-1-dev nasm
+
+      # Music videos decode with libavcodec. The distro's own drags glib, cairo and pango into the
+      # AppImage, where they break the host's GTK and the sign-in window with it, so the release
+      # links an FFmpeg built here with nothing but the H.264 decoder: two small libraries that
+      # need only glibc.
+      - name: build FFmpeg with only the H.264 decoder
+        if: runner.os == 'Linux'
+        env:
+          FFMPEG_VERSION: "9.1"
+          FFMPEG_SHA256: 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
+        run: |
+          set -euo pipefail
+          source="$RUNNER_TEMP/ffmpeg-$FFMPEG_VERSION"
+          curl -fsSL -o "$source.tar.xz" "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz"
+          echo "$FFMPEG_SHA256  $source.tar.xz" | sha256sum --check --quiet
+          tar -xf "$source.tar.xz" -C "$RUNNER_TEMP"
+          cd "$source"
+          ./configure --prefix="$RUNNER_TEMP/ffmpeg" --enable-shared --disable-static \
+            --disable-everything --disable-autodetect --disable-programs --disable-doc \
+            --disable-avdevice --disable-avformat --disable-avfilter --disable-swscale \
+            --disable-swresample --disable-network --enable-decoder=h264
+          make -j"$(nproc)"
+          make install
+          cp COPYING.LGPLv2.1 "$RUNNER_TEMP/ffmpeg/LICENSE"
+          # ffmpeg-sys-next links what this names rather than asking pkg-config
+          echo "FFMPEG_DIR=$RUNNER_TEMP/ffmpeg" >> "$GITHUB_ENV"
 
       - name: rust toolchain
         shell: bash
@@ -182,8 +208,10 @@ jobs:
           cp assets/linux/maple.desktop "$entry"
           printf 'X-AppImage-Name=Maple\nX-AppImage-Arch=%s\nX-AppImage-Version=%s\n' "$ARCH" "$number" >> "$entry"
           desktop-file-validate "$entry"
-          "$RUNNER_TEMP/linuxdeploy" --appdir AppDir --executable AppDir/usr/bin/maple \
-            --desktop-file "$entry" --icon-file assets/linux/maple.svg
+          # The library path lets linuxdeploy find and bundle the FFmpeg built above.
+          LD_LIBRARY_PATH="$FFMPEG_DIR/lib" "$RUNNER_TEMP/linuxdeploy" --appdir AppDir \
+            --executable AppDir/usr/bin/maple --desktop-file "$entry" \
+            --icon-file assets/linux/maple.svg
           # appimagetool takes the image's icon only from a PNG at the top of the AppDir.
           cp assets/linux/icons/hicolor/256x256/apps/maple.png AppDir/maple.png
           # The Vulkan loader must be the host's, the one that finds the host's driver.
@@ -194,6 +222,7 @@ jobs:
           cp COPYING "$doc/LICENSE"
           cp THIRD-PARTY.md "$doc/"
           cp assets/fonts/LICENSE.txt "$doc/LICENSE.Inter"
+          cp "$FFMPEG_DIR/LICENSE" "$doc/LICENSE.FFmpeg"
           cp assets/icons/LICENSE "$doc/icons/LICENSE"
           for licence in assets/icons/*/LICENSE; do
             cp "$licence" "$doc/icons/LICENSE.$(basename "$(dirname "$licence")")"
@@ -208,6 +237,12 @@ jobs:
           (cd "$check" && "$OLDPWD/dist/$image" --appimage-extract > /dev/null)
           test -x "$check/squashfs-root/usr/bin/maple"
           test ! -e "$check/squashfs-root/usr/lib/libvulkan.so.1"
+          # and with FFmpeg, but none of the desktop libraries a distro's FFmpeg drags in
+          ls "$check"/squashfs-root/usr/lib/libavcodec.so.* > /dev/null
+          if ls "$check/squashfs-root/usr/lib" | grep -E '^lib(glib|gobject|gio|cairo|pango|gdk|gtk)[-.]'; then
+            echo "::error::the AppImage bundles desktop libraries that break the host's GTK"
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v7
         with:

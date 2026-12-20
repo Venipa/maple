@@ -1136,6 +1136,12 @@ impl Clock {
             false => self.heard.position(&self.cue),
         }
     }
+
+    /// How long the output holds a sample it has drawn before it is heard, when it says. `now`
+    /// counts what was drawn, so a picture that has to match the sound waits this much longer.
+    pub fn latency(&self) -> Option<Duration> {
+        self.cue.latency()
+    }
 }
 
 /// The mark of the track being heard, shared between the audio thread, which moves it, and the
