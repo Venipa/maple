@@ -184,12 +184,18 @@ impl YtMusic {
 
     pub async fn profile(&self) -> Result<Profile> {
         match self.is_cookie_auth() {
-            true => self.profile_from_menu().await,
+            true => self.profile_from_menu(None).await,
             false => self.profile_from_accounts().await,
         }
     }
 
-    async fn profile_from_menu(&self) -> Result<Profile> {
+    /// Restores a cookie session for a saved `Identity::key`. A successful menu response can
+    /// omit the header even when the account switcher still lists the signed-in channel.
+    pub async fn restore_profile(&self, key: &str) -> Result<Profile> {
+        self.profile_from_menu(Some(key)).await
+    }
+
+    async fn profile_from_menu(&self, stored: Option<&str>) -> Result<Profile> {
         let response = self
             .execute("account/account_menu", Client::Music, json!({}))
             .await?;
@@ -198,6 +204,10 @@ impl YtMusic {
                 "profile: account_menu has no active account, response holds {}",
                 fields(&response)
             );
+            if let Some(key) = stored {
+                let switcher = self.account_switcher().await?;
+                return stored_profile(&switcher, key, self.page_id.as_deref());
+            }
             return Err(anyhow::Error::new(SignedOut).context("account menu has no active account"));
         };
         log::debug!(
@@ -206,20 +216,21 @@ impl YtMusic {
         );
         Ok(profile(account))
     }
+
+    /// The switcher alone, without the sign-in flow's fallback to the account menu.
+    async fn account_switcher(&self) -> Result<Value> {
+        self.execute(
+            "account/accounts_list",
+            Client::Web,
+            json!({ "requestType": "ACCOUNTS_LIST_REQUEST_TYPE_ACCOUNT_SWITCHER" }),
+        )
+        .await
+    }
+
     pub async fn identities(&self) -> Result<Vec<Identity>> {
-        let response = self
-            .execute(
-                "account/accounts_list",
-                Client::Web,
-                json!({ "requestType": "ACCOUNTS_LIST_REQUEST_TYPE_ACCOUNT_SWITCHER" }),
-            )
-            .await;
-        let found: Vec<Identity> = match &response {
-            Ok(response) => parse::find_renderers(response, "accountItem")
-                .into_iter()
-                .filter(|item| item.at(&["isDisabled"]).and_then(Value::as_bool) != Some(true))
-                .map(identity)
-                .collect(),
+        let response = self.account_switcher().await;
+        let found = match &response {
+            Ok(response) => enabled_identities(response).collect::<Vec<_>>(),
             Err(error) => {
                 log::debug!("identities: the account switcher did not answer: {error:#}");
                 Vec::new()
@@ -259,6 +270,25 @@ impl YtMusic {
         log::debug!("profile: accountItem holds {}", fields(account));
         Ok(profile(account))
     }
+}
+
+fn enabled_identities(response: &Value) -> impl Iterator<Item = Identity> {
+    parse::find_renderers(response, "accountItem")
+        .into_iter()
+        .filter(|item| item.at(&["isDisabled"]).and_then(Value::as_bool) != Some(true))
+        .map(identity)
+}
+
+/// A switcher can offer several channels. A display name alone cannot identify the saved one.
+fn stored_profile(response: &Value, key: &str, page_id: Option<&str>) -> Result<Profile> {
+    enabled_identities(response)
+        .find(|account| {
+            account.page_id.as_deref() == page_id
+                && (page_id.is_some() || account.profile.email.is_some())
+                && account.key() == key
+        })
+        .map(|account| account.profile)
+        .ok_or_else(|| anyhow::Error::new(SignedOut).context("switcher has no matching account"))
 }
 
 fn identity(item: &Value) -> Identity {
@@ -312,4 +342,48 @@ fn grid_continuation(response: &Value) -> Option<String> {
         .into_iter()
         .chain(parse::find_renderers(response, "gridContinuation"))
         .find_map(parse::shelf_continuation)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restores_the_saved_account_even_when_it_is_not_first() {
+        let switcher = json!({"actions": [
+            {"accountItem": {"channelHandle": "@other"}},
+            {"accountItem": {
+                "accountName": {"simpleText": "New name"},
+                "channelHandle": {"runs": [{"text": "@saved"}]}
+            }}
+        ]});
+        let profile = stored_profile(&switcher, "@saved", None).unwrap();
+        assert_eq!(profile.name, "New name");
+    }
+
+    #[test]
+    fn restores_a_brand_channel_by_its_page_only() {
+        let switcher = json!({"accountItem": {
+            "accountName": "Brand",
+            "channelHandle": "@saved",
+            "serviceEndpoint": {"pageIdToken": {"pageId": "page"}}
+        }});
+        let profile = stored_profile(&switcher, "page", Some("page")).unwrap();
+        assert_eq!(profile.name, "Brand");
+        assert!(stored_profile(&switcher, "page", Some("other")).is_err());
+        assert!(stored_profile(&switcher, "page", None).is_err());
+    }
+
+    #[test]
+    fn nothing_else_in_the_switcher_can_restore_the_saved_account() {
+        for switcher in [
+            json!({"actions": []}),
+            json!({"accountItem": {"channelHandle": "@other"}}),
+            json!({"accountItem": {"channelHandle": "@saved", "isDisabled": true}}),
+            json!({"accountItem": {"accountName": "@saved"}}),
+        ] {
+            let error = stored_profile(&switcher, "@saved", None).unwrap_err();
+            assert!(error.is::<SignedOut>());
+        }
+    }
 }

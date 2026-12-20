@@ -7,6 +7,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- Maple stays signed in after a restart when YouTube omits the account header but still lists your account.
+
 ## [1.5.0] - 2026-12-19
 
 ### Added

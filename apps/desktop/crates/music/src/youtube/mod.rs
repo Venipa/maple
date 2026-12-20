@@ -319,7 +319,7 @@ impl YouTubeProvider {
         if !fresh && let Err(error) = api.rotate_cookies().await {
             log::warn!("youtube: cannot rotate the stored cookies: {error:#}");
         }
-        match api.profile().await {
+        match api.restore_profile(id).await {
             Ok(profile) => {
                 log::debug!(
                     "youtube: restored the session for authuser {authuser} page {page_id:?}"
