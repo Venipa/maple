@@ -92,7 +92,7 @@ pub struct YtMusic {
     player_cache: Option<PathBuf>,
     authed: Option<Authed>,
     authuser: usize,
-    page_id: Option<String>,
+    pub(crate) page_id: Option<String>,
     pub(crate) resolve_cache: crate::dedup::ResolveCache,
     pub(crate) po_tokens: crate::potoken::PoTokens,
     /// The signed-in client's last player answers, which a track's sound and picture share.
