@@ -174,6 +174,8 @@
                 (lib.optionals stdenv.hostPlatform.isLinux [
                   makeWrapper
                   mold
+                  # ffmpeg-sys-next generates its bindings with bindgen, which needs libclang
+                  rustPlatform.bindgenHook
                 ])
               ];
             buildInputs =
@@ -181,6 +183,8 @@
               lib.flatten [
                 (lib.optionals stdenv.hostPlatform.isLinux [
                   dbus
+                  # libavcodec, which decodes music videos on Linux
+                  ffmpeg-headless
                   fontconfig
                   libxcb
                   libxkbcommon
@@ -324,6 +328,7 @@
                 freetype
                 alsa-lib
                 dbus
+                ffmpeg-headless
                 openssl
                 webkitgtk_4_1
                 glib-networking
@@ -348,7 +353,11 @@
                 sccache
                 dioxus-cli
               ])
-              ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.mold ];
+              ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+                pkgs.mold
+                # sets LIBCLANG_PATH for ffmpeg-sys-next's bindgen
+                pkgs.rustPlatform.bindgenHook
+              ];
 
             buildInputs = runtimeLibraries;
 
