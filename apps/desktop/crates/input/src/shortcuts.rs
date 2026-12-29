@@ -67,7 +67,8 @@ enum Scope {
     /// Anywhere in the workspace except a text field, for keys a field would take as typing.
     AwayFromText,
     /// Only where no text field, list, menu, form, search or powerbar has the keys, so the page
-    /// keeps its own use of arrow keys. Keys a list takes for moving through rows stay with it.
+    /// keeps its own use of arrow keys. Keys a list takes for moving through rows stay with it,
+    /// but a list does not stop a key with a command modifier.
     Browsing,
     /// Like `Browsing`, but a list does not stop it, since lists bind no Left or Right.
     Seeking,
@@ -119,8 +120,8 @@ impl Shortcut {
             .any(|part| COMMAND_MODIFIERS.contains(&part));
         match (self.scope, plain) {
             (Scope::Anywhere, false) => None,
-            (Scope::Browsing, _) => Some(browsing_context()),
-            (Scope::Seeking, _) => {
+            (Scope::Browsing, true) => Some(browsing_context()),
+            (Scope::Browsing, false) | (Scope::Seeking, _) => {
                 Some(browsing_context().replace(&format!(" && !{TABLE_CONTEXT}"), ""))
             }
             _ => Some(format!("{WORKSPACE_CONTEXT} && !{INPUT_CONTEXT}")),

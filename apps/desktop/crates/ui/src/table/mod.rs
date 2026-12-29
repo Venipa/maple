@@ -1889,6 +1889,8 @@ pub trait Listing {
     fn claim(&self, cx: &mut App) {
         show_listing(self.boxed(), cx);
     }
+    /// Whether the keyboard is on the list itself.
+    fn focused(&self, window: &Window, cx: &App) -> bool;
     fn select_next(&self, window: &mut Window, cx: &mut App);
     fn select_previous(&self, window: &mut Window, cx: &mut App);
     fn deselect(&self, cx: &mut App);
@@ -1994,6 +1996,10 @@ impl<S: TableSource> Listing for Entity<TableState<S>> {
 
     fn boxed(&self) -> Box<dyn Listing> {
         Box::new(self.clone())
+    }
+
+    fn focused(&self, window: &Window, cx: &App) -> bool {
+        self.read(cx).focus.is_focused(window)
     }
 
     fn select_next(&self, window: &mut Window, cx: &mut App) {

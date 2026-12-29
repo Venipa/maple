@@ -7,8 +7,8 @@ use gpui::{Window, deferred, div, px};
 use input::WORKSPACE_CONTEXT;
 use state::{AppSettings, Maple, Playback, Queue, SideTab};
 use ui::{
-    Activate, ActiveTheme as _, Deselect, Entrance, Fading as _, Remove, Rising as _, SelectNext,
-    SelectPrevious, entering, shown_listing, veiled,
+    Activate, ActiveTheme as _, Deselect, Entrance, Fading as _, Listing, Remove, Rising as _,
+    SelectNext, SelectPrevious, entering, shown_listing, veiled,
 };
 
 use crate::chrome::{
@@ -532,12 +532,7 @@ impl Render for Workspace {
         let player = crate::chrome::expanded_shown(cx);
         // With blur on, the page stays under the open player, which frosts over it.
         let page = !player || crate::chrome::expanded_frosted(immersive, cx);
-        // Escape is bound in the workspace's context, which nothing holds before a first click,
-        // as right after a start, so the open player takes the focus to answer it.
-        if player && window.focused(cx).is_none() {
-            let focus = self.focus.clone();
-            window.defer(cx, move |window, cx| window.focus(&focus, cx));
-        }
+        take_keyboard(&self.focus, window, cx);
         // A closed player still sinks away over the page for a moment.
         let leaving = Expanded::leaving(cx);
         if leaving {
@@ -585,18 +580,7 @@ impl Render for Workspace {
             .min_h_0()
             .key_context(super::shell_context(WORKSPACE_CONTEXT))
             .track_focus(&self.focus)
-            .on_action(|_: &SelectNext, window, cx| {
-                if let Some(table) = shown_listing(cx) {
-                    table.select_next(window, cx);
-                    cx.stop_propagation();
-                }
-            })
-            .on_action(|_: &SelectPrevious, window, cx| {
-                if let Some(table) = shown_listing(cx) {
-                    table.select_previous(window, cx);
-                    cx.stop_propagation();
-                }
-            })
+            .map(listing_keys)
             .on_action(|_: &Deselect, _, cx| {
                 if ui::menu_open(cx) {
                     return;
@@ -618,18 +602,6 @@ impl Render for Workspace {
             .when(immersive, |this| {
                 let stage = self.immersive.clone();
                 this.capture_key_down(move |_, _, cx| stage.update(cx, |stage, cx| stage.poke(cx)))
-            })
-            .on_action(|_: &Activate, _, cx| {
-                if let Some(table) = shown_listing(cx) {
-                    table.activate(cx);
-                    cx.stop_propagation();
-                }
-            })
-            .on_action(|_: &Remove, _, cx| {
-                if let Some(table) = shown_listing(cx) {
-                    table.remove(cx);
-                    cx.stop_propagation();
-                }
             })
             .child(
                 div()
@@ -781,6 +753,51 @@ impl Render for Workspace {
     }
 }
 
+/// Answers the keys that walk and act on the page's list, from anywhere in the workspace. GPUI
+/// stops an action once something answered it, so with no list in sight each key is passed on,
+/// which is how Up and Down reach the volume.
+fn listing_keys<E: InteractiveElement>(this: E) -> E {
+    this.on_action(|_: &SelectNext, window, cx| match listing_in_sight(cx) {
+        Some(table) => table.select_next(window, cx),
+        None => cx.propagate(),
+    })
+    .on_action(
+        |_: &SelectPrevious, window, cx| match listing_in_sight(cx) {
+            Some(table) => table.select_previous(window, cx),
+            None => cx.propagate(),
+        },
+    )
+    .on_action(|_: &Activate, _, cx| match listing_in_sight(cx) {
+        Some(table) => table.activate(cx),
+        None => cx.propagate(),
+    })
+    .on_action(|_: &Remove, _, cx| match listing_in_sight(cx) {
+        Some(table) => table.remove(cx),
+        None => cx.propagate(),
+    })
+}
+
+/// The page's list, unless the expanded player or the settings dialog covers it.
+fn listing_in_sight(cx: &App) -> Option<Box<dyn Listing>> {
+    let covered =
+        crate::chrome::expanded_shown(cx) || router::trail(cx).read(cx).current().in_settings();
+    shown_listing(cx).filter(|_| !covered)
+}
+
+/// Gives the open player the focus when nothing holds it, as right after a start, or when the
+/// list it covers still does. Its keys are bound in the workspace's context, so without the focus
+/// Escape and Space would go nowhere, or to the list.
+fn take_keyboard(focus: &FocusHandle, window: &Window, cx: &mut App) {
+    if !crate::chrome::expanded_shown(cx) {
+        return;
+    }
+    let listed = shown_listing(cx).is_some_and(|table| table.focused(window, cx));
+    if listed || window.focused(cx).is_none() {
+        let focus = focus.clone();
+        window.defer(cx, move |window, cx| window.focus(&focus, cx));
+    }
+}
+
 /// The page with its header floated over its top, filling what its column leaves.
 fn page_area(page: AnyView, header: Option<AnyView>) -> Div {
     div()
@@ -802,4 +819,124 @@ fn close_button() -> ui::Button {
         .icon("icons/x.svg")
         .tooltip("settings-done")
         .on_click(|_, _, cx| router::leave_settings(cx))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use gpui::{AnyElement, Global, TestAppContext};
+    use input::VolumeUp;
+    use router::Destination;
+    use ui::{Cell, ColumnSpec, TableDelegate, TableEvent, TableSource, TableState, Theme};
+
+    use super::*;
+
+    /// A list of three rows with nothing drawn in them.
+    struct Rows;
+
+    impl TableSource for Rows {
+        type Field = ();
+
+        fn columns(&self) -> &'static [ColumnSpec<()>] {
+            &[]
+        }
+
+        fn rows(&self, _: &App) -> usize {
+            3
+        }
+
+        fn cell(&self, _: Cell<()>, _: &mut App) -> AnyElement {
+            div().into_any_element()
+        }
+    }
+
+    /// The part of the workspace that hears the keys, over a page with a list.
+    struct Page {
+        focus: FocusHandle,
+        table: Entity<TableState<Rows>>,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            take_keyboard(&self.focus, window, cx);
+            div()
+                .id("workspace")
+                .size_full()
+                .key_context(crate::shells::shell_context(WORKSPACE_CONTEXT))
+                .track_focus(&self.focus)
+                .map(listing_keys)
+                .child(self.table.clone())
+        }
+    }
+
+    /// How often the volume went up and the list was asked to remove its picked rows.
+    #[derive(Default)]
+    struct Heard {
+        volume: usize,
+        removed: usize,
+    }
+
+    impl Global for Heard {}
+
+    #[gpui::test]
+    fn the_volume_keys_work_unless_a_list_in_sight_takes_them(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            cx.set_global(Theme::dark());
+            cx.set_global(Heard::default());
+            router::init(Destination::Home, cx);
+            let keys = vec!["up".to_owned(), "ctrl-up".to_owned()];
+            let chosen = BTreeMap::from([("volume-up".to_owned(), keys)]);
+            cx.bind_keys(input::bindings(&chosen, cx));
+            cx.on_action(|_: &VolumeUp, cx: &mut App| cx.global_mut::<Heard>().volume += 1);
+        });
+        let (page, cx) = cx.add_window_view(|window, cx| {
+            let table = cx.new(|cx| TableState::new(TableDelegate::new(Rows, px(400.), cx), cx));
+            cx.subscribe(&table, |_, _, event, cx| {
+                if matches!(event, TableEvent::Removed) {
+                    cx.global_mut::<Heard>().removed += 1;
+                }
+            })
+            .detach();
+            let focus = cx.focus_handle();
+            window.focus(&focus, cx);
+            Page { focus, table }
+        });
+        let table = page.read_with(cx, |page, _| page.table.clone());
+        let mut seen = Vec::new();
+        let mut press = |at: &'static str, key: &str, cx: &mut gpui::VisualTestContext| {
+            cx.simulate_keystrokes(key);
+            let picked = table.read_with(cx, |table, _| table.delegate().picked());
+            let (volume, removed) =
+                cx.read_global(|heard: &Heard, _| (heard.volume, heard.removed));
+            seen.push((at, volume, removed, picked));
+        };
+
+        press("up without a list", "up", cx);
+        cx.update(|_, cx| table.claim(cx));
+        press("up over a list", "up", cx);
+        press("ctrl-up in the list", "ctrl-up", cx);
+        cx.update(|_, cx| Expanded::open(cx));
+        page.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        press("up in the player", "up", cx);
+        press("delete in the player", "delete", cx);
+        cx.update(|_, cx| {
+            Expanded::close(cx);
+            router::navigate(Destination::Equalizer, cx);
+        });
+        press("up in settings", "up", cx);
+
+        assert_eq!(
+            seen,
+            [
+                ("up without a list", 1, 0, vec![]),
+                ("up over a list", 1, 0, vec![2]),
+                ("ctrl-up in the list", 2, 0, vec![2]),
+                ("up in the player", 3, 0, vec![2]),
+                ("delete in the player", 3, 0, vec![2]),
+                ("up in settings", 4, 0, vec![2]),
+            ]
+        );
+    }
 }
