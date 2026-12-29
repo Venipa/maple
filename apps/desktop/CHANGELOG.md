@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-29
+
 ### Added
 - On Windows, Maple has a small setup of its own that installs, updates and removes it.
 - Playlists hold songs from YouTube and files from your PC together, and "Add to playlist" lists all your own playlists.
