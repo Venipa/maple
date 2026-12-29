@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-30
+
 ### Fixed
 - Up and Down change the volume on pages without a list, in the expanded player and in Settings.
 - Volume shortcuts with a modifier such as Ctrl also work after clicking a song in a list.
