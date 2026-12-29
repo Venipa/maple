@@ -107,7 +107,7 @@ export function Scenes() {
 					<>
 						<h2 className="heading">Switch a song to its video.</h2>
 						<p>One switch above the cover.</p>
-						<p className="mw-quiet">Signed-in accounts, on Windows and macOS.</p>
+						<p className="mw-quiet">For signed-in accounts.</p>
 						<p>
 							<a href="/docs/settings">Playback settings</a>
 						</p>
