@@ -3,7 +3,6 @@ toast-playlist-renamed = 플레이리스트 이름이 변경되었습니다.
 toast-playlist-updated = 플레이리스트가 업데이트되었습니다.
 toast-playlist-cover-changed = 플레이리스트 커버가 변경되었습니다.
 toast-playlist-cover-removed = 플레이리스트 커버가 제거되었습니다.
-toast-playlist-reorder-unsupported = 이 서비스에서는 Maple가 플레이리스트 순서를 변경할 수 없습니다.
 toast-playlist-reorder-ruled = 이 플레이리스트는 규칙에 따라 정렬됩니다. 스마트 규칙에서 정렬 방식을 변경하세요.
 toast-playlist-ruled = 이 플레이리스트는 규칙에 따라 곡을 자동으로 선택합니다.
 toast-playlist-deleted = 플레이리스트가 삭제되었습니다.

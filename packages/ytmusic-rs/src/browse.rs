@@ -1,4 +1,4 @@
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 use serde_json::{Value, json};
 
 use crate::client::YtMusic;
@@ -236,14 +236,24 @@ impl YtMusic {
         Ok(albums)
     }
 
+    /// A playlist with every song. One that goes on after `MAX_PAGES` more pages is an error,
+    /// so nobody takes a part of it for the whole.
     pub async fn playlist(&self, playlist_id: &str) -> Result<PlaylistDetail> {
+        let detail = self.playlist_pages(playlist_id).await?;
+        if detail.continuation.is_some() {
+            bail!("the playlist is too long to read whole");
+        }
+        Ok(detail)
+    }
+
+    /// A playlist read up to `MAX_PAGES` pages after the first. `continuation` is still there
+    /// when it goes on.
+    pub(crate) async fn playlist_pages(&self, playlist_id: &str) -> Result<PlaylistDetail> {
         let mut detail = self.playlist_page(playlist_id).await?;
-        let mut pages = 0;
-        while let Some(token) = detail.continuation.take() {
-            pages += 1;
-            if pages > MAX_PAGES {
+        for _ in 0..MAX_PAGES {
+            let Some(token) = detail.continuation.take() else {
                 break;
-            }
+            };
             let page = self.playlist_continuation(&token).await?;
             detail.tracks.extend(page.tracks);
             detail.continuation = page.continuation;

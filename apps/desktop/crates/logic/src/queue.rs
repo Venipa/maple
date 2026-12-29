@@ -590,6 +590,22 @@ impl<O: Clone + PartialEq> Order<O> {
         }
     }
 
+    /// Hands every song queued from `from` over to `to`, for a collection that got a new id.
+    pub fn rename(&mut self, from: &O, to: &O) {
+        let mut renamed = false;
+        let entries = (self.past.iter_mut())
+            .chain(self.current.as_mut())
+            .chain(self.upcoming.iter_mut())
+            .chain(self.source.iter_mut());
+        for entry in entries.filter(|entry| entry.origin.as_ref() == Some(from)) {
+            entry.origin = Some(to.clone());
+            renamed = true;
+        }
+        if renamed {
+            self.changed();
+        }
+    }
+
     pub fn revision(&self) -> u64 {
         self.revision
     }

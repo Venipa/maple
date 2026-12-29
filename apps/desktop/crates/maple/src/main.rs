@@ -11,6 +11,8 @@ mod gestures;
 mod http;
 mod logging;
 mod memory;
+#[cfg(windows)]
+mod setup;
 mod single;
 #[cfg(windows)]
 mod thumbbar;
@@ -51,6 +53,10 @@ fn main() -> ExitCode {
     memory::tune();
     if let Some(code) = webview::probed() {
         exit(code);
+    }
+    #[cfg(windows)]
+    if let Some(asked) = setup::asked() {
+        exit(setup::run(asked));
     }
     // A command for the running Maple is sent and answered here, without a log file, a
     // runtime or a window. Older macOS adds a `-psn_` argument to a Finder launch.
@@ -116,14 +122,17 @@ fn main() -> ExitCode {
         }
 
         let database = storage::Database::standard();
-        let providers: Vec<Arc<dyn music::MusicProvider>> =
-            vec![Arc::new(music::youtube::YouTubeProvider::new())];
+        let ledger = music::ledger::Ledger::new(database.clone());
+        let providers: Vec<Arc<dyn music::MusicProvider>> = vec![Arc::new(
+            music::youtube::YouTubeProvider::new(ledger.clone()),
+        )];
         let local_provider: Arc<dyn music::MusicProvider> =
             Arc::new(music::local::LocalProvider::new(
                 dirs::cache_dir()
                     .unwrap_or_else(std::env::temp_dir)
                     .join(storage::app_dir_name()),
                 database.clone(),
+                ledger,
                 storage::Cache::standard(),
             ));
         let lyrics: Vec<Arc<dyn LyricsProvider>> = vec![
@@ -187,6 +196,8 @@ fn main() -> ExitCode {
         memory::watch(cx);
 
         open_window(cx);
+        #[cfg(windows)]
+        setup::opened(cx);
         let session = Maple::global(cx).session.clone();
         session.update(cx, |session, cx| session.restore(cx));
 

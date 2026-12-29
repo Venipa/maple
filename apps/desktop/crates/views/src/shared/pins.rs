@@ -79,6 +79,18 @@ pub(crate) fn origin_tag(origin: &Origin) -> Option<String> {
     }
 }
 
+/// The song a pin stands for, as far as a pin knows it: its id, name and cover. The library
+/// reads the rest when a playlist has to remember it.
+pub(crate) fn song_of(pin: &Pin) -> Track {
+    Track {
+        id: Some(pin.id.clone()),
+        name: pin.title.clone(),
+        cover: pin.cover.clone(),
+        playable: true,
+        ..Track::default()
+    }
+}
+
 /// Reads back a tag written by `origin_tag`.
 pub(crate) fn leaving(tag: &str) -> Leaving {
     match tag {

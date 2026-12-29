@@ -9,6 +9,7 @@ mod playback;
 mod radio;
 mod segments;
 mod subscriptions;
+mod uploads;
 mod wire;
 
 use std::path::{Path, PathBuf};
@@ -21,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use ytmusic::YtMusic;
 
 use crate::book::{Book, Entry};
+use crate::ledger::Ledger;
 use crate::youtube::playback::Factory;
 
 use crate::{
@@ -98,10 +100,11 @@ pub struct YouTubeProvider {
     book: Mutex<Accounts>,
     resolved: PathBuf,
     player: PathBuf,
+    ledger: Ledger,
 }
 
 impl YouTubeProvider {
-    pub fn new() -> Self {
+    pub fn new(ledger: Ledger) -> Self {
         let account = credentials::dir("youtube");
         let cache = credentials::root().join("youtube");
         let file = account.join(BOOK);
@@ -111,6 +114,7 @@ impl YouTubeProvider {
             stores: account.join("cookies"),
             resolved: cache.join("resolved.json"),
             player: cache.join("player.json"),
+            ledger,
         }
     }
 
@@ -188,7 +192,9 @@ impl YouTubeProvider {
     ) -> ProviderSession {
         let since = rotated_at(store).unwrap_or_else(SystemTime::now);
         keep_fresh(Arc::downgrade(&api), since);
-        let client = YouTubeClient::new(api.clone()).owned_by(profile.display_name.clone());
+        let client = YouTubeClient::new(api.clone())
+            .owned_by(profile.display_name.clone())
+            .with_files(self.ledger.clone(), profile.id.clone());
         ProviderSession {
             profile,
             api: Arc::new(client),
@@ -200,6 +206,8 @@ impl YouTubeProvider {
             capabilities: Capabilities {
                 playcounts: false,
                 playlist_covers: true,
+                playlist_order: true,
+                file_uploads: true,
                 qualities: playback::QUALITIES,
                 song_arrival: Some(Arrival::NewestFirst),
                 playlist_arrival: Some(Arrival::OldestFirst),
@@ -407,12 +415,6 @@ async fn pick<'a>(
         .iter()
         .find(|account| account.id() == picked.trim())
         .context("that account is no longer signed in")
-}
-
-impl Default for YouTubeProvider {
-    fn default() -> Self {
-        Self::new()
-    }
 }
 
 #[async_trait]

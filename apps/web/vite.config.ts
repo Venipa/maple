@@ -62,7 +62,7 @@ function themeIds(): string[] {
 
 /** Whether a prerendered path belongs in the sitemap: pages only, once each, without data files. */
 function listed(path: string): boolean {
-	return !path.includes('#') && !path.startsWith('/api/') && !(path.endsWith('/') && path !== '/') && path !== '/404' && path !== '/themes/shot';
+	return !path.includes('#') && !path.startsWith('/api/') && !(path.endsWith('/') && path !== '/') && path !== '/404';
 }
 
 /** The tags of every published release and prerelease, so the changelog leaves out drafts and

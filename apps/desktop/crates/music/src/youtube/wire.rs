@@ -52,6 +52,7 @@ pub fn track(source: ytmusic::Track, index: u32) -> Track {
         languages: Vec::new(),
         credits: Vec::new(),
         video,
+        upload: None,
     }
 }
 
@@ -114,6 +115,7 @@ pub fn playlist(source: ytmusic::Playlist, owned: bool, public: bool) -> Playlis
         track_count: source.track_count.unwrap_or(0),
         modified_at: None,
         read_only: false,
+        uploads: false,
     }
 }
 

@@ -410,6 +410,8 @@ struct Values {
     /// The release channel chosen in settings, by its id. Empty follows the running build's own
     /// channel, and a copy a package manager installed ignores it.
     update_channel: String,
+    /// The version that was put in place but did not start, so it is not offered again.
+    update_went_back: String,
     close_to_tray: bool,
     tray_icon: bool,
     stay_awake: bool,
@@ -761,6 +763,7 @@ impl Default for Values {
             check_updates: cfg!(target_os = "windows") || updates_itself(),
             auto_update: true,
             update_channel: String::new(),
+            update_went_back: String::new(),
             close_to_tray: true,
             tray_icon: true,
             stay_awake: true,
@@ -1300,6 +1303,11 @@ impl AppSettings {
 
     pub fn update_channel(&self) -> Channel {
         Channel::from_id(&self.values.update_channel)
+    }
+
+    /// The version that was put in place but did not start. Empty when there was none.
+    pub(crate) fn update_went_back(&self) -> &str {
+        &self.values.update_went_back
     }
 
     pub fn check_updates(&self) -> bool {
@@ -1997,6 +2005,11 @@ impl AppSettings {
         self.schedule_save(cx);
     }
 
+    pub(crate) fn set_update_went_back(&mut self, version: &str, cx: &mut Context<Self>) {
+        self.values.update_went_back = version.to_owned();
+        self.schedule_save(cx);
+    }
+
     pub fn set_check_updates(&mut self, check_updates: bool, cx: &mut Context<Self>) {
         self.values.check_updates = check_updates;
         self.schedule_save(cx);
@@ -2171,6 +2184,33 @@ impl AppSettings {
             return;
         }
         self.schedule_state_save(cx);
+    }
+
+    /// Follows a playlist to its new id on the provider `slug`: its pin keeps its place, and its
+    /// page keeps its sorting and filters.
+    pub(crate) fn rename_playlist(
+        &mut self,
+        from: &str,
+        to: &str,
+        slug: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let state = &mut self.state;
+        for held in &mut state.pinned {
+            if held.pin.kind == ui::PinKind::Playlist && held.pin.id == from {
+                held.pin.id = to.to_owned();
+                held.slug = slug.to_owned();
+            }
+        }
+        let (old, new) = (format!("playlist:{from}"), format!("playlist:{to}"));
+        if let Some(sorting) = state.sorting.remove(&old) {
+            state.sorting.insert(new.clone(), sorting);
+        }
+        if let Some(filters) = state.filters.remove(&old) {
+            state.filters.insert(new, filters);
+        }
+        self.schedule_state_save(cx);
+        cx.notify();
     }
 
     pub fn unpin(&mut self, slug: &str, pin: &Pin, cx: &mut Context<Self>) {

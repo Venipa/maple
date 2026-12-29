@@ -138,6 +138,11 @@ impl Queue {
         self.edit(cx, Order::clear_similar);
     }
 
+    /// Hands every song queued from `from` over to `to`, in the saved queue too.
+    pub(crate) fn rename(&mut self, from: &Origin, to: &Origin, cx: &mut Context<Self>) {
+        self.edit(cx, |order| order.rename(from, to));
+    }
+
     /// Drops every occurrence of `ids` and says whether the current track was one of them.
     pub fn remove_tracks(&mut self, ids: &[String], cx: &mut Context<Self>) -> bool {
         self.edit(cx, |order| order.remove_tracks(ids))

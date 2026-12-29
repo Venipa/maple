@@ -287,11 +287,13 @@ impl Home {
 
     fn client(&self, cx: &App) -> Option<Arc<dyn MusicApi>> {
         let session = self.session.read(cx);
-        if (self.filter == HomeFilter::Local || session.guest()) && session.local_client().is_some()
-        {
-            session.local_client()
-        } else {
-            session.client()
+        // with no folder the local library holds only playlists, which make no feed
+        let files = session
+            .local_client()
+            .filter(|_| !session.local_paths().is_empty());
+        match self.filter == HomeFilter::Local || session.guest() {
+            true => files.or_else(|| session.client()),
+            false => session.client(),
         }
     }
 

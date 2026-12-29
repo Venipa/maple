@@ -67,7 +67,6 @@ menu-add-to-playlist = { $count ->
 # playlist editor
 playlist-name-placeholder = Название плейлиста
 playlist-create-title = Создать плейлист
-playlist-create-shelf = Сохранить в
 playlist-edit-title = Редактировать плейлист
 playlist-cover-choose = Выбрать картинку
 playlist-cover-remove = Убрать обложку

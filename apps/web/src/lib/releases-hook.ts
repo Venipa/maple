@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { detect, fetchLatest, kindLabel, megabytes, osLabel, pick, RELEASES_PAGE, type Download, type Latest, type Visitor } from './releases';
+import { detect, fetchLatest, osLabel, pick, RELEASES_PAGE, type Download, type Latest, type Visitor } from './releases';
 
 export type DownloadState = {
 	href: string;
 	label: string;
-	detail: string | null;
+	/** Bytes of the visitor's own file, 0 while unknown. */
+	size: number;
 	others: Download[];
 	version: string | null;
 	visitor: Visitor | null;
@@ -15,7 +16,7 @@ export type DownloadState = {
 export const fallback: DownloadState = {
 	href: `${RELEASES_PAGE}/latest`,
 	label: 'Download Maple',
-	detail: null,
+	size: 0,
 	others: [],
 	version: null,
 	visitor: null,
@@ -54,7 +55,8 @@ const planned: Latest = {
 		[
 			['windows', 'x64', 'installer'],
 			['windows', 'x64', 'portable'],
-			['macos', 'arm64', 'dmg']
+			['macos', 'arm64', 'dmg'],
+			['linux', 'x64', 'appimage']
 		] as const
 	).map(([os, arch, kind]) => ({ os, arch, kind, size: 0, name: `${os}-${kind}`, url: `${RELEASES_PAGE}/latest` }))
 };
@@ -71,7 +73,7 @@ export function build(visitor: Visitor, latest: Latest): DownloadState {
 	return {
 		href: file.url,
 		label: `Download for ${osLabel[visitor.os]}`,
-		detail: [file.arch, latest.version, kindLabel[file.kind], file.size ? megabytes(file.size) : ''].filter(Boolean).join(' · '),
+		size: file.size,
 		others,
 		version: latest.version || null,
 		visitor,

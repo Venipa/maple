@@ -1562,6 +1562,22 @@ impl Playback {
         })
     }
 
+    /// Follows a collection to its new id. Tracks fetched for the old one are dropped, and a
+    /// press still waiting on them asks again under the new id.
+    pub(crate) fn rename_origin(&mut self, from: &Origin, to: &Origin, cx: &mut Context<Self>) {
+        self.queue
+            .update(cx, |queue, cx| queue.rename(from, to, cx));
+        if self.warm.as_ref().is_some_and(|warm| warm.origin == *from) {
+            self.warm = None;
+        }
+        if self.awaits(from)
+            && let Some((_, shuffled)) = self.sought.take()
+        {
+            self.fetch = None;
+            self.gather(to.clone(), shuffled, cx);
+        }
+    }
+
     /// Takes the tracks of `origin` once they arrive. A press that was waiting on them starts
     /// the queue. With no press they are kept for one, and the track a press would open is
     /// fetched ahead too.

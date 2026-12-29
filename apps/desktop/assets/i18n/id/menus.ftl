@@ -98,7 +98,6 @@ smart-rules-problem-bad-order = Urutannya adalah asc atau desc
 # playlist editor
 playlist-name-placeholder = Nama playlist
 playlist-create-title = Buat playlist
-playlist-create-shelf = Simpan ke
 playlist-edit-title = Edit playlist
 playlist-cover-choose = Pilih gambar
 playlist-cover-remove = Hapus sampul

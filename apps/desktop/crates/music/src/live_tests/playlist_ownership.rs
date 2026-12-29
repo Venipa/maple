@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow, bail};
 
-use crate::youtube::YouTubeProvider;
+use super::youtube;
 use crate::{MusicApi, MusicProvider, Playlist, ProviderSession};
 
 const NAME: &str = "Maple live ownership test - safe to delete";
@@ -14,7 +14,7 @@ const VERIFY_ATTEMPTS: usize = 30;
 #[tokio::test]
 #[ignore = "creates, changes, and deletes a playlist on the connected YouTube Music account"]
 async fn youtube_lists_a_playlist_it_made_as_owned_and_adds_to_it() -> Result<()> {
-    let session = connected(&YouTubeProvider::new()).await?;
+    let session = connected(&youtube()).await?;
     let api = session.api.as_ref();
     let playlist_id = api.create_playlist(NAME).await?;
 
@@ -27,10 +27,11 @@ async fn youtube_lists_a_playlist_it_made_as_owned_and_adds_to_it() -> Result<()
             .search(QUERY)
             .await?
             .into_iter()
-            .find_map(|track| track.id)
+            .find(|track| track.id.is_some())
             .context("the search found no track to add")?;
-        api.add_track_to_playlist(&playlist_id, &track).await?;
-        wait_until_holds(api, &playlist_id, &track).await
+        api.add_tracks_to_playlist(&playlist_id, std::slice::from_ref(&track))
+            .await?;
+        wait_until_holds(api, &playlist_id, &track.id.unwrap_or_default()).await
     }
     .await;
 
@@ -51,7 +52,7 @@ async fn youtube_lists_a_playlist_it_made_as_owned_and_adds_to_it() -> Result<()
 #[tokio::test]
 #[ignore = "reads every playlist of the connected YouTube Music account"]
 async fn youtube_marks_only_the_accounts_own_library_playlists_as_owned() -> Result<()> {
-    let session = connected(&YouTubeProvider::new()).await?;
+    let session = connected(&youtube()).await?;
     let api = session.api.as_ref();
     let account = session.profile.display_name.clone();
     let listed = api.playlists().await?;

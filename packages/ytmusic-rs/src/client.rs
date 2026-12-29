@@ -17,6 +17,8 @@ const MUSIC_API_BASE: &str = "https://music.youtube.com/youtubei/v1/";
 /// Where YouTube Music uploads a playlist's own picture before `edit_playlist` attaches it.
 const THUMBNAIL_UPLOAD: &str =
     "https://music.youtube.com/playlist_image_upload/playlist_custom_thumbnail";
+/// Where YouTube Music uploads a song file of the listener's own.
+const SONG_UPLOAD: &str = "https://upload.youtube.com/upload/usermusic/http";
 const VISITOR_URL: &str = "https://www.youtube.com/sw.js_data";
 /// Where the signed-in account's data sync id is published.
 const HOME_URL: &str = "https://www.youtube.com/";
@@ -34,6 +36,11 @@ const SOLVER_RETRY: Duration = Duration::from_secs(5 * 60);
 /// How long an API call may take in all. Stream ranges share the anonymous client and keep
 /// their own stall deadline, so this is set per request rather than on the client.
 pub(crate) const API_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long one piece of an upload may take. 8 MiB on a slow line need more than a minute, and
+/// the answer to the last piece of a big file takes a while too.
+const PIECE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+/// What the size of every piece of an upload but the last has to be a multiple of.
+pub const UPLOAD_GRAIN: usize = 256 * 1024;
 /// How long any connection may take to open.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// The url a pasted cookie is stored against. A `youtube.com` domain cookie stored here
@@ -82,6 +89,18 @@ impl std::fmt::Display for SignedOut {
 }
 
 impl std::error::Error for SignedOut {}
+
+/// The error an upload fails with when YouTube answers it with a status that is no success.
+#[derive(Clone, Copy, Debug)]
+pub struct UploadAnswer(pub u16);
+
+impl std::fmt::Display for UploadAnswer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the upload was answered with status {}", self.0)
+    }
+}
+
+impl std::error::Error for UploadAnswer {}
 
 pub struct YtMusic {
     pub(crate) http: reqwest::Client,
@@ -344,89 +363,160 @@ impl YtMusic {
     /// Uploads `image` as a playlist thumbnail through Google's resumable upload protocol and
     /// answers the encrypted blob id `edit_playlist` attaches. Only a signed-in client can.
     pub(crate) async fn upload_playlist_image(&self, image: Vec<u8>) -> Result<String> {
-        let authed = self
-            .authed
-            .as_ref()
-            .context("uploading a thumbnail needs a signed-in account")?;
-        let origin = "https://music.youtube.com";
-        let signed = |request: reqwest::RequestBuilder| -> Result<reqwest::RequestBuilder> {
-            let authorization = authed
-                .authorization(origin)
-                .context("cookies have no SAPISID")?;
-            let mut request = request
-                .header("Origin", origin)
-                .header("X-Origin", origin)
-                .header("Referer", MUSIC_URL)
-                .header("User-Agent", Client::Music.user_agent())
-                .header("X-Youtube-Client-Name", Client::Music.id().to_string())
-                .header("X-Youtube-Client-Version", Client::Music.version())
-                .header("Authorization", authorization)
-                .header("X-Goog-AuthUser", self.authuser.to_string());
-            if let Some(page) = &self.page_id {
-                request = request.header("X-Goog-PageId", page);
-            }
-            Ok(request)
-        };
-
-        let started = signed(authed.http.post(THUMBNAIL_UPLOAD))?
-            .header(
-                "Content-Type",
-                "application/x-www-form-urlencoded;charset=utf-8",
-            )
-            .header("Content-Length", "0")
-            .header("X-Goog-Upload-Command", "start")
-            .header("X-Goog-Upload-Protocol", "resumable")
-            .header(
-                "X-Goog-Upload-Header-Content-Length",
-                image.len().to_string(),
-            )
-            .send()
+        let target = self
+            .start_upload(THUMBNAIL_UPLOAD, String::new(), image.len() as u64)
             .await
             .context("cannot start the thumbnail upload")?;
-        let status = started.status();
-        if !status.is_success() {
-            bail!("starting the thumbnail upload failed with status {status}");
-        }
-        let target = match started.headers().get("X-Goog-Upload-URL") {
-            Some(url) => url
-                .to_str()
-                .context("the upload url is not text")?
-                .to_owned(),
-            None => {
-                let id = started
-                    .headers()
-                    .get("X-GUploader-UploadID")
-                    .context("the upload names no target")?
-                    .to_str()
-                    .context("the upload id is not text")?;
-                format!("{THUMBNAIL_UPLOAD}?upload_id={id}&upload_protocol=resumable")
-            }
-        };
-
-        let sent = signed(authed.http.post(&target))?
-            .header("X-Goog-Upload-Command", "upload, finalize")
-            .header("X-Goog-Upload-Offset", "0")
-            .body(image)
-            .send()
+        let body = self
+            .send_piece(&target, 0, image, true)
             .await
             .context("cannot send the thumbnail")?;
-        let status = sent.status();
-        if sent.headers().contains_key(SET_COOKIE) {
-            authed.save();
-        }
-        let body = sent
-            .bytes()
-            .await
-            .context("cannot read the thumbnail upload response")?;
-        if !status.is_success() {
-            bail!("the thumbnail upload failed with status {status}");
-        }
         let reply: Value =
             serde_json::from_slice(&body).context("the thumbnail upload answered no json")?;
         reply["encryptedBlobId"]
             .as_str()
             .map(str::to_owned)
             .context("the thumbnail upload answered no blob id")
+    }
+
+    /// Starts the upload of a song file called `name` of `length` bytes to the account's own
+    /// uploads. Answers the address [`send_piece`](Self::send_piece) sends it to.
+    pub async fn start_song_upload(&self, name: &str, length: u64) -> Result<String> {
+        // the body is a form, where these three would cut the name or change it
+        let name = name
+            .replace('%', "%25")
+            .replace('&', "%26")
+            .replace('+', "%2B");
+        let address = format!("{SONG_UPLOAD}?authuser={}", self.authuser);
+        self.start_upload(&address, format!("filename={name}"), length)
+            .await
+            .context("cannot start the song upload")
+    }
+
+    /// Deletes one of the account's own uploads, named by the `entityId` its row in the uploads
+    /// list carries. Its entries in playlists go with it.
+    pub async fn delete_upload(&self, entity_id: &str) -> Result<()> {
+        self.execute(
+            "music/delete_privately_owned_entity",
+            Client::Music,
+            json!({ "entityId": entity_id }),
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Opens a resumable upload of `length` bytes at `address` and answers where its pieces go.
+    async fn start_upload(&self, address: &str, body: String, length: u64) -> Result<String> {
+        let started = self
+            .upload_request(address, body.into_bytes(), API_TIMEOUT)?
+            .header(
+                "Content-Type",
+                "application/x-www-form-urlencoded;charset=utf-8",
+            )
+            .header("X-Goog-Upload-Command", "start")
+            .header("X-Goog-Upload-Protocol", "resumable")
+            .header("X-Goog-Upload-Header-Content-Length", length.to_string())
+            .send()
+            .await
+            .map_err(reqwest::Error::without_url)
+            .context("cannot reach the upload address")?;
+        let status = started.status();
+        if !status.is_success() {
+            return Err(UploadAnswer(status.as_u16()).into());
+        }
+        if let Some(url) = started.headers().get("X-Goog-Upload-URL") {
+            return Ok(url
+                .to_str()
+                .context("the upload url is not text")?
+                .to_owned());
+        }
+        let id = started
+            .headers()
+            .get("X-GUploader-UploadID")
+            .context("the upload names no target")?
+            .to_str()
+            .context("the upload id is not text")?;
+        let joint = match address.contains('?') {
+            true => '&',
+            false => '?',
+        };
+        Ok(format!(
+            "{address}{joint}upload_id={id}&upload_protocol=resumable"
+        ))
+    }
+
+    /// Sends the bytes of an upload that start at `offset`, and with `last` ends it. Every piece
+    /// but the last has to be a multiple of [`UPLOAD_GRAIN`]. A status that is no success fails
+    /// with [`UploadAnswer`].
+    pub async fn send_piece(
+        &self,
+        target: &str,
+        offset: u64,
+        piece: Vec<u8>,
+        last: bool,
+    ) -> Result<Vec<u8>> {
+        let command = match last {
+            true => "upload, finalize",
+            false => "upload",
+        };
+        let sent = self
+            .upload_request(target, piece, PIECE_TIMEOUT)?
+            .header("X-Goog-Upload-Command", command)
+            .header("X-Goog-Upload-Offset", offset.to_string())
+            .send()
+            .await
+            .map_err(reqwest::Error::without_url)
+            .context("cannot reach the upload address")?;
+        let status = sent.status();
+        if let Some(authed) = &self.authed
+            && status.is_success()
+            && sent.headers().contains_key(SET_COOKIE)
+        {
+            authed.save();
+        }
+        if !status.is_success() {
+            return Err(UploadAnswer(status.as_u16()).into());
+        }
+        let body = sent
+            .bytes()
+            .await
+            .map_err(reqwest::Error::without_url)
+            .context("cannot read the upload response")?;
+        Ok(body.to_vec())
+    }
+
+    /// A signed-in request of the resumable upload protocol.
+    fn upload_request(
+        &self,
+        url: &str,
+        body: Vec<u8>,
+        timeout: Duration,
+    ) -> Result<reqwest::RequestBuilder> {
+        let authed = self
+            .authed
+            .as_ref()
+            .context("an upload needs a signed-in account")?;
+        let origin = "https://music.youtube.com";
+        let authorization = authed
+            .authorization(origin)
+            .context("cookies have no SAPISID")?;
+        let mut request = authed
+            .http
+            .post(url)
+            .timeout(timeout)
+            .header("Origin", origin)
+            .header("X-Origin", origin)
+            .header("Referer", MUSIC_URL)
+            .header("User-Agent", Client::Music.user_agent())
+            .header("X-Youtube-Client-Name", Client::Music.id().to_string())
+            .header("X-Youtube-Client-Version", Client::Music.version())
+            .header("Authorization", authorization)
+            .header("X-Goog-AuthUser", self.authuser.to_string())
+            .body(body);
+        if let Some(page) = &self.page_id {
+            request = request.header("X-Goog-PageId", page);
+        }
+        Ok(request)
     }
 
     /// Asks Google to rotate the session's timestamp cookies and saves the store. A browser tab

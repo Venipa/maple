@@ -3,7 +3,6 @@ toast-playlist-renamed = Nama playlist berhasil diubah
 toast-playlist-updated = Playlist diperbarui
 toast-playlist-cover-changed = Sampul playlist diganti
 toast-playlist-cover-removed = Sampul playlist dihapus
-toast-playlist-reorder-unsupported = Layanan ini tidak mengizinkan Maple mengubah urutan daftar putar
 toast-playlist-reorder-ruled = Daftar putar ini diurutkan berdasarkan aturannya. Ubah urutannya di Aturan Cerdas
 toast-playlist-ruled = Daftar putar ini memilih lagunya sendiri berdasarkan aturannya
 toast-playlist-deleted = Playlist berhasil dihapus

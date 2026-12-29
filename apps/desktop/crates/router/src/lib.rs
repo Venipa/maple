@@ -511,6 +511,11 @@ pub fn replace(destination: Destination, cx: &mut App) {
     trail(cx).update(cx, |navigation, cx| navigation.replace(destination, cx));
 }
 
+/// Follows a page to its new id, on show and in the way back.
+pub fn rename(from: Destination, to: Destination, cx: &mut App) {
+    trail(cx).update(cx, |navigation, cx| navigation.rename(&from, &to, cx));
+}
+
 pub fn back(cx: &mut App) {
     trail(cx).update(cx, |navigation, cx| navigation.back(cx));
 }

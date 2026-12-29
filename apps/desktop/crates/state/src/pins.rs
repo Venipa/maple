@@ -98,6 +98,16 @@ impl Pins {
                 this.mirrored.retain(|_, held| !held.same(&pin));
                 this.changed(cx);
             }
+            LibraryEvent::PlaylistMoved { from, to } => {
+                if let Some(slug) = this.session.read(cx).slug_for(to) {
+                    this.settings.update(cx, |settings, cx| {
+                        settings.rename_playlist(from, to, slug, cx)
+                    });
+                }
+                let pin = Pin::new(PinKind::Playlist, from, "");
+                this.mirrored.retain(|_, held| !held.same(&pin));
+                this.changed(cx);
+            }
             LibraryEvent::PlaylistBack(id) => {
                 if let Some(parted) = this.parted.remove(id) {
                     this.restore(parted, cx);

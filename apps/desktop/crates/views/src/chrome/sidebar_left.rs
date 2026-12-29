@@ -18,12 +18,15 @@ use router::{
     Destination, LibraryTab, NavEntry, Navigation, NavigationEvent, SettingsPage, SettingsTab,
     navigate, open_settings,
 };
-use state::{AppSettings, Leaving, Library, Maple, Origin, PinSort, Pins, Playback, Shelf};
+use state::{
+    AppSettings, Leaving, Library, Maple, Origin, Outcome, PinSort, Pins, Playback, Shelf, Toast,
+    Toasts, holds_once,
+};
 
 use crate::screens::settings::{self, SectionSpy, show_section};
-use crate::shared::menus::{ItemMenu, item_menu};
+use crate::shared::menus::{ItemMenu, item_menu, saved_track};
 use crate::shared::nav::{entry_shown, nav_icon, nav_row};
-use crate::shared::pins::leaving;
+use crate::shared::pins::{leaving, song_of};
 use crate::shared::playlist_editor::{Edit, PlaylistEditor};
 
 /// The one drag list the pinned section keeps, so a pin dropped anywhere in it lands in order.
@@ -707,33 +710,47 @@ impl SidebarLeft {
             .into_any_element()
     }
 
-    /// Whether `target` takes the dragged `song`: a playlist the listener may edit, on the same
-    /// shelf as the song, since a provider adds only its own tracks.
+    /// Whether `target` takes the dragged `song`: a playlist the listener may edit, and one of
+    /// their own for a file, since only this device has it.
     fn accepts(&self, song: &Pin, target: &Pin, cx: &App) -> bool {
         song.kind == PinKind::Song
             && target.kind == PinKind::Playlist
-            && Shelf::of(&song.id) == Shelf::of(&target.id)
-            && self.library.read(cx).is_editable(&target.id)
+            && self
+                .library
+                .read(cx)
+                .playlist(&target.id)
+                .is_some_and(|playlist| {
+                    playlist.takes_tracks() && (playlist.owned || !Shelf::of(&song.id).local())
+                })
     }
 
-    /// Adds a dropped song to a playlist, and asks first when the playlist holds the song already.
-    /// Shift held on the drop moves the song instead.
+    /// Adds a dropped song to a playlist. When the playlist holds the song already it asks first,
+    /// or says so where a second copy cannot go in. Shift held on the drop moves the song instead.
     fn add_into(&self, target: &Pin, song: &Pin, window: &mut Window, cx: &mut Context<Self>) {
         let library = self.library.read(cx);
         let Some(playlist) = library.playlist(&target.id).cloned() else {
             return;
         };
-        let track = song.id.clone();
+        let track = saved_track(&song.id, cx).unwrap_or_else(|| song_of(song));
         let leaving = window
             .modifiers()
             .shift
             .then(|| self.leaves(song, &playlist.id, cx))
             .flatten();
-        match library.holds(&playlist.id, &track) == Some(true) {
+        let held = library.holds(&playlist.id, &song.id) == Some(true);
+        let once = holds_once(&playlist.id, &song.id);
+        if held && once && leaving.is_none() {
+            Toasts::post(
+                Toast::new(Outcome::Info, "toast-track-held").name(playlist.name),
+                cx,
+            );
+            return;
+        }
+        match held && !once {
             true => PlaylistEditor::open(
                 Edit::Again {
                     playlist,
-                    track,
+                    track: Box::new(track),
                     leaving,
                 },
                 window,

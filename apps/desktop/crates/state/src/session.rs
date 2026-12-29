@@ -219,7 +219,7 @@ impl Session {
             premium: None,
             premium_task: None,
         };
-        session.restore_local(cx);
+        session.rescan_local(false, cx);
         session
     }
 
@@ -1148,13 +1148,6 @@ impl Session {
         cx.emit(SessionEvent::SignedOut);
     }
 
-    fn restore_local(&mut self, cx: &mut Context<Self>) {
-        if self.local_folders.is_empty() {
-            return;
-        }
-        self.rescan_local(false, cx);
-    }
-
     /// Adds a folder to the local library, then rescans every configured folder together so
     /// artists and albums that span more than one root merge into one, seamlessly.
     pub fn add_local_folder(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -1286,29 +1279,16 @@ impl Session {
         self.set_local_folders(self.local_folders.clone(), thorough, cx);
     }
 
-    /// Points the local library at `folders` and scans them. A scan already under way is
+    /// Points the local library at `folders` and scans them. With no folder there is nothing to
+    /// scan, but the library is still made, since it also keeps the playlists that are only in
+    /// Maple. `local_paths` says whether there are local files. A scan already under way is
     /// cancelled first: its folders may be the ones just removed, and two scans would only
     /// fight over the same disk. An `asked` scan is one the user started, and its end or
     /// failure is reported in a toast.
     fn set_local_folders(&mut self, folders: Vec<PathBuf>, asked: bool, cx: &mut Context<Self>) {
         music::progress::cancel();
-        self.scan_asked |= asked;
-        if folders.is_empty() {
-            self.scanning = false;
-            self.scan_asked = false;
-            self.local_provider.sign_out();
-            self.local_folders = Vec::new();
-            self.settings.update(cx, |settings, cx| {
-                settings.set_local_folders(Vec::new(), cx)
-            });
-            self.local_client = None;
-            self.local_catalog = None;
-            self.local_capabilities = Capabilities::NONE;
-            self.local_task = None;
-            cx.notify();
-            cx.emit(SessionEvent::LocalChanged);
-            return;
-        }
+        self.scanning = !folders.is_empty();
+        self.scan_asked = self.scanning && (self.scan_asked || asked);
 
         // the wanted list is kept and saved now, so an edit made while this scan runs builds on it
         self.local_folders = folders.clone();
@@ -1321,7 +1301,6 @@ impl Session {
             .flat_map(|root| scan_paths(root, &self.selection_of(root)))
             .collect();
         let io = self.io.clone();
-        self.scanning = true;
         cx.notify();
         self.local_task = Some(cx.spawn(async move |this, cx| {
             let prompt: PromptSink = Arc::new(|_| {});

@@ -145,7 +145,7 @@ export function Sidebar({ on = 'Home' }: { on?: string }) {
 				<Icon name="filter" />
 			</div>
 			{pinned.map((name) => (
-				<div key={name} className="am-pin">
+				<div key={name} className="am-pin" data-pin={name}>
 					<Cover title={name} />
 					<div>
 						<b>{name}</b>
@@ -158,7 +158,7 @@ export function Sidebar({ on = 'Home' }: { on?: string }) {
 }
 
 /** The player bar: full width, glass over the page, a seek line on its top edge, like and dislike as one pair. */
-export function PlayerBar({ now }: { now: Row }) {
+export function PlayerBar({ now, play = <Icon name="pause" />, clock }: { now: Row; play?: ReactNode; clock?: ReactNode }) {
 	return (
 		<div className="am-bar">
 			<div className="seek" style={{ '--at': '44%' } as CSSProperties}><u /></div>
@@ -172,7 +172,7 @@ export function PlayerBar({ now }: { now: Row }) {
 			<div className="mid">
 				<span className="ib sh"><Icon name="shuffle" /></span>
 				<span className="ib"><Icon name="back" /></span>
-				<span className="play"><Icon name="pause" /></span>
+				<span className="play">{play}</span>
 				<span className="ib"><Icon name="next" /></span>
 				<span className="ib rp"><Icon name="repeat" /></span>
 				<span className="rate">
@@ -181,7 +181,7 @@ export function PlayerBar({ now }: { now: Row }) {
 				</span>
 			</div>
 			<div className="end">
-				<span className="clock">1:48 / {now.length}</span>
+				<span className="clock">{clock ?? `1:48 / ${now.length}`}</span>
 				<Icon name="volume" />
 				<div className="vol"><u /><s /><i /></div>
 				<Icon name="chevronUp" />
@@ -257,19 +257,5 @@ export function HomeWindow({ now = rows[1] }: { now?: Row }) {
 			<Home />
 			<PlayerBar now={now} />
 		</div>
-	);
-}
-
-/** The window of the first screen, painted from one theme's real values. */
-export function AppWindow({ colors, name }: { colors: Palette; name: string }) {
-	return (
-		<Frame
-			width={WINDOW.width}
-			className="am-hero"
-			colors={colors}
-			label={`The Maple window in the ${name} theme: the home screen with the sidebar and pinned playlists, mood chips, a greeting, tiles, Quick picks and a shelf from your library, and the player bar with transport and the like and dislike pair.`}
-		>
-			<HomeWindow />
-		</Frame>
 	);
 }

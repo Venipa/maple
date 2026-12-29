@@ -108,7 +108,6 @@ smart-rules-problem-bad-order = 정렬 순서는 asc 또는 desc여야 합니다
 # playlist editor
 playlist-name-placeholder = 플레이리스트 이름
 playlist-create-title = 플레이리스트 만들기
-playlist-create-shelf = 저장 위치
 playlist-edit-title = 플레이리스트 편집
 playlist-cover-choose = 사진 선택
 playlist-cover-remove = 커버 제거

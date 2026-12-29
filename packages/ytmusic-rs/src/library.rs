@@ -16,7 +16,14 @@ const RESOLVE_CONCURRENCY: usize = 6;
 
 impl YtMusic {
     pub async fn liked_songs(&self) -> Result<Vec<Track>> {
-        let detail = self.playlist(LIKED_SONGS).await?;
+        // the likes have no limit of their own, and showing the latest beats showing none
+        let detail = self.playlist_pages(LIKED_SONGS).await?;
+        if detail.continuation.is_some() {
+            log::warn!(
+                "library: only the latest {} likes are read",
+                detail.tracks.len()
+            );
+        }
         Ok(dedup::collapse(detail.tracks))
     }
 

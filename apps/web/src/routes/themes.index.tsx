@@ -1,6 +1,6 @@
 import { seo } from '@/lib/seo';
 import { SiteLayout } from '@/components/site';
-import { primary, secondary, ThemeTile } from '@/components/themes/theme-card';
+import { ThemeTile } from '@/components/themes/theme-card';
 import { ThemePreview } from '@/components/themes/theme-preview';
 import { themes, type CommunityTheme } from '@/lib/data/themes';
 import { createFileRoute } from '@tanstack/react-router';
@@ -123,10 +123,10 @@ function Gallery() {
 								}
 								actions={
 									<>
-										<a className="tile-btn is-primary" href={theme.link} onClick={() => record(theme.id)}>
+										<a className="btn" href={theme.link} onClick={() => record(theme.id)}>
 											Install
 										</a>
-										<a className="tile-btn is-quiet" href={theme.download.href} download={theme.download.name} onClick={() => record(theme.id)}>
+										<a className="btn-quiet" href={theme.download.href} download={theme.download.name} onClick={() => record(theme.id)}>
 											Download
 										</a>
 									</>
@@ -138,15 +138,15 @@ function Gallery() {
 
 				{pages > 1 && (
 					<nav aria-label="Pages" className="mt-10 flex flex-wrap justify-center gap-2">
-						<button type="button" className={secondary} aria-label="Previous page" disabled={current === 0} onClick={() => go(current - 1)}>
+						<button type="button" className="btn-quiet" aria-label="Previous page" disabled={current === 0} onClick={() => go(current - 1)}>
 							‹
 						</button>
 						{Array.from({ length: pages }, (_, i) => (
-							<button key={i} type="button" className={`${i === current ? primary : secondary} min-w-10 tabular-nums`} aria-current={i === current ? 'page' : undefined} onClick={() => go(i)}>
+							<button key={i} type="button" className={`${i === current ? 'btn' : 'btn-quiet'} min-w-10 tabular-nums`} aria-current={i === current ? 'page' : undefined} onClick={() => go(i)}>
 								{i + 1}
 							</button>
 						))}
-						<button type="button" className={secondary} aria-label="Next page" disabled={current === pages - 1} onClick={() => go(current + 1)}>
+						<button type="button" className="btn-quiet" aria-label="Next page" disabled={current === pages - 1} onClick={() => go(current + 1)}>
 							›
 						</button>
 					</nav>

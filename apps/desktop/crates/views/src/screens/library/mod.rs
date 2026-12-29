@@ -357,7 +357,9 @@ impl LibraryView {
             TableState::new(delegate, cx).follow(scroll.clone())
         });
         let playlists = cx.new(|cx| {
-            let source = PlaylistSource::shelved(library.clone(), playback.clone());
+            let playlist_scrollbar = cx.new(|_| Scrollbar::inset().watching(id));
+            let menu = ItemMenu::new(playlist_scrollbar, cx);
+            let source = PlaylistSource::shelved(library.clone(), playback.clone(), menu);
             let mut delegate = TableDelegate::new(source, width, cx)
                 .with_column_menu(&PINNED)
                 .with_sort(PlaylistField::Modified, RECENT, cx);
@@ -539,14 +541,8 @@ impl LibraryView {
 
     fn create_playlist(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.context_menu = None;
-        PlaylistEditor::open(
-            Edit::Create {
-                addition: Addition::Tracks(Vec::new()),
-                shelf: self.lead(cx),
-            },
-            window,
-            cx,
-        );
+        let addition = Addition::Tracks(Vec::new());
+        PlaylistEditor::open(Edit::Create { addition }, window, cx);
         cx.notify();
     }
 
@@ -571,8 +567,8 @@ impl LibraryView {
         &self.songs
     }
 
-    /// The shelf a new playlist goes to and whose words an empty page uses: the streaming
-    /// account once there is one, and the local files before that.
+    /// The shelf whose words an empty page uses: the streaming account once there is one, and
+    /// the local files before that.
     fn lead(&self, cx: &App) -> Shelf {
         match Maple::global(cx).session.read(cx).authenticated()
             || self.library.read(cx).stocked(Shelf::Streaming)
@@ -611,12 +607,19 @@ impl LibraryView {
         self.library.read(cx).shape(self.lead(cx))
     }
 
-    /// Whether there is nothing to list at all: no streaming account and no local folder. A scan
-    /// in flight is not that: a folder is only recorded once its scan lands, so the setup screen
-    /// would otherwise cover the whole of the first import, which is the longest one there is.
+    /// Whether there is nothing to list at all: no streaming account, no local folder and no
+    /// playlist, since one that is only in Maple needs neither. A scan in flight is not that: a
+    /// folder is only recorded once its scan lands, so the setup screen would otherwise cover
+    /// the whole of the first import, which is the longest one there is.
     fn unconfigured(&self, cx: &App) -> bool {
         self.lead(cx).local()
             && Maple::global(cx).session.read(cx).local_paths().is_empty()
+            && self
+                .library
+                .read(cx)
+                .state(Shelf::Local)
+                .playlists()
+                .is_empty()
             && Scan::global(cx).read(cx).progress().is_none()
     }
 
@@ -1633,6 +1636,7 @@ impl Tooled for LibraryView {
                 .tooltip("menu-new-playlist")
                 .small()
                 .ghost()
+                .quiet()
                 .on_click(move |_, window, cx| {
                     created
                         .update(cx, |view, cx| view.create_playlist(window, cx))

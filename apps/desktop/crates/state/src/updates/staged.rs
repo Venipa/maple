@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
@@ -7,6 +8,8 @@ use super::Channel;
 use super::install::Install;
 
 const MANIFEST: &str = "staged.json";
+/// The version this start came back from, see [`went_back`].
+static WENT_BACK: OnceLock<String> = OnceLock::new();
 
 /// An update an earlier run downloaded and prepared in the background, which the next launch
 /// puts in place before it opens a window. It is kept as `staged.json` in [`folder`].
@@ -88,11 +91,33 @@ pub(super) fn folder() -> Option<PathBuf> {
     )
 }
 
+/// The version that was put in place and did not start, when the watcher has just brought this one
+/// back. Known once [`start_staged`] ran.
+pub(super) fn went_back() -> Option<&'static str> {
+    WENT_BACK.get().map(String::as_str)
+}
+
+/// Whether the watcher started this version again because the new one did not start. Asked once: the
+/// mark goes, or whatever this process starts would carry it on, the next watcher too.
+#[cfg(target_os = "windows")]
+fn brought_back() -> bool {
+    let brought = std::env::var_os(install::watch::WENT_BACK).is_some();
+    // SAFETY: Windows guards its environment itself, so other threads may read it meanwhile.
+    unsafe { std::env::remove_var(install::watch::WENT_BACK) };
+    brought
+}
+
+#[cfg(not(target_os = "windows"))]
+fn brought_back() -> bool {
+    false
+}
+
 /// Puts an update an earlier run staged in place and arranges for the new version to start once
 /// this process exits. Returns whether it did, in which case the caller exits at once without
 /// opening a window. A launch that carries files or links leaves the update for the next one,
 /// since the new version would start without them.
 pub fn start_staged(carries_items: bool) -> bool {
+    let brought_back = brought_back();
     if !Install::current().updates_itself() {
         return false;
     }
@@ -106,7 +131,7 @@ pub fn start_staged(carries_items: bool) -> bool {
         Staged::clear();
         return false;
     }
-    if carries_items || staged.prepared.is_none() {
+    if staged.prepared.is_none() || (carries_items && !staged.tried) {
         return false;
     }
     if staged.tried {
@@ -114,6 +139,9 @@ pub fn start_staged(carries_items: bool) -> bool {
             "updates: {} was put in place on the last launch but did not start",
             staged.version
         );
+        if brought_back {
+            WENT_BACK.set(staged.version.clone()).ok();
+        }
         staged.give_up();
         return false;
     }

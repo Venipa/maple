@@ -1,20 +1,25 @@
 mod build;
 mod install;
+mod list;
+#[cfg(target_os = "windows")]
+mod program;
 mod staged;
 
-use std::path::PathBuf;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result};
-use base64::Engine as _;
-use gpui::{Context, Entity, SharedString, Subscription, Task};
+use gpui::{AsyncApp, Context, Entity, SharedString, Subscription, Task, WeakEntity};
 use i18n::t;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use tokio::io::AsyncWriteExt as _;
+use tokio::sync::watch;
 
 use crate::{AppSettings, Io, join};
 use install::Install;
+use list::Listed;
 use staged::Staged;
 
 pub use staged::start_staged;
@@ -40,6 +45,8 @@ const SHORT_COMMIT: usize = 7;
 /// How often a running Maple asks GitHub again, so a copy left open in the tray for days still
 /// hears about a release.
 const POLL: Duration = Duration::from_secs(6 * 60 * 60);
+/// How long a whole package loads in the background before the card says so.
+const PATIENCE: Duration = Duration::from_secs(2);
 /// Held while an update is prepared or cleared away.
 static STAGING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const AGENT: &str = concat!(
@@ -124,6 +131,8 @@ pub struct Release {
     pub page: String,
     /// The asset this install updates from, when the release carries one.
     package: Option<Asset>,
+    /// The asset with only the difference to the running version, when there is one.
+    difference: Option<Asset>,
     sums: Option<String>,
     /// Where the signature of `sums` is, when the release carries one.
     signature: Option<String>,
@@ -139,14 +148,23 @@ impl Release {
     }
 }
 
+/// What there is to say about updates. The updater decides when, whoever draws it only draws.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UpdateState {
     Quiet,
     Offered(Release),
-    Fetching,
+    /// A download worth showing: one the user asked for, or a whole package that takes longer
+    /// than [`PATIENCE`]. `None` while its size or the amount that came is not known.
+    Fetching {
+        percent: Option<u8>,
+    },
     /// The release is downloaded and prepared, and goes in the next time Maple starts.
     Ready(Release),
     Failed,
+    /// This version was put in place but did not start, so the one before it runs again.
+    WentBack {
+        version: String,
+    },
 }
 
 pub struct Updates {
@@ -167,6 +185,17 @@ pub struct Updates {
 
 impl Updates {
     pub fn new(settings: Entity<AppSettings>, io: Io, cx: &mut Context<Self>) -> Self {
+        let state = match staged::went_back() {
+            Some(version) => {
+                settings.update(cx, |settings, cx| {
+                    settings.set_update_went_back(version, cx)
+                });
+                UpdateState::WentBack {
+                    version: version.to_owned(),
+                }
+            }
+            None => UpdateState::Quiet,
+        };
         let (channel, automatic) = wishes(&settings, cx);
         let watch = cx.observe(&settings, |this: &mut Self, settings, cx| {
             let (channel, automatic) = wishes(&settings, cx);
@@ -193,7 +222,7 @@ impl Updates {
             }
         });
         let mut updates = Self {
-            state: UpdateState::Quiet,
+            state,
             settings,
             http: reqwest::Client::new(),
             io,
@@ -206,6 +235,14 @@ impl Updates {
         };
         updates.look(false, cx);
         updates
+    }
+
+    /// As administrator, for an install for everyone: puts the update that lies in `folder` in the
+    /// place of this program. For the start with `install::command::Program::Apply`, before
+    /// anything else. Returns the exit code.
+    #[cfg(target_os = "windows")]
+    pub fn apply(folder: &Path) -> i32 {
+        program::apply(folder)
     }
 
     pub fn state(&self) -> &UpdateState {
@@ -232,9 +269,9 @@ impl Updates {
         cx.notify();
     }
 
-    /// Downloads the offered build, checks it against the release's checksums and puts it in
-    /// place, then quits so the new build can start. A failure leaves the running build as it
-    /// was and shows the failure instead of the offer.
+    /// Downloads the offered build, showing how far it is, checks it against the release's
+    /// checksums and puts it in place, then quits so the new build can start. A failure leaves
+    /// the running build as it was and shows the failure instead of the offer.
     pub fn install(&mut self, cx: &mut Context<Self>) {
         let Some(release) = self.offered().cloned() else {
             return;
@@ -242,19 +279,22 @@ impl Updates {
         if !release.installable() {
             return;
         }
-        self.state = UpdateState::Fetching;
+        self.state = UpdateState::Fetching { percent: None };
         cx.notify();
 
         let http = self.http.clone();
         let io = self.io.clone();
+        let channel = self.channel;
         self.task = Some(cx.spawn(async move |this, cx| {
-            let applied = join(io.spawn(async move {
-                // a background stage prepares into the same place, so the two never overlap
+            let (told, hears) = watch::channel(None);
+            let applied = io.spawn(async move {
+                // A background stage prepares into the same place, so the two never overlap.
                 let _staging = STAGING.lock().await;
-                let path = download(&http, &release).await?;
-                tokio::task::spawn_blocking(move || Install::current().apply(&path)).await?
-            }))
-            .await;
+                let staged = stage(&http, &release, channel, true, told).await?;
+                tokio::task::spawn_blocking(move || staged.begin()).await?
+            });
+            follow(&this, hears, cx).await;
+            let applied = join(applied).await;
             this.update(cx, |this, cx| this.finish(applied, cx)).ok();
         }));
     }
@@ -300,8 +340,9 @@ impl Updates {
     /// started by switching channels, which runs even with update checks turned off. A copy a
     /// package manager installed follows its own build's channel, and a nightly one never looks.
     /// When updates install themselves, a release found is downloaded and prepared in the
-    /// background and only shown once it is ready. A look while another runs, or while an
-    /// update waits for the next start, does nothing.
+    /// background and only shown once it is ready, or while a whole package takes its time. One
+    /// that was in place already and did not start is passed over. A look while another runs, or
+    /// while an update waits for the next start, does nothing.
     fn look(&mut self, asked: bool, cx: &mut Context<Self>) {
         let channel = match updates_itself() {
             true => self.channel,
@@ -312,19 +353,23 @@ impl Updates {
             return;
         }
         if self.task.is_some()
-            || matches!(self.state, UpdateState::Fetching | UpdateState::Ready(_))
+            || matches!(
+                self.state,
+                UpdateState::Fetching { .. } | UpdateState::Ready(_)
+            )
         {
             return;
         }
         let automatic = self.automatic;
+        let went_back = self.settings.read(cx).update_went_back().to_owned();
         let http = self.http.clone();
         let io = self.io.clone();
         self.task = Some(cx.spawn(async move |this, cx| {
             let lookup = http.clone();
             let found = join(io.spawn(async move { latest(&lookup, channel).await })).await;
             let release = match found {
-                Ok(Some(release)) => release,
-                Ok(None) => {
+                Ok(Some(release)) if release.version != went_back => release,
+                Ok(_) => {
                     this.update(cx, |this, _| this.task = None).ok();
                     return;
                 }
@@ -339,7 +384,13 @@ impl Updates {
                 return;
             }
             let staging = release.clone();
-            let staged = join(io.spawn(async move { stage(&http, &staging, channel).await })).await;
+            let (told, hears) = watch::channel(None);
+            let staged = io.spawn(async move {
+                let _staging = STAGING.lock().await;
+                stage(&http, &staging, channel, false, told).await
+            });
+            follow(&this, hears, cx).await;
+            let staged = join(staged).await;
             this.update(cx, |this, cx| match staged {
                 Ok(staged) if this.channel == channel && this.automatic => {
                     // The manifest is written here rather than on tokio, so a look cancelled by
@@ -350,11 +401,7 @@ impl Updates {
                         return;
                     }
                     log::info!("updates: {} is ready for the next start", staged.version);
-                    this.task = None;
-                    if this.dismissed.as_deref() != Some(release.version.as_str()) {
-                        this.state = UpdateState::Ready(release);
-                        cx.notify();
-                    }
+                    this.show(release, UpdateState::Ready, cx);
                 }
                 // The change in settings that brought this about already cleared the update.
                 Ok(_) => this.task = None,
@@ -367,14 +414,42 @@ impl Updates {
         }));
     }
 
-    /// Shows the card for `release` unless the listener already closed it once.
+    /// Shows the card that offers `release`, see [`Self::show`].
     fn offer(&mut self, release: Release, cx: &mut Context<Self>) {
+        self.show(release, UpdateState::Offered, cx);
+    }
+
+    /// Ends a look with the card `state` makes of `release`, or with none when the listener
+    /// already closed the one for this version.
+    fn show(
+        &mut self,
+        release: Release,
+        state: fn(Release) -> UpdateState,
+        cx: &mut Context<Self>,
+    ) {
         self.task = None;
-        if self.dismissed.as_deref() == Some(release.version.as_str()) {
-            return;
-        }
-        self.state = UpdateState::Offered(release);
+        self.state = match self.dismissed.as_deref() == Some(release.version.as_str()) {
+            true => UpdateState::Quiet,
+            false => state(release),
+        };
         cx.notify();
+    }
+}
+
+/// Shows how far a download is each time it tells, until it has ended and dropped its sender.
+async fn follow(
+    updates: &WeakEntity<Updates>,
+    mut hears: watch::Receiver<Option<u8>>,
+    cx: &mut AsyncApp,
+) {
+    while hears.changed().await.is_ok() {
+        let percent = *hears.borrow_and_update();
+        updates
+            .update(cx, |updates, cx| {
+                updates.state = UpdateState::Fetching { percent };
+                cx.notify();
+            })
+            .ok();
     }
 }
 
@@ -424,6 +499,13 @@ async fn latest(http: &reqwest::Client, channel: Channel) -> Result<Option<Relea
         .iter()
         .find(|asset| install.wants(&asset.name))
         .cloned();
+    let difference = install.difference(&version).and_then(|name| {
+        published
+            .assets
+            .iter()
+            .find(|asset| asset.name == name)
+            .cloned()
+    });
     let url_of = |name: &str| {
         published
             .assets
@@ -438,6 +520,7 @@ async fn latest(http: &reqwest::Client, channel: Channel) -> Result<Option<Relea
         version,
         page: published.html_url,
         package,
+        difference,
         sums,
         signature,
     }))
@@ -476,38 +559,87 @@ fn forget(io: &Io) {
     });
 }
 
-/// Downloads `release` and prepares it beside the running copy, unless an earlier run already
-/// did. The result is not written down yet, which is left to the caller. A version an earlier
-/// launch put in place without it starting is refused, so the card offers it instead.
-/// One stage runs at a time, and a clear waits for it, since a look a change in settings
-/// abandoned keeps running on tokio and prepares into the same place beside the running copy.
-async fn stage(http: &reqwest::Client, release: &Release, channel: Channel) -> Result<Staged> {
-    let _staging = STAGING.lock().await;
+/// Downloads `release` and prepares it for [`Install::swap`], unless an earlier run already did.
+/// The result is not written down yet, which is left to the caller. A version an earlier launch
+/// put in place without it starting is refused, so the card offers it instead, unless the user
+/// `asked` for it. The caller holds [`STAGING`]: a look a change in settings abandoned keeps
+/// running on tokio and prepares into the same place, and a clear waits for it too. `told` hears
+/// the percent of a download worth showing, and goes when this ends.
+async fn stage(
+    http: &reqwest::Client,
+    release: &Release,
+    channel: Channel,
+    asked: bool,
+    told: watch::Sender<Option<u8>>,
+) -> Result<Staged> {
     let earlier = tokio::task::spawn_blocking(Staged::read).await?;
     if let Some(earlier) =
         earlier.filter(|earlier| earlier.version == release.version && earlier.channel == channel)
     {
-        if earlier.tried {
+        if earlier.tried && !asked {
             anyhow::bail!("an earlier launch could not start it");
         }
-        if earlier
-            .prepared
-            .as_ref()
-            .is_some_and(|prepared| prepared.exists())
+        if !earlier.tried
+            && earlier
+                .prepared
+                .as_ref()
+                .is_some_and(|prepared| prepared.exists())
         {
             return Ok(earlier);
         }
     }
     tokio::task::spawn_blocking(Staged::clear).await?;
 
-    let path = download(http, release).await?;
-    let prepared = tokio::task::spawn_blocking(move || Install::current().prepare(&path)).await??;
     Ok(Staged {
         version: release.version.clone(),
         channel,
-        prepared: Some(prepared),
+        prepared: Some(bring(http, release, asked, &told).await?),
         tried: false,
     })
+}
+
+/// Downloads and prepares `release`: only the difference when there is one for the running
+/// version, and the whole package when there is none or anything is wrong with it.
+async fn bring(
+    http: &reqwest::Client,
+    release: &Release,
+    asked: bool,
+    told: &watch::Sender<Option<u8>>,
+) -> Result<PathBuf> {
+    let listed = Arc::new(signed(http, release).await?);
+    if let Some(difference) = &release.difference {
+        let patience = asked.then_some(Duration::ZERO);
+        let prepared = async {
+            let path = download(http, release, difference, &listed, patience, told).await?;
+            prepare(path, release, &listed, Install::prepare_difference).await
+        };
+        match prepared.await {
+            Ok(prepared) => return Ok(prepared),
+            Err(error) => {
+                log::warn!("updates: the whole package comes instead of the difference: {error:#}")
+            }
+        }
+    }
+    let package = release
+        .package
+        .as_ref()
+        .context("the release has no package")?;
+    let patience = Some(if asked { Duration::ZERO } else { PATIENCE });
+    let path = download(http, release, package, &listed, patience, told).await?;
+    prepare(path, release, &listed, Install::prepare).await
+}
+
+/// Runs one of the ways [`Install`] readies a download where it may block.
+async fn prepare(
+    download: PathBuf,
+    release: &Release,
+    listed: &Arc<Listed>,
+    how: fn(&Install, &Path, &str, &Listed) -> Result<PathBuf>,
+) -> Result<PathBuf> {
+    let listed = listed.clone();
+    let version = release.version.clone();
+    tokio::task::spawn_blocking(move || how(Install::current(), &download, &version, &listed))
+        .await?
 }
 
 /// Fetches a small release asset whole.
@@ -526,26 +658,10 @@ async fn fetch(http: &reqwest::Client, url: &str, what: &str) -> Result<Vec<u8>>
     Ok(bytes.to_vec())
 }
 
-/// Checks that `signature`, a raw 64-byte ed25519 signature, signs `sums` under `key`, the
-/// base64 of a 32-byte public key.
-fn verify(sums: &[u8], signature: &[u8], key: &str) -> Result<()> {
-    let key = base64::engine::general_purpose::STANDARD
-        .decode(key.trim())
-        .context("the update key is not base64")?;
-    anyhow::ensure!(key.len() == 32, "the update key is not 32 bytes");
-    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)
-        .verify(sums, signature)
-        .map_err(|_| anyhow::anyhow!("the checksums are not signed by maple"))
-}
-
-/// Streams the asset into the update folder while hashing it, and keeps it only when the
-/// release's checksums carry a valid signature and the hash matches the one they list.
-async fn download(http: &reqwest::Client, release: &Release) -> Result<PathBuf> {
+/// Fetches the release's checksums and takes them only with a valid signature. On Windows both
+/// files stay beside the download, for the swap to check against once more.
+async fn signed(http: &reqwest::Client, release: &Release) -> Result<Listed> {
     let key = PUBLIC_KEY.context("this build has no key to check updates with")?;
-    let package = release
-        .package
-        .as_ref()
-        .context("the release has no package")?;
     let sums = release
         .sums
         .as_deref()
@@ -554,52 +670,80 @@ async fn download(http: &reqwest::Client, release: &Release) -> Result<PathBuf> 
         .signature
         .as_deref()
         .context("the release has no signature")?;
-    let listed = fetch(http, sums, "checksums").await?;
+    let sums = fetch(http, sums, "checksums").await?;
     let signature = fetch(http, signature, "signature").await?;
-    verify(&listed, &signature, key)?;
-    let listed = String::from_utf8(listed).context("the checksums are not text")?;
-    let expected = listed
-        .lines()
-        .filter_map(|line| line.split_once(char::is_whitespace))
-        .find(|(_, name)| name.trim() == package.name)
-        .map(|(sum, _)| sum.trim().to_ascii_lowercase())
-        .context("the release lists no checksum for the update")?;
+    let listed = Listed::check(sums.clone(), &signature, key)?;
 
+    if cfg!(target_os = "windows") {
+        let folder = folder().await?;
+        for (name, bytes) in [(SUMS, sums), (SIGNATURE, signature)] {
+            tokio::fs::write(folder.join(name), bytes)
+                .await
+                .context("cannot keep the checksums")?;
+        }
+    }
+    Ok(listed)
+}
+
+/// The update folder, made when it is not there.
+async fn folder() -> Result<PathBuf> {
+    let folder = staged::folder().context("there is no cache folder to keep the update in")?;
+    tokio::fs::create_dir_all(&folder)
+        .await
+        .context("cannot make the update folder")?;
+    Ok(folder)
+}
+
+/// Streams `asset` into the update folder while hashing it, and keeps it only when the hash is
+/// the one `listed` gives. Once it has been loading for `patience`, `told` hears each new percent;
+/// without one it stays silent.
+async fn download(
+    http: &reqwest::Client,
+    release: &Release,
+    asset: &Asset,
+    listed: &Listed,
+    patience: Option<Duration>,
+    told: &watch::Sender<Option<u8>>,
+) -> Result<PathBuf> {
+    let expected = listed.sum(&asset.name)?;
+    let began = Instant::now();
     let mut response = http
-        .get(&package.browser_download_url)
+        .get(&asset.browser_download_url)
         .header("User-Agent", AGENT)
         .send()
         .await
         .context("cannot reach the update")?
         .error_for_status()
         .context("the update is missing")?;
+    let size = response.content_length().filter(|size| *size > 0);
 
-    let folder = staged::folder().unwrap_or_else(std::env::temp_dir);
-    tokio::fs::create_dir_all(&folder)
-        .await
-        .context("cannot make the update folder")?;
-    let path = folder.join(format!("maple-{}-{}", release.version, package.name));
+    let path = folder()
+        .await?
+        .join(format!("maple-{}-{}", release.version, asset.name));
     let mut file = tokio::fs::File::create(&path)
         .await
         .context("cannot keep the update")?;
     let mut hasher = Sha256::new();
+    let mut done = 0;
+    let mut last = None;
     while let Some(chunk) = response.chunk().await.context("cannot read the update")? {
         hasher.update(&chunk);
         file.write_all(&chunk)
             .await
             .context("cannot keep the update")?;
+        done += chunk.len() as u64;
+        let percent = size.map(|size| (done * 100 / size).min(100) as u8);
+        if patience.is_some_and(|patience| began.elapsed() >= patience) && last != Some(percent) {
+            last = Some(percent);
+            told.send_replace(percent);
+        }
     }
     file.flush().await.context("cannot keep the update")?;
     drop(file);
 
-    let checksum: String = hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    if checksum != expected {
+    if list::hex(&hasher.finalize()) != expected {
         tokio::fs::remove_file(&path).await.ok();
-        anyhow::bail!("the update does not match its checksum");
+        anyhow::bail!("{} does not match its checksum", asset.name);
     }
     Ok(path)
 }
@@ -630,27 +774,4 @@ fn ordered(version: &str) -> Option<(u64, u64, u64, u64)> {
         .and_then(|date| date.parse().ok())
         .unwrap_or(0);
     Some((parts.next()??, parts.next()??, parts.next()??, date))
-}
-
-#[cfg(test)]
-mod tests {
-    use ring::signature::{Ed25519KeyPair, KeyPair as _};
-
-    use super::*;
-
-    #[test]
-    fn only_checksums_signed_by_the_release_key_pass() {
-        let pair = Ed25519KeyPair::from_seed_unchecked(&[7; 32]).unwrap();
-        let key = base64::engine::general_purpose::STANDARD.encode(pair.public_key());
-        let sums = b"abc  Maple-Setup.exe\n";
-        let signature = pair.sign(sums);
-
-        assert!(verify(sums, signature.as_ref(), &key).is_ok());
-        assert!(verify(b"abd  Maple-Setup.exe\n", signature.as_ref(), &key).is_err());
-        assert!(verify(sums, &signature.as_ref()[..63], &key).is_err());
-
-        let other = Ed25519KeyPair::from_seed_unchecked(&[8; 32]).unwrap();
-        let other = base64::engine::general_purpose::STANDARD.encode(other.public_key());
-        assert!(verify(sums, signature.as_ref(), &other).is_err());
-    }
 }

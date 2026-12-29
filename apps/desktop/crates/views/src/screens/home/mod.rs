@@ -121,7 +121,7 @@ impl HomeView {
         let theme = *cx.theme();
         let home = self.home.read(cx);
         let filter = home.filter().clone();
-        let local = Maple::global(cx).session.read(cx).local_client().is_some();
+        let local = !Maple::global(cx).session.read(cx).local_paths().is_empty();
         let mut choices = vec![(
             SharedString::new_static("home-chip-all"),
             t!("home-filter-all"),

@@ -6,8 +6,9 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use image::{DynamicImage, ImageFormat, RgbImage};
 use storage::{Cache, Database};
 
+use super::youtube;
+use crate::ledger::Ledger;
 use crate::local::LocalProvider;
-use crate::youtube::YouTubeProvider;
 use crate::{MusicApi, MusicProvider, ProviderSession, SignIn};
 
 const NAME: &str = "Maple live cover test - safe to delete";
@@ -16,16 +17,18 @@ const VERIFY_ATTEMPTS: usize = 30;
 #[tokio::test]
 #[ignore = "creates, changes, and deletes a playlist on the connected YouTube Music account"]
 async fn youtube_can_change_a_playlist_cover() -> Result<()> {
-    exercise(connected(&YouTubeProvider::new()).await?.api.as_ref()).await
+    exercise(connected(&youtube()).await?.api.as_ref()).await
 }
 
 #[tokio::test]
 #[ignore = "writes a cover into Maple's data folder"]
 async fn local_can_change_a_playlist_cover() -> Result<()> {
     let folder = tempfile::tempdir()?;
+    let database = Database::at(folder.path().join("state.sqlite"));
     let provider = LocalProvider::new(
         folder.path().join("cache"),
-        Database::at(folder.path().join("state.sqlite")),
+        database.clone(),
+        Ledger::new(database),
         Cache::at(folder.path().join("cache.sqlite")),
     );
     let (_, input) = tokio::sync::mpsc::unbounded_channel();

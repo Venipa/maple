@@ -50,8 +50,9 @@ function Content({ path, footer }: { path: string; footer: ReturnType<typeof nei
 function Page() {
 	const data = useFumadocsLoader(Route.useLoaderData());
 	const { pathname } = useLocation();
+	const options = baseOptions(undefined, true);
 	return (
-		<DocsLayout {...baseOptions()} nav={{ ...baseOptions().nav, mode: 'top' }} tree={data.pageTree}>
+		<DocsLayout {...options} nav={{ ...options.nav, mode: 'top' }} tree={data.pageTree}>
 			<Suspense>
 				<Content path={data.path} footer={neighbours(data.pageTree, pathname)} />
 			</Suspense>

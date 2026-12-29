@@ -107,6 +107,16 @@ pub struct PlaylistDetail {
     pub continuation: Option<String>,
 }
 
+impl PlaylistDetail {
+    /// Whether the header counts more songs than a whole read listed. The count trails every
+    /// change by a second or two, so only a second look some seconds later means anything.
+    pub fn short(&self) -> bool {
+        self.playlist
+            .track_count
+            .is_some_and(|count| self.tracks.len() < count as usize)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PlaylistPage {
     pub tracks: Vec<Track>,

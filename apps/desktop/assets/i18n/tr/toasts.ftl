@@ -146,7 +146,6 @@ toast-sample-save-failed = { $name } kaydedilemedi
 toast-sample-save-failed-detail = Sunucu 503 Service Unavailable yanıtını verdi
 toast-sample-lasting = Bu, sen kapatana kadar kalır
 toast-sample-burst = Bildirim { $name }
-toast-playlist-reorder-unsupported = Bu servis Maple'nın çalma listesi sırasını değiştirmesine izin vermiyor
 toast-playlist-reorder-ruled = Bu çalma listesi kurallarına göre sıralanıyor. Sıralamayı Akıllı kurallar bölümünden değiştir
 toast-playlist-ruled = Bu çalma listesi şarkıları kendi kurallarına göre seçiyor
 toast-track-moved = { $name } konumuna taşındı

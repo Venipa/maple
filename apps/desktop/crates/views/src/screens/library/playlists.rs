@@ -13,7 +13,7 @@ use ui::{Cell, ColumnSpec, Menu, Pin, TableSource, Width};
 
 use crate::shared::blend::{self, Joined, Reach};
 use crate::shared::cells::{self, DATE, NUMBER, TRAILING};
-use crate::shared::menus::playlist_menu;
+use crate::shared::menus::{ItemMenu, playlist_menu};
 use crate::shared::pins::Pinned as _;
 use crate::shared::text::{folded, holds};
 
@@ -76,6 +76,7 @@ pub(super) const COLUMNS: &[ColumnSpec<PlaylistField>] =
 pub(super) struct PlaylistSource {
     library: Entity<Library>,
     playback: Entity<Playback>,
+    menu: ItemMenu,
     owned: bool,
     /// Keep only playlists that were downloaded whole.
     downloaded: bool,
@@ -84,10 +85,15 @@ pub(super) struct PlaylistSource {
 }
 
 impl PlaylistSource {
-    pub(super) fn shelved(library: Entity<Library>, playback: Entity<Playback>) -> Self {
+    pub(super) fn shelved(
+        library: Entity<Library>,
+        playback: Entity<Playback>,
+        menu: ItemMenu,
+    ) -> Self {
         Self {
             library,
             playback,
+            menu,
             owned: false,
             downloaded: false,
             reach: Reach::default(),
@@ -225,6 +231,7 @@ impl TableSource for PlaylistSource {
         Some(playlist_menu(
             self.at(*rows.first()?, cx)?,
             self.playback.clone(),
+            &self.menu,
             cx,
         ))
     }

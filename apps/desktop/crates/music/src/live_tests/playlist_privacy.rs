@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow, bail};
 
-use crate::youtube::YouTubeProvider;
+use super::youtube;
 use crate::{MusicApi, MusicProvider, ProviderSession};
 
 const NAME: &str = "Maple live privacy test — safe to delete";
@@ -11,7 +11,7 @@ const VERIFY_ATTEMPTS: usize = 30;
 #[tokio::test]
 #[ignore = "creates, changes, and deletes a playlist on the connected YouTube Music account"]
 async fn youtube_can_make_a_playlist_public_and_private() -> Result<()> {
-    let provider = YouTubeProvider::new();
+    let provider = youtube();
     let session = connected(&provider).await?;
 
     exercise_playlist_privacy(session.api.as_ref()).await

@@ -3,10 +3,21 @@ toast-playlist-renamed = Playlist renamed
 toast-playlist-updated = Playlist updated
 toast-playlist-cover-changed = Playlist cover changed
 toast-playlist-cover-removed = Playlist cover removed
-toast-playlist-reorder-unsupported = This service doesn't let Maple change a playlist's order
 toast-playlist-reorder-ruled = This playlist is sorted by its rules. Change the sort in Smart rules
 toast-playlist-ruled = This playlist picks its own songs from its rules
 toast-playlist-deleted = Playlist deleted
+toast-playlist-working = Working on “{ $name }”
+toast-playlist-merged = Merged into “{ $name }”
+toast-playlist-merge-kept = Some songs did not arrive. “{ $name }” is still here.
+toast-playlist-online = “{ $name }” is on YouTube Music now
+toast-playlist-offline = “{ $name }” is only in Maple now
+toast-playlist-switch-failed = Not every song could be copied. “{ $name }” is as it was.
+toast-playlist-switch-cover = The cover of “{ $name }” could not go along, so nothing changed. Remove the cover and try again.
+toast-files-uploading = Uploading { $count ->
+    [one] { $count } file
+   *[other] { $count } files
+}
+toast-file-upload-failed = “{ $name }” could not be uploaded
 toast-local-delete-failed = { $count ->
     [one] { $count } of { $name } track files could not be deleted
    *[other] { $count } of { $name } track files could not be deleted
@@ -15,6 +26,7 @@ toast-playlist-added = Playlist added to your library
 toast-playlist-removed = Playlist removed from your library
 toast-playlist-visibility = Playlist visibility changed
 toast-track-added = Added to { $name }
+toast-track-held = Already in { $name }
 toast-track-removed = Removed from { $name }
 toast-track-moved = Moved to { $name }
 toast-track-removed-unnamed = Removed from the playlist

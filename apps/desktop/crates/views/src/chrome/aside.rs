@@ -1025,26 +1025,25 @@ impl Aside {
     fn save_button(&self, cx: &mut Context<Self>) -> Picker {
         let queue = self.playback.read(cx).shown_queue(cx);
         let sections = queue.sections.clone();
-        let ids: Vec<String> = (0..sections.past)
+        let tracks: Vec<Track> = (0..sections.past)
             .map(QueuePosition::Past)
             .chain(sections.current.then_some(QueuePosition::Current))
             .chain((0..sections.upcoming).map(QueuePosition::Upcoming))
             .filter(|&at| queue.kind(at, cx) != Some(state::QueueKind::Suggested))
-            .filter_map(|at| queue.track(at, cx)?.id)
+            .filter_map(|at| queue.track(at, cx))
+            .filter(|track| track.id.is_some())
             .collect();
         let this = cx.weak_entity();
         Picker::plain("save-queue", &self.popovers, t!("queue-save"))
             .tooltip("queue-save-tip")
-            .disabled(ids.is_empty())
+            .disabled(tracks.is_empty())
             .on_open(move |_, _, cx| {
                 this.update(cx, |this, cx| this.track_menu.reset(cx)).ok();
             })
-            .menu(self.track_menu.playlist_rows(
-                state::Addition::Tracks(ids),
-                Shelf::Streaming,
-                Vec::new(),
-                cx,
-            ))
+            .menu(
+                self.track_menu
+                    .playlist_rows(state::Addition::Tracks(tracks), Vec::new(), cx),
+            )
     }
 
     /// The divider between the queue and the songs Autoplay would add: an infinity mark, what

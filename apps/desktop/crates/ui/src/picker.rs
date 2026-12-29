@@ -36,6 +36,7 @@ pub struct Picker {
     ghost: bool,
     filled: bool,
     chip: bool,
+    alarm: bool,
     width: Pixels,
     left: bool,
     sticky: bool,
@@ -70,6 +71,7 @@ impl Picker {
             ghost: false,
             filled: false,
             chip: false,
+            alarm: false,
             width: Self::REGULAR,
             left: false,
             sticky: false,
@@ -156,6 +158,13 @@ impl Picker {
     /// update chip.
     pub fn chip(mut self) -> Self {
         self.chip = true;
+        self
+    }
+
+    /// Fills the trigger with the danger colour, for a chip that reports something that went
+    /// wrong.
+    pub fn alarm(mut self, alarm: bool) -> Self {
+        self.alarm = alarm;
         self
     }
 
@@ -247,6 +256,7 @@ impl RenderOnce for Picker {
             ghost,
             filled,
             chip,
+            alarm,
             width,
             left,
             sticky,
@@ -294,6 +304,11 @@ impl RenderOnce for Picker {
                 false => button.tooltip(key),
             })
             .when_some(tint, Button::tint)
+            .when(alarm, |button| {
+                button
+                    .fill(theme.danger, theme.danger_hover)
+                    .tint(theme.danger_foreground)
+            })
             .when_some(status, Button::status)
             .disabled(disabled);
 

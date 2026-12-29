@@ -27,15 +27,6 @@ const long = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-/** The tint of each Keep a Changelog heading; headings not listed stay muted. */
-const tints: Record<string, string> = {
-  added: "bg-emerald-500",
-  changed: "bg-sky-500",
-  fixed: "bg-amber-500",
-  removed: "bg-rose-500",
-  deprecated: "bg-rose-500",
-};
-
 function Line({ parts }: { parts: Inline[] }) {
   return parts.map((part, i) => {
     switch (part.kind) {
@@ -120,12 +111,7 @@ function Changelog() {
                         key={group.title}
                         className="flex flex-col gap-2.5"
                       >
-                        <h3 className="flex items-center gap-2.5 font-semibold">
-                          <span
-                            className={`size-2 rounded-full ${tints[group.title.toLowerCase()] ?? "bg-fd-muted-foreground"}`}
-                          />
-                          {group.title}
-                        </h3>
+                        <h3 className="font-bold">{group.title}</h3>
                         <ul className="flex list-disc flex-col gap-2 pl-5 marker:text-fd-muted-foreground">
                           {group.items.map((item, i) => (
                             <li key={i}>

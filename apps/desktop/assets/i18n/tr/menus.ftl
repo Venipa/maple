@@ -107,7 +107,6 @@ playlist-again-confirm = Bu parça zaten “{ $name }” içinde. Bir kopya daha
 playlist-again-add = Yeniden ekle
 
 # confirm
-playlist-create-shelf = Kaydedilecek yer
 
 # cover viewer
 cover-view = Kapağı görüntüle

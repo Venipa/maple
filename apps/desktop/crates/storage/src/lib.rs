@@ -10,11 +10,14 @@ use rusqlite::Connection;
 pub use cache::Cache;
 
 /// The folder name under every per-user root (data, cache, config, state) and the instance
-/// socket's stem. Debug builds get `maple.dev` so they share nothing with an installed release.
+/// socket's stem. Debug builds get `maple.dev` and builds made to try the setup, with
+/// `MAPLE_SETUP_KIND=test`, get `maple.test`, so neither shares anything with an installed release.
 pub const fn app_dir_name() -> &'static str {
-    match cfg!(debug_assertions) {
-        true => "maple.dev",
-        false => "maple",
+    match option_env!("MAPLE_SETUP_KIND") {
+        // as bytes, since text cannot be compared in a constant
+        Some(kind) if matches!(kind.as_bytes(), b"test") => "maple.test",
+        _ if cfg!(debug_assertions) => "maple.dev",
+        _ => "maple",
     }
 }
 
@@ -61,6 +64,21 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS playlist_covers (
         playlist_id TEXT PRIMARY KEY,
         path TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS playlist_songs (
+        track_id TEXT PRIMARY KEY,
+        track TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS file_uploads (
+        account TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        hash TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        modified INTEGER NOT NULL,
+        state TEXT NOT NULL,
+        video_id TEXT,
+        known TEXT,
+        PRIMARY KEY (account, track_id, hash)
     );
     CREATE TABLE IF NOT EXISTS favorites (
         track_id TEXT PRIMARY KEY,

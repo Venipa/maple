@@ -1,16 +1,17 @@
 # track menu
 menu-new-playlist = New playlist
+menu-merge-playlist = Merge with playlist…
 menu-import-playlist = Import playlist…
 menu-no-playlists = No playlists
 menu-search-playlists = Search a playlist
 menu-add-to-library = Add to Favorites
 menu-remove-from-library = Remove from Favorites
 menu-remove-tracks-from-playlist = { $count ->
-    [one] Remove { $count } track from playlist
+    [one] Remove from playlist
    *[other] Remove { $count } tracks from playlist
 }
 menu-remove-tracks-from-history = { $count ->
-    [one] Remove { $count } track from history
+    [one] Remove from history
    *[other] Remove { $count } tracks from history
 }
 menu-download = Download
@@ -109,8 +110,32 @@ smart-rules-problem-bad-order = The order is asc or desc
 # playlist editor
 playlist-name-placeholder = Playlist name
 playlist-create-title = Create playlist
-playlist-create-shelf = Save to
 playlist-edit-title = Edit playlist
+playlist-keep-online = Keep on YouTube Music
+playlist-keep-online-detail = So your phone has it too
+playlist-keep-online-signed-out = Sign in to use this
+playlist-upload-files = Upload my files too
+playlist-upload-files-detail = Only you can play them
+playlist-goes-offline = It goes away on your phone, and its link stops working.
+playlist-merge-title = Merge into “{ $name }”?
+playlist-merge-added = Songs that are added
+playlist-merge-skipped = Already there, skipped
+playlist-merge-after = “{ $name }” then has
+playlist-merge-songs = { $count ->
+    [one] { $count } song
+   *[other] { $count } songs
+}
+playlist-merge-lost = Its cover and link go too. People you share it with lose it.
+playlist-merge-offline = “{ $name }” is only in Maple. Your phone will not have these songs.
+playlist-merge-stuck = { $count ->
+    [one] { $count } song is no longer on YouTube, so “{ $name }” will stay.
+   *[other] { $count } songs are no longer on YouTube, so “{ $name }” will stay.
+}
+playlist-merge-too-many = A YouTube playlist holds 5,000 songs. These are too many.
+playlist-merge-failed = Maple can't read these playlists right now
+playlist-merge-delete = Delete “{ $name }”. This cannot be undone.
+playlist-merge-apply = Merge and delete
+playlist-merge-only = Merge
 playlist-cover-choose = Choose picture
 playlist-cover-remove = Remove cover
 playlist-cover-unopenable = Maple can't open this file

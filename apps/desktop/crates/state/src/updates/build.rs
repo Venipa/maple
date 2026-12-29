@@ -57,7 +57,13 @@ impl Build {
 /// Searches beside the executable, in a macOS bundle's `Resources` and under the installation
 /// prefix for package metadata. The bundle keeps it out of `Contents/MacOS` because `codesign`
 /// rejects anything there that is not signed code.
+///
+/// Windows has none: an update there swaps the executable alone, so what Inno Setup once laid beside
+/// it may speak of an older version. The executable has its version, channel and commit compiled in.
 fn metadata() -> Vec<PathBuf> {
+    if cfg!(target_os = "windows") {
+        return Vec::new();
+    }
     let Ok(exe) = std::env::current_exe() else {
         return Vec::new();
     };

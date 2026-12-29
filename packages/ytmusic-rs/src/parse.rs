@@ -189,14 +189,19 @@ fn track_kind(first_column: &Value, has_album: bool) -> TrackKind {
         "watchEndpointMusicConfig",
         "musicVideoType",
     ]);
-    match video_type {
-        Some("MUSIC_VIDEO_TYPE_ATV") => TrackKind::Song,
-        Some(_) => TrackKind::Video,
-        None => match has_album {
-            true => TrackKind::Song,
-            false => TrackKind::Video,
-        },
-    }
+    kind_of(video_type).unwrap_or(match has_album {
+        true => TrackKind::Song,
+        false => TrackKind::Video,
+    })
+}
+
+/// What a `musicVideoType` makes of a track, or `None` when YouTube names none. A song the
+/// listener uploaded is a song and not a video, so no song of the catalogue takes its place.
+pub fn kind_of(video_type: Option<&str>) -> Option<TrackKind> {
+    Some(match video_type? {
+        "MUSIC_VIDEO_TYPE_ATV" | "MUSIC_VIDEO_TYPE_PRIVATELY_OWNED_TRACK" => TrackKind::Song,
+        _ => TrackKind::Video,
+    })
 }
 
 pub fn panel_track(item: &Value) -> Option<Track> {
@@ -237,10 +242,7 @@ pub fn panel_track(item: &Value) -> Option<Track> {
 }
 
 fn panel_kind(renderer: &Value) -> TrackKind {
-    match video_type(renderer) {
-        Some("MUSIC_VIDEO_TYPE_ATV") | None => TrackKind::Song,
-        Some(_) => TrackKind::Video,
-    }
+    kind_of(video_type(renderer)).unwrap_or(TrackKind::Song)
 }
 
 /// The `musicVideoType` a watch-next panel item plays as: `MUSIC_VIDEO_TYPE_ATV` for a song,
