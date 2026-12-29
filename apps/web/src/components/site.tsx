@@ -1,21 +1,52 @@
+import { repo } from '@/lib/data/links';
 import { baseOptions } from '@/lib/layout.shared';
+import { RELEASES_PAGE } from '@/lib/releases';
 import { HomeLayout } from 'fumadocs-ui/layouts/home';
 import { useSearchContext } from 'fumadocs-ui/contexts/search';
 import type { ReactNode } from 'react';
+
+const footerLinks = [
+	['Docs', '/docs'],
+	['FAQ', '/faq'],
+	['Changelog', '/changelog'],
+	['Themes', '/themes'],
+	['GitHub', repo],
+	['Issues', `${repo}/issues`],
+	['Releases', RELEASES_PAGE],
+	['GPL-3.0-or-later', `${repo}/blob/master/LICENSE`]
+];
+
+/** The footer of every page outside the docs. */
+export function SiteFooter() {
+	return (
+		<footer className="small mt-auto border-t border-fd-border py-10 text-fd-muted-foreground">
+			<div className="mx-auto flex w-full max-w-(--page-width) flex-col gap-4 px-(--gutter) [&>p]:max-w-[65ch]">
+				<nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 text-fd-foreground">
+					{footerLinks.map(([text, href]) => (
+						<a key={href} href={href} className="underline underline-offset-4">
+							{text}
+						</a>
+					))}
+				</nav>
+				<p>Maple is an unofficial client and is not affiliated with, endorsed by or sponsored by Google or YouTube.</p>
+				<p>
+					A native client for YouTube Music and your local files, and a YouTube Music–focused fork of{' '}
+					<a href="https://github.com/sonorahq/sonora" className="underline underline-offset-4 hover:text-fd-foreground">
+						Sonora
+					</a>
+					.
+				</p>
+			</div>
+		</footer>
+	);
+}
 
 /** The header and footer of every page outside the docs. */
 export function SiteLayout({ children }: { children: ReactNode }) {
 	return (
 		<HomeLayout {...baseOptions()}>
 			{children}
-			<footer className="small mt-auto bg-fd-card py-10 text-fd-muted-foreground">
-				<div className="mx-auto flex w-full max-w-(--page-width) flex-wrap items-center justify-between gap-3 px-(--gutter)">
-					<span>Maple, a native client for YouTube Music and your local files.</span>
-					<span>
-						A YouTube Music–focused fork of <a href="https://github.com/sonorahq/sonora" className="underline hover:text-fd-foreground">Sonora</a> · GPL-3.0-or-later
-					</span>
-				</div>
-			</footer>
+			<SiteFooter />
 		</HomeLayout>
 	);
 }
@@ -46,7 +77,7 @@ function Missing() {
 					type="button"
 					autoFocus
 					onClick={() => setOpenSearch(true)}
-					className="missing-search flex h-12 items-center gap-3 rounded-xl bg-fd-secondary px-4 text-left text-fd-muted-foreground"
+					className="btn-quiet h-12 justify-start gap-3 px-4"
 				>
 					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
 						<circle cx="11" cy="11" r="7" />
@@ -61,17 +92,5 @@ function Missing() {
 				</p>
 			</div>
 		</main>
-	);
-}
-
-/** A page that a later phase fills in. */
-export function Stub({ title }: { title: string }) {
-	return (
-		<SiteLayout>
-			<main className="page">
-				<h1 className="page-title">{title}</h1>
-				<p className="page-lede">Coming soon.</p>
-			</main>
-		</SiteLayout>
 	);
 }

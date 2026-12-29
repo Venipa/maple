@@ -281,14 +281,12 @@ fn track(item: &Value) -> Option<ytmusic::Track> {
     ])?;
     let video_id = endpoint.str_at(&["videoId"])?.to_owned();
     let artists = card_artists(renderer.runs(&["subtitle"]));
-    let kind = match endpoint.str_at(&[
+    let kind = parse::kind_of(endpoint.str_at(&[
         "watchEndpointMusicSupportedConfigs",
         "watchEndpointMusicConfig",
         "musicVideoType",
-    ]) {
-        Some("MUSIC_VIDEO_TYPE_ATV") => ytmusic::TrackKind::Song,
-        _ => ytmusic::TrackKind::Video,
-    };
+    ]))
+    .unwrap_or(ytmusic::TrackKind::Video);
 
     Some(ytmusic::Track {
         video_id: Some(video_id),

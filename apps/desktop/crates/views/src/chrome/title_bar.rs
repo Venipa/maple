@@ -2,7 +2,7 @@
 use gpui::Decorations;
 use gpui::accesskit::Role;
 use gpui::prelude::*;
-use gpui::{AnyElement, App, Window, deferred, div, px};
+use gpui::{AnyElement, App, Window, deferred, div, px, rems};
 use gpui::{
     AnyView, Context, Entity, EventEmitter, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Render,
@@ -29,9 +29,8 @@ const LEADS: bool = cfg!(not(target_os = "macos"));
 const ABOVE_BACKDROP: usize = 1;
 /// The rule between the current screen's controls and the account and sidebar segment.
 const SEGMENT_RULE: Pixels = px(1.);
-/// The least room either half of the bar's middle keeps beside the search field, so centring
-/// the field never squeezes the history buttons or the page controls.
-const MIN_SIDE: Pixels = px(120.);
+/// The breathing space centring leaves on each side of the search field.
+const MIN_SIDE: Pixels = px(12.);
 /// The widest the player's "Playing from" label draws before it truncates, so the tabs and the
 /// window controls keep their room.
 const FROM_MAX: Pixels = px(220.);
@@ -61,7 +60,8 @@ const TRAFFIC_LIGHTS_SPAN: f32 = 65.;
 #[derive(Clone, PartialEq)]
 pub(crate) struct TitleBarOptions {
     pub navigation: bool,
-    /// The width the left sidebar occupies, which the history buttons right-align within.
+    /// The width the left sidebar occupies, which the history buttons right-align within on
+    /// macOS.
     pub sidebar_width: Pixels,
     /// Whether the full sidebar stands beside the content, so the bar's left segment continues
     /// it to the top.
@@ -91,8 +91,8 @@ impl Default for TitleBarOptions {
 }
 
 /// What the bar is for. Each mode holds only the controls that work there: browsing has the
-/// history, search and account; the expanded player its close button, tabs and fold. Settings
-/// open in a dialog under the bar, which keeps browsing's controls.
+/// history, search and account; the expanded player where its music comes from and a search
+/// button. Settings open in a dialog under the bar, which keeps browsing's controls.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Browse,
@@ -113,13 +113,15 @@ pub(crate) struct TitleBar {
     busy: Option<Busy>,
     /// The refresh icon's turn, which springs back to rest once `busy` is gone.
     downloads: Entity<DownloadsButton>,
+    /// Whether anything is downloading, which puts the downloads button in the bar.
+    downloading: bool,
     /// The account menu's group, so it closes when another of the bar's menus opens.
     popovers: Popovers,
     /// The account menu's submenus and scrollbars.
     account_menu: AccountMenu,
-    /// How far the middle of the bar is narrowed from its left (positive) or right (negative)
-    /// edge so the search field lands on the window's centre, whatever the controls on either
-    /// side take. Measured from the field's own place, so it settles in a frame or two.
+    /// The margin left (positive) or right (negative) of the search field that lands it on the
+    /// window's centre, whatever the controls on either side take. Measured from the field's own
+    /// place, so it settles in a frame or two.
     centring: Pixels,
 }
 
@@ -136,6 +138,13 @@ impl TitleBar {
         })
         .detach();
         cx.observe(&settings, |_, _, cx| cx.notify()).detach();
+        // the downloads button takes room only while something downloads; its progress ticks
+        // redraw it alone
+        let downloads = Maple::global(cx).downloads.clone();
+        let uploads = Maple::global(cx).uploads.clone();
+        let downloading = transferring(cx);
+        cx.observe(&downloads, Self::transfers_changed).detach();
+        cx.observe(&uploads, Self::transfers_changed).detach();
         let chrome = super::Chrome::entity(cx);
         cx.observe(&chrome, |_, _, cx| cx.notify()).detach();
         // refresh is an advanced action, shown while Shift is held
@@ -162,6 +171,7 @@ impl TitleBar {
             grabbed: false,
             busy: None,
             downloads: cx.new(DownloadsButton::new),
+            downloading,
             popovers: Popovers::default(),
             account_menu: AccountMenu::new(cx),
             centring: Pixels::ZERO,
@@ -169,18 +179,19 @@ impl TitleBar {
     }
 
     /// Takes the edges of the free gap the search field sits in, from the history buttons to the
-    /// page controls, and moves the bar's middle so the field's centre lands on the window's. A
+    /// page controls, and sets the margin that lands the field's centre on the window's. A
     /// gap too narrow to give up that much keeps the field in its middle instead, narrowed if it
     /// must, so nothing is pushed over the controls. The room is reckoned with the field's full
     /// width rather than the width it drew at, so a field that narrows never moves the answer.
     fn centre(&mut self, left: Pixels, right: Pixels, window: &Window, cx: &mut Context<Self>) {
-        // The middle is drawn shifted by the current centring, so undo it to get its natural
-        // edges, then solve in one step: a left margin `m` (or right margin `-m`) centres the
-        // field, which sits in the middle of the shifted span, when `m = W - L - R`. Solving it
-        // directly instead of nudging toward it keeps the field still: a nudge changes the span
-        // it is measured against, so it never settled.
+        // A left margin shifts the first spacer's start, so undo it to get the natural edge; the
+        // page controls never move. Then solve in one step: a left margin `m` (or right margin
+        // `-m`) centres the field when `m = W - L - R`. Solving it directly instead of nudging
+        // toward it keeps the field still: a nudge changes the span it is measured against, so
+        // it never settled. One flex gap comes before the field and two after it, which puts it
+        // half a gap left of the span's middle, so R gives up one gap.
         let left = left - self.centring.max(Pixels::ZERO);
-        let right = right + (-self.centring).max(Pixels::ZERO);
+        let right = right - rems(0.25).to_pixels(window.rem_size());
         let field = crate::shared::powerbar::field_width(window);
         let room = (right - left - field - MIN_SIDE * 2.).max(Pixels::ZERO);
         let next = (window.viewport_size().width - left - right).clamp(-room, room);
@@ -188,6 +199,20 @@ impl TitleBar {
             self.centring = next;
             cx.notify();
         }
+    }
+
+    /// Puts the downloads button in the bar, or takes it out, as downloads and uploads start and
+    /// end.
+    fn transfers_changed<T>(&mut self, _: Entity<T>, cx: &mut Context<Self>) {
+        let downloading = transferring(cx);
+        if self.downloading == downloading {
+            return;
+        }
+        self.downloading = downloading;
+        if !downloading {
+            self.downloads.update(cx, |button, _| button.reset());
+        }
+        cx.notify();
     }
 
     /// Turns the refresh button until `busy` says the reloaded page has its data.
@@ -226,20 +251,15 @@ impl TitleBar {
             .flex()
             .items_center()
             .gap_1()
-            // off macOS back and forward lead the bar and refresh keeps to the sidebar's edge;
             // each button takes its own press, so the gap between still drags the window
-            .map(|toolbar| match LEADS {
-                true => toolbar.flex_1(),
-                false => toolbar.flex_none(),
-            })
+            .flex_none()
             .child(stopping(
                 Button::new("history-back")
                     .ghost()
                     .icon("icons/chevron-left.svg")
                     .tooltip("nav-back")
                     .disabled(!can_back)
-                    .size_8()
-                    .px_0()
+                    .small()
                     .when(can_back, |button| {
                         button
                             .hover(move |style| style.bg(hover))
@@ -256,8 +276,7 @@ impl TitleBar {
                     .icon("icons/chevron-right.svg")
                     .tooltip("nav-forward")
                     .disabled(!can_forward)
-                    .size_8()
-                    .px_0()
+                    .small()
                     .when(can_forward, |button| {
                         button
                             .hover(move |style| style.bg(hover))
@@ -268,9 +287,6 @@ impl TitleBar {
                         forward.update(cx, |navigation, cx| navigation.forward(cx))
                     }),
             ))
-            .when(LEADS && ((refreshes && advanced) || closed), |history| {
-                history.child(div().flex_1())
-            })
             // a hidden sidebar has no edge left to drag, so it comes back from here
             .when(closed, |history| {
                 history.child(stopping(
@@ -279,8 +295,7 @@ impl TitleBar {
                         .icon("icons/panel-left-open.svg")
                         .tooltip("nav-sidebar")
                         .aria_expanded(false)
-                        .size_8()
-                        .px_0()
+                        .small()
                         .hover(move |style| style.bg(hover))
                         .active(move |style| style.bg(hover))
                         .quiet()
@@ -298,13 +313,10 @@ impl TitleBar {
                             false => button.icon("icons/refresh-cw.svg"),
                         })
                         .tooltip("app-refresh")
-                        .size_8()
-                        .px_0()
+                        .small()
                         .hover(move |style| style.bg(hover))
                         .active(move |style| style.bg(hover))
                         .quiet()
-                        // with the segment's own inset it ends where the sidebar's items do
-                        .when(LEADS, |button| button.mr_3())
                         .on_click(|_, window, cx| window.dispatch_action(Box::new(Refresh), cx)),
                 ))
             })
@@ -321,6 +333,7 @@ impl TitleBar {
                 Button::new("sidebar-right-toggle")
                     .ghost()
                     .small()
+                    .quiet()
                     .icon(match open {
                         true => "icons/panel-right-close.svg",
                         false => "icons/panel-right-open.svg",
@@ -362,8 +375,8 @@ impl TitleBar {
 }
 
 impl TitleBar {
-    /// The start of the bar for `mode`: the history buttons at the sidebar's edge, the way out
-    /// of settings, or where the player's music comes from.
+    /// The start of the bar for `mode`: the history buttons, or where the player's music comes
+    /// from.
     fn lead(
         &mut self,
         mode: Mode,
@@ -377,10 +390,7 @@ impl TitleBar {
             // macOS keeps its traffic lights on the left, so history waits at the sidebar's edge
             // there; elsewhere back and forward lead the bar
             Mode::Browse => lead
-                .map(|lead| match LEADS {
-                    true => lead.flex_1(),
-                    false => lead.ml_auto(),
-                })
+                .when(!LEADS, |lead| lead.ml_auto())
                 .child(self.history(advanced, cx)),
             Mode::Player => {
                 let from = Maple::global(cx)
@@ -433,10 +443,6 @@ impl Render for TitleBar {
             .then(|| Powerbar::installed(cx))
             .flatten()
             .filter(|_| !on_search && !folded);
-        let centring = match folded {
-            true => Pixels::ZERO,
-            false => self.centring,
-        };
         let sidebar_width = self.options.sidebar_width;
         let narrow = !super::Chrome::window_room(window).fits(ui::Room::Roomy);
         let advanced = ui::Advanced::shown(window);
@@ -447,8 +453,19 @@ impl Render for TitleBar {
             true => Mode::Player,
             false => Mode::Browse,
         };
-        // The search field belongs to browsing and settings; the player's tabs take its place.
+        // The search field belongs to browsing and settings; the player has none (its tabs are in
+        // `chrome/expanded.rs`).
         let search = search.filter(|_| mode != Mode::Player);
+        // with no field there is nothing to centre, so no margin left from before applies
+        let centring = match search.is_some() {
+            true => self.centring,
+            false => Pixels::ZERO,
+        };
+        // the page's own controls belong to the page, which the player covers
+        let content = content.filter(|_| mode == Mode::Browse);
+        let downloading = navigation && self.downloading;
+        // the rule needs a control before it to set apart from the account
+        let ruled = navigation && (mode == Mode::Player || downloading || content.is_some());
         let column = navigation && self.options.sidebar_column;
         let window_fullscreen = window.is_fullscreen();
         let settings = self.settings.read(cx);
@@ -577,55 +594,33 @@ impl Render for TitleBar {
                     .min_w_0()
                     .gap_1()
                     .items_center()
-                    .map(|this| match centring > Pixels::ZERO {
-                        true => this.ml(centring),
-                        false => this.mr(-centring),
-                    })
                     .on_children_prepainted({
                         let this = cx.entity();
                         move |bounds, window, cx| {
                             // The middle is a spacer, the field, a spacer and the page controls.
-                            // A bar with no field, or one folded to the icon, is not centred.
+                            // A bar with no field is not centred.
                             let [start, _, _, controls] = bounds.as_slice() else {
                                 return;
                             };
                             let (left, right) = (start.left(), controls.left());
-                            this.update(cx, |bar, cx| match folded {
-                                true if bar.centring != Pixels::ZERO => {
-                                    bar.centring = Pixels::ZERO;
-                                    cx.notify();
-                                }
-                                true => {}
-                                false => bar.centre(left, right, window, cx),
-                            });
+                            this.update(cx, |bar, cx| bar.centre(left, right, window, cx));
                         }
                     })
                     // Two equal spacers hold the search field in the middle of the gap the page
-                    // controls leave, and the field narrows before it runs into them.
-                    .child(div().flex_1().min_w_0())
+                    // controls leave, one of them with the centring margin, and the field narrows
+                    // before it runs into them.
+                    .child(div().flex_1().min_w_0().ml(centring.max(Pixels::ZERO)))
                     .when_some(search, |this, search| {
                         this.child(div().flex().min_w_0().child(search))
                     })
-                    .child(div().flex_1().min_w_0())
+                    .child(div().flex_1().min_w_0().mr((-centring).max(Pixels::ZERO)))
                     .child(
                         div()
                             .flex()
                             .flex_none()
                             .items_center()
                             .gap_1()
-                            .when(mode == Mode::Player, |this| {
-                                this.child(stopping(
-                                    Button::new("player-search")
-                                        .ghost()
-                                        .small()
-                                        .icon("icons/search.svg")
-                                        .tooltip("common-search")
-                                        .on_click(|_, window, cx| {
-                                            window.dispatch_action(Box::new(TogglePowerbar), cx)
-                                        }),
-                                ))
-                            })
-                            .when(navigation, |this| {
+                            .when(downloading, |this| {
                                 this.child(
                                     div()
                                         .flex_none()
@@ -636,13 +631,22 @@ impl Render for TitleBar {
                                         .child(self.downloads.clone()),
                                 )
                             })
-                            .map(|this| match (mode, navigation, content) {
-                                (Mode::Player, ..) => this,
-                                (Mode::Browse, true, Some(content)) => {
-                                    this.child(content).child(Self::segment_rule(cx))
-                                }
-                                (_, _, content) => this.children(content),
-                            }),
+                            .children(content)
+                            // last, where a page's own search button stands
+                            .when(mode == Mode::Player, |this| {
+                                this.child(stopping(
+                                    Button::new("player-search")
+                                        .ghost()
+                                        .small()
+                                        .quiet()
+                                        .icon("icons/search.svg")
+                                        .tooltip("common-search")
+                                        .on_click(|_, window, cx| {
+                                            window.dispatch_action(Box::new(TogglePowerbar), cx)
+                                        }),
+                                ))
+                            })
+                            .when(ruled, |this| this.child(Self::segment_rule(cx))),
                     )
                     .map(|this| match navigation || sidebar_right.is_some() {
                         true => this.pr_1(),
@@ -749,4 +753,10 @@ fn stopping(control: impl IntoElement) -> impl IntoElement {
         .occlude()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(control)
+}
+
+/// Whether a song is downloading or a file is going up.
+fn transferring(cx: &App) -> bool {
+    let maple = Maple::global(cx);
+    maple.downloads.read(cx).remaining().is_some() || maple.uploads.read(cx).sending().is_some()
 }

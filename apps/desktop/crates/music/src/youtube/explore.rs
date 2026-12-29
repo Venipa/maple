@@ -1,6 +1,6 @@
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 use serde_json::{Value, json};
-use ytmusic::nav::Nav as _;
+use ytmusic::nav::{Nav as _, find_all};
 use ytmusic::{Client, YtMusic, parse};
 
 use crate::youtube::{genres, subscriptions, wire};
@@ -16,6 +16,10 @@ const UPLOADED_ARTISTS: &str = "FEmusic_library_privately_owned_artists";
 const ARTIST_PREFIXES: [&str; 2] = ["UC", "MPLAUC"];
 /// The most pages read of an upload list before it is taken as whole.
 const MAX_PAGES: usize = 50;
+/// The most pages of a list that has to be read whole. YouTube keeps 100,000 uploads.
+const WHOLE_PAGES: usize = 1000;
+/// The menu command in the row of an upload that deletes it.
+const DELETE_UPLOAD: &str = "musicDeletePrivatelyOwnedEntityCommand";
 /// The page type of the Related tab a track's watch page links to, whose ids start `MPTRt`.
 const RELATED: &str = "MUSIC_PAGE_TYPE_TRACK_RELATED";
 /// The shelf of music videos, which Maple leaves out.
@@ -69,7 +73,7 @@ fn related_id(next: &Value) -> Option<&str> {
 
 /// Every song the account uploaded. A guest has none and the request is refused.
 pub(crate) async fn uploaded_tracks(api: &YtMusic) -> Result<Vec<Track>> {
-    Ok(pages(api, UPLOADED_TRACKS)
+    Ok(pages(api, UPLOADED_TRACKS, MAX_PAGES)
         .await?
         .iter()
         .flat_map(|page| parse::find_renderers(page, "musicResponsiveListItemRenderer"))
@@ -79,9 +83,43 @@ pub(crate) async fn uploaded_tracks(api: &YtMusic) -> Result<Vec<Track>> {
         .collect())
 }
 
+/// One song of the account's uploads.
+pub(crate) struct Uploaded {
+    pub track: Track,
+    /// What `YtMusic::delete_upload` calls it.
+    pub entity: Option<String>,
+}
+
+/// The uploads of the account like [`uploaded_tracks`], but whole or not at all: whoever compares
+/// two readings must not take a song beyond the last page for a new or a missing one.
+pub(crate) async fn uploads(api: &YtMusic) -> Result<Vec<Uploaded>> {
+    let pages = pages(api, UPLOADED_TRACKS, WHOLE_PAGES).await?;
+    if pages
+        .last()
+        .is_some_and(|last| subscriptions::next_page(last).is_some())
+    {
+        bail!("the list of uploads does not end");
+    }
+    Ok(pages
+        .iter()
+        .flat_map(|page| parse::find_renderers(page, "musicResponsiveListItemRenderer"))
+        .filter_map(|row| {
+            let mut commands = Vec::new();
+            find_all(row, DELETE_UPLOAD, &mut commands);
+            Some(Uploaded {
+                track: wire::track(parse::list_item_track(row)?, 0),
+                entity: commands
+                    .into_iter()
+                    .find_map(|command| command.str_at(&["entityId"]))
+                    .map(str::to_owned),
+            })
+        })
+        .collect())
+}
+
 /// Every release the account uploaded, as albums.
 pub(crate) async fn uploaded_albums(api: &YtMusic) -> Result<Vec<Album>> {
-    Ok(pages(api, UPLOADED_RELEASES)
+    Ok(pages(api, UPLOADED_RELEASES, MAX_PAGES)
         .await?
         .iter()
         .flat_map(|page| parse::find_renderers(page, "musicTwoRowItemRenderer"))
@@ -92,7 +130,7 @@ pub(crate) async fn uploaded_albums(api: &YtMusic) -> Result<Vec<Album>> {
 
 /// Every artist the account's uploads are by.
 pub(crate) async fn uploaded_artists(api: &YtMusic) -> Result<Vec<SavedArtist>> {
-    Ok(pages(api, UPLOADED_ARTISTS)
+    Ok(pages(api, UPLOADED_ARTISTS, MAX_PAGES)
         .await?
         .iter()
         .flat_map(|page| parse::find_renderers(page, "musicResponsiveListItemRenderer"))
@@ -116,14 +154,14 @@ fn sections(answer: &Value) -> Vec<GenreSection> {
         .collect()
 }
 
-/// A library list's first page and every page after it, up to `MAX_PAGES`.
-async fn pages(api: &YtMusic, browse_id: &str) -> Result<Vec<Value>> {
+/// A library list's first page and every page after it, up to `limit`.
+async fn pages(api: &YtMusic, browse_id: &str, limit: usize) -> Result<Vec<Value>> {
     let mut response = api
         .execute("browse", Client::Music, json!({ "browseId": browse_id }))
         .await
         .with_context(|| format!("cannot load {browse_id}"))?;
     let mut all = Vec::new();
-    for page in 1..=MAX_PAGES {
+    for page in 1..=limit {
         let next = subscriptions::next_page(&response);
         all.push(response);
         let Some(token) = next else {

@@ -70,8 +70,10 @@ objc2-foundation = { workspace = true, features = [
 raw-window-handle.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+install.workspace = true
 raw-window-handle.workspace = true
 resvg.workspace = true
+serde_json.workspace = true
 widestring.workspace = true
 windows.workspace = true
 windows-sys = { workspace = true, features = [

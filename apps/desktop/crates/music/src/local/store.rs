@@ -190,11 +190,10 @@ impl Store {
         Ok(())
     }
 
-    /// Records `cover` as the playlist's own picture, or forgets it when `None`. Answers the
-    /// picture it replaces, so the caller can delete that file.
-    pub fn set_cover(&self, id: &str, cover: Option<&Path>) -> Result<Option<PathBuf>> {
-        let connection = self.open()?;
-        let previous = connection
+    /// The playlist's own picture, if it was given one.
+    pub fn cover(&self, id: &str) -> Result<Option<PathBuf>> {
+        let path = self
+            .open()?
             .query_row(
                 "SELECT path FROM playlist_covers WHERE playlist_id = ?",
                 params![id],
@@ -202,6 +201,14 @@ impl Store {
             )
             .optional()
             .context("cannot read a local playlist cover")?;
+        Ok(path.map(PathBuf::from))
+    }
+
+    /// Records `cover` as the playlist's own picture, or forgets it when `None`. Answers the
+    /// picture it replaces, so the caller can delete that file.
+    pub fn set_cover(&self, id: &str, cover: Option<&Path>) -> Result<Option<PathBuf>> {
+        let previous = self.cover(id)?;
+        let connection = self.open()?;
         match cover {
             Some(path) => connection.execute(
                 "INSERT OR REPLACE INTO playlist_covers (playlist_id, path) VALUES (?, ?)",
@@ -214,26 +221,7 @@ impl Store {
         }
         .context("cannot change a local playlist cover")?;
         touch(&connection, id)?;
-        Ok(previous.map(PathBuf::from))
-    }
-
-    pub fn add(&self, id: &str, track_id: &str) -> Result<()> {
-        let connection = self.open()?;
-        let position: i64 = connection
-            .query_row(
-                "SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_tracks WHERE playlist_id = ?",
-                params![id],
-                |row| row.get(0),
-            )
-            .context("cannot place a track in a local playlist")?;
-        connection
-            .execute(
-                "INSERT OR IGNORE INTO playlist_tracks (playlist_id, track_id, position)
-                 VALUES (?, ?, ?)",
-                params![id, track_id, position],
-            )
-            .context("cannot add a track to a local playlist")?;
-        touch(&connection, id)
+        Ok(previous)
     }
 
     /// Adds `track_ids` to the end of a playlist in order, in one write. A track it holds
@@ -265,15 +253,17 @@ impl Store {
             .context("cannot add tracks to a local playlist")
     }
 
-    pub fn remove(&self, id: &str, track_id: &str) -> Result<()> {
+    /// Takes a track out of a playlist and answers how many rows that were.
+    pub fn remove(&self, id: &str, track_id: &str) -> Result<usize> {
         let connection = self.open()?;
-        connection
+        let removed = connection
             .execute(
                 "DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?",
                 params![id, track_id],
             )
             .context("cannot remove a track from a local playlist")?;
-        touch(&connection, id)
+        touch(&connection, id)?;
+        Ok(removed)
     }
 
     /// Writes `track_ids` as the playlist's whole order, in one write. They have to be the
@@ -295,19 +285,6 @@ impl Store {
         transaction
             .commit()
             .context("cannot reorder a local playlist")
-    }
-
-    pub fn tracks(&self, id: &str) -> Result<Vec<String>> {
-        let connection = self.open()?;
-        let mut query = connection
-            .prepare("SELECT track_id FROM playlist_tracks WHERE playlist_id = ? ORDER BY position")
-            .context("cannot read a local playlist")?;
-        let rows = query
-            .query_map(params![id], |row| row.get::<_, String>(0))
-            .context("cannot read a local playlist")?;
-
-        rows.collect::<rusqlite::Result<Vec<_>>>()
-            .context("cannot read a local playlist")
     }
 }
 

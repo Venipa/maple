@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use symphonia::core::formats::FormatOptions;
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::{MetadataOptions, StandardTagKey};
-use symphonia::core::probe::Hint;
+use symphonia::core::probe::{Hint, ProbeResult};
 
 use super::id3;
 use crate::{
@@ -325,7 +325,8 @@ fn probe_symphonia(path: &Path) -> Option<FallbackProbe> {
     probe_symphonia_at(path, skip)
 }
 
-fn probe_symphonia_at(path: &Path, skip: u64) -> Option<FallbackProbe> {
+/// Opens the sound in a file, leaving out its first `skip` bytes.
+pub(crate) fn open_sound(path: &Path, skip: u64) -> Option<ProbeResult> {
     let mut file = std::fs::File::open(path).ok()?;
     if skip > 0 {
         use std::io::{Seek, SeekFrom};
@@ -338,9 +339,13 @@ fn probe_symphonia_at(path: &Path, skip: u64) -> Option<FallbackProbe> {
     }
     let fmt_opts = FormatOptions::default();
     let meta_opts = MetadataOptions::default();
-    let mut probed = symphonia::default::get_probe()
+    symphonia::default::get_probe()
         .format(&hint, mss, &fmt_opts, &meta_opts)
-        .ok()?;
+        .ok()
+}
+
+fn probe_symphonia_at(path: &Path, skip: u64) -> Option<FallbackProbe> {
+    let mut probed = open_sound(path, skip)?;
 
     let mut duration = std::time::Duration::ZERO;
     for track in probed.format.tracks() {
@@ -687,6 +692,7 @@ pub fn track_from_file(
             languages: languages.iter().map(|code| language_code(code)).collect(),
             credits,
             video: false,
+            upload: None,
         },
         album_artist,
         album_artists,

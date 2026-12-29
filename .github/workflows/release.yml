@@ -29,6 +29,8 @@ jobs:
   build:
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -37,8 +39,6 @@ jobs:
             os: macos-15
           - target: x86_64-pc-windows-msvc
             os: windows-latest
-            arch: x64compatible
-            setup: Maple-Setup
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-22.04
     steps:
@@ -46,6 +46,8 @@ jobs:
 
       - name: check the tag
         shell: bash
+        env:
+          KIND: ${{ vars.MAPLE_SETUP_KIND }}
         run: |
           if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::tag $TAG is not vX.Y.Z"; exit 1
@@ -53,6 +55,10 @@ jobs:
           # a stable release posts its CHANGELOG.md section as the notes, so it must have one
           if [[ "$TAG" != *-* ]] && ! grep -qF "## [${TAG#v}]" CHANGELOG.md; then
             echo "::error::CHANGELOG.md has no '## [${TAG#v}]' section"; exit 1
+          fi
+          # "Maple Test", with names of its own, is for trials on one's own PC
+          if [ -n "${MAPLE_SETUP_KIND:-}$KIND" ]; then
+            echo "::error::MAPLE_SETUP_KIND is set: a release is never a Maple Test"; exit 1
           fi
 
       # Cargo on the runner's NTFS drive spends much of its time in the filesystem and Defender.
@@ -91,6 +97,24 @@ jobs:
           set -euo pipefail
           sed -i.bak "s/^version = \".*\"/version = \"${TAG#v}\"/" Cargo.toml && rm Cargo.toml.bak
           cargo update --workspace
+
+      # What the program, the unpacker and the updater know themselves by.
+      - name: name the build
+        shell: bash
+        run: |
+          { echo "MAPLE_VERSION=${TAG#v}"; echo "MAPLE_CHANNEL=stable"; echo "MAPLE_COMMIT=$GITHUB_SHA"; } >> "$GITHUB_ENV"
+
+      # First, as maple.exe carries the unpacker for its own removal. A fresh Windows has no
+      # vcruntime140.dll, so the C runtime goes into it.
+      - name: build the unpacker
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --release --locked --package setup --package install --bins --target ${{ matrix.target }}
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+          "MAPLE_SWEEPER=$(Resolve-Path "target/${{ matrix.target }}/release/maple-setup.exe")" >> $env:GITHUB_ENV
 
       - name: build
         shell: bash
@@ -132,28 +156,15 @@ jobs:
           hdiutil create -volname Maple -srcfolder staging -size "$((megabytes + 128))m" \
             -ov -format UDZO "dist/maple-$TAG-macos-arm64.dmg"
 
-      - name: install Inno Setup
+      - name: pack the setup
         if: runner.os == 'Windows'
         shell: pwsh
-        run: choco install innosetup --yes --no-progress
-
-      - name: build the installer
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          MAPLE_ARCH: ${{ matrix.arch }}
-          MAPLE_SETUP: ${{ matrix.setup }}
         run: |
-          $number = $env:TAG.TrimStart("v")
-          $env:MAPLE_VERSION = $number
           New-Item -ItemType Directory -Force dist | Out-Null
-          @{ version = $number; channel = "stable"; commit = $env:GITHUB_SHA } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM build.json
-          $env:MAPLE_BUILD_METADATA = (Resolve-Path build.json).Path
-          $env:MAPLE_EXE = (Resolve-Path "target/${{ matrix.target }}/release/maple.exe").Path
-          $env:MAPLE_DIST = (Resolve-Path dist).Path
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "scripts/windows/maple.iss"
-          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
-          Copy-Item "target/${{ matrix.target }}/release/maple.exe" "dist/maple-$env:TAG-windows-x64.exe"
+          $built = "target/${{ matrix.target }}/release"
+          & "$built/pack.exe" $env:MAPLE_SWEEPER "$built/maple.exe" $env:MAPLE_VERSION dist/Maple-Setup.exe
+          if ($LASTEXITCODE -ne 0) { throw "cannot pack the setup" }
+          Copy-Item "$built/maple.exe" "dist/maple-$env:TAG-windows-x64.exe"
 
       # The updater replaces a running AppImage with the release's maple-vX.Y.Z-x86_64.AppImage.
       - name: build the AppImage
@@ -208,6 +219,17 @@ jobs:
           (cd "$check" && "$OLDPWD/dist/$image" --appimage-extract > /dev/null)
           test -x "$check/squashfs-root/usr/bin/maple"
           test ! -e "$check/squashfs-root/usr/lib/libvulkan.so.1"
+
+      # What changed since each of the three newest stable releases, for an update that brings only
+      # that. One that cannot be made, or saves less than half, is left out: the updater then takes
+      # the whole package.
+      - name: make the differences
+        if: runner.os != 'Linux'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/differences.sh "$TAG" "${{ matrix.target }}"
 
       - uses: actions/upload-artifact@v7
         with:

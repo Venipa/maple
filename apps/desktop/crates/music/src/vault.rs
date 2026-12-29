@@ -168,6 +168,34 @@ impl Vault {
         mount.join(storage::app_dir_name()).join("cache")
     }
 
+    /// Deletes the cache at `root` for a removal of Maple. The listener may have chosen that folder,
+    /// so nothing goes with it that Maple did not write: only entries, whole or half-written, and
+    /// then the folders this left empty.
+    pub fn remove_cache(root: &Path) {
+        for shelf in fs::read_dir(root).into_iter().flatten().flatten() {
+            // false for a link too, which leads elsewhere
+            if !shelf.file_type().is_ok_and(|kind| kind.is_dir()) {
+                continue;
+            }
+            let mut ours = false;
+            for item in fs::read_dir(shelf.path()).into_iter().flatten().flatten() {
+                if !item.file_type().is_ok_and(|kind| kind.is_file())
+                    || !written_here(&item.file_name().to_string_lossy())
+                {
+                    continue;
+                }
+                ours = true;
+                if let Err(error) = fs::remove_file(item.path()) {
+                    log::debug!("vault: cannot remove a cache file: {error}");
+                }
+            }
+            if ours {
+                fs::remove_dir(shelf.path()).ok();
+            }
+        }
+        fs::remove_dir(root).ok();
+    }
+
     /// Where the cache lives now.
     pub fn root(&self) -> PathBuf {
         self.root
@@ -1253,6 +1281,16 @@ fn hex(bytes: &[u8]) -> String {
 /// a plain download, an index or a half-written file.
 fn sealed_name(name: &str) -> bool {
     name.len() == 32 && name.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// Whether a file in a provider's folder is an entry, or the temporary file one is written to:
+/// its name between two dots, then two numbers.
+fn written_here(name: &str) -> bool {
+    sealed_name(name)
+        || name
+            .strip_prefix('.')
+            .and_then(|rest| rest.split_once('.'))
+            .is_some_and(|(entry, _)| sealed_name(entry))
 }
 
 /// Copies a kept track into a new entry and keeps it.

@@ -149,12 +149,10 @@
 .am-bar .vol i { left: 60em; width: 3em; height: 20em; margin-top: -10em; border-radius: 2em; background: var(--ink); }
 .am-bar .vol s::after { content: ''; position: absolute; right: 1em; top: 1em; width: 4em; height: 4em; border-radius: 50%; background: var(--ink); }
 
-/* Library: pill bars over a table. */
+/* Pill bars over a table. */
 .am-tabs { display: inline-flex; gap: 4em; padding: 4em; border-radius: 17em; background: var(--surface); border: 1em solid var(--line); }
 .am-tabs span { display: grid; place-items: center; height: calc(26 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: 999px; font-size: calc(13 * var(--u)); font-weight: 500; white-space: nowrap; color: var(--soft); }
 .am-tabs span.on { background: var(--accent); color: var(--on-accent); }
-.am-lib { padding: 24em; }
-.am-lib .bars { display: flex; flex-direction: column; align-items: flex-start; gap: 8em; padding-bottom: 8em; }
 .am-table .th, .am-table .tr { display: grid; grid-template-columns: 24em 34em minmax(0, 5.15fr) minmax(0, 2.12fr) minmax(0, 2.73fr) 56em; gap: 12em; align-items: center; padding: 0 12em; }
 .am-table .th { height: 32em; border-radius: 10em; background: var(--head, color-mix(in srgb, var(--surface) 80%, transparent)); color: var(--head-ink, var(--soft)); }
 .am-table .th span { font-size: 12em; font-weight: 600; }
@@ -166,27 +164,8 @@
 .am-table .r { text-align: right; font-variant-numeric: tabular-nums; }
 .am-table .tr.now { background: var(--active, color-mix(in srgb, var(--accent) 14%, transparent)); border-radius: 10em; border-bottom-color: transparent; }
 .am-table .tr.now > b { color: var(--ink); }
-.am-files .am-lib { padding: 16em; }
-.am-files .am-table .th, .am-files .am-table .tr { grid-template-columns: 34em minmax(0, 1fr) minmax(0, 0.7fr) 40em; gap: 10em; }
-.am-files .am-table .n, .am-files .am-table .al { display: none; }
 
-/* Expanded player: the cover's colour washes the corner, the video sits over the Song and Video switch. */
-.am-exp { position: relative; height: 448em; background: linear-gradient(135deg, color-mix(in srgb, var(--a) 34%, transparent), transparent 75%), var(--bg); }
-.am-exp .row { display: flex; justify-content: center; gap: 56em; padding: 24em 24em 0; }
-.am-exp .stage { display: flex; flex-direction: column; align-items: center; gap: 16em; width: 380em; }
-.am-exp .stage .am-tabs { border-radius: 17em; }
-.am-exp .pic { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 10em; overflow: hidden; background: color-mix(in srgb, var(--a) 70%, #fff); }
-.am-exp .pic .sun { position: absolute; left: 63%; top: 18%; width: 16%; aspect-ratio: 1; border-radius: 50%; background: var(--b); }
-.am-exp .pic::before, .am-exp .pic::after { content: ''; position: absolute; bottom: -34%; width: 90%; height: 70%; border-radius: 50%; background: color-mix(in srgb, var(--a) 45%, #000); }
-.am-exp .pic::before { left: -25%; }
-.am-exp .pic::after { right: -30%; bottom: -44%; background: color-mix(in srgb, var(--a) 28%, #000); }
-.am-exp .pic .fs { position: absolute; right: 8em; bottom: 8em; z-index: 1; display: grid; place-items: center; width: 26em; height: 26em; border-radius: 2em; background: rgb(0 0 0 / 0.45); color: #fff; }
-.am-exp .pic .fs svg { width: 14em; height: 14em; }
-.am-exp .cap { display: flex; flex-direction: column; gap: 4em; text-align: center; }
-.am-exp .cap b { font-size: 19em; font-weight: 600; }
-.am-exp .cap span { font-size: 13em; color: var(--soft); }
-.am-exp .queue { width: 360em; display: flex; flex-direction: column; gap: 4em; }
-.am-exp .queue .am-tabs { align-self: flex-start; margin-bottom: 8em; }
+/* Queue rows. */
 .am-q { display: flex; align-items: center; gap: 10em; height: 52em; padding: 0 8em; border-radius: 10em; }
 .am-q.now { background: var(--active, color-mix(in srgb, var(--accent) 14%, transparent)); }
 .am-q .am-cv { width: 40em; }
@@ -195,12 +174,8 @@
 .am-q div span { font-size: 11em; color: var(--soft); }
 .am-q > span { font-size: 12em; color: var(--soft); font-variant-numeric: tabular-nums; }
 
-/* Sessions: the code dialog over a dimmed page, the Members panel beside it. */
-.am-ses { position: relative; display: grid; grid-template-columns: 1fr 264em; height: 372em; }
-.am-ses .back { position: relative; display: grid; place-items: center; padding: 24em; overflow: hidden; }
-.am-ses .back .ghost { position: absolute; inset: 32em 24em auto; opacity: 0.5; }
-.am-ses .back .ghost .am-tiles { grid-template-columns: repeat(2, 1fr); }
-.am-ses .back::after { content: ''; position: absolute; inset: 0; background: var(--overlay, rgb(0 0 0 / 0.55)); }
+
+/* A dialog, its code slots and buttons, and the Session's Members panel. */
 .am-modal { position: relative; z-index: 1; width: 385em; box-sizing: border-box; padding: 24em; border-radius: 20em; border: 1em solid var(--line); background: var(--pop); box-shadow: 0 16em 40em rgb(0 0 0 / 0.45); }
 .am-modal .h2 { font-size: 16em; font-weight: 600; letter-spacing: 0; }
 .am-modal .hdg { padding-right: 36em; }
@@ -239,58 +214,140 @@
 .am-mem .m b { flex: 1; font-size: 14em; font-weight: 400; }
 .am-mem .m em { font-style: normal; font-size: 11em; padding: calc(2 * var(--u)) calc(6 * var(--u)); border-radius: 999px; background: var(--chip); color: var(--soft); }
 
-/* Appearance: theme cards, each a miniature window in its own palette, as Settings draws them. */
-.am-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20em 16em; padding: 24em; }
-.am-card { display: flex; flex-direction: column; gap: 8em; }
-.am-card b { font-size: 13em; font-weight: 500; color: var(--soft); }
-.am-card.on b { color: var(--ink); }
-.am-thumb { position: relative; container-type: inline-size; aspect-ratio: 148 / 94; box-sizing: border-box; border-radius: 10em; border: 1em solid var(--line); overflow: hidden; }
-.am-card.on .am-thumb { border-color: var(--ink); }
-.am-thumb .mini { position: absolute; inset: 0; background: var(--bg); }
-.am-thumb .mini > * { position: absolute; }
-.am-thumb .sd { left: 0; top: 0; width: 25.7%; height: 100%; background: var(--panel); }
-.am-thumb .tl { border-radius: 99px; }
-.am-thumb .tn { border-radius: calc(3 * 100cqw / 148); background: var(--chip); }
-.am-thumb .tn.a { background: color-mix(in srgb, var(--accent) 90%, transparent); }
-.am-thumb .pl { border-radius: 99px; background: var(--panel); }
-.am-thumb .pp { border-radius: 50%; background: var(--accent); }
 
-/* Narrow boxes: the sidebar goes, the real app's narrow layout keeps the chips, tiles and the bar's core. */
-@container (max-width: 640px) {
-	.am-hero .am { --w: 480 !important; } /* beats the inline width the frame sets */
-	.am-hero .am-win { grid-template-columns: 1fr; height: 600em; }
-	.am-hero .am-side, .am-hero .am-title .nv, .am-hero .am-title .tr > :not(.av), .am-hero .am-bar .rate, .am-hero .am-bar .sh, .am-hero .am-bar .rp, .am-hero .am-bar .clock, .am-hero .am-bar .end > svg, .am-hero .am-bar .vol { display: none; }
-	.am-hero .am-win > .am-main { grid-column: 1; }
-	.am-hero .am-title { grid-template-columns: 28em 1fr 36em; }
-	.am-hero .am-title .tl { padding-left: 4em; }
-	.am-hero .am-title .tr { padding-right: 8em; }
-	.am-hero .am-title .av { margin-right: 0; }
-	.am-hero .am-search kbd { display: none; }
-	.am-hero .am-tiles { grid-template-columns: repeat(2, 1fr); }
-	.am-hero .am-bar { grid-template-columns: 1fr auto 1fr; }
-	.am-hero .am-bar .mid { margin-right: 0; }
-	.am-hero .am-bar .now div { max-width: 78em; }
-}
-@container (max-width: 800px) {
-	.am-lib-crop .am { --w: 820 !important; }
-}
-@container (max-width: 520px) {
-	.am-lib-crop .am { --w: 560 !important; }
-	.am-vid .am { --w: 440 !important; }
-	.am-ses .am { --w: 440 !important; }
-	.am-vid .am-bar .rate, .am-vid .am-bar .sh, .am-vid .am-bar .rp, .am-vid .am-bar .end { display: none; }
-	.am-vid .am-bar .now div { max-width: 78em; }
-	.am-cards { grid-template-columns: 1fr 1fr; }
-	.am-ses { grid-template-columns: 1fr; }
-	.am-ses .back { padding: 16em; }
-	.am-mem { display: none; }
-	.am-exp .queue { display: none; }
-	.am-exp .row { padding-inline: 16em; }
-	.am-exp .stage { width: 100%; }
-	.am-lib-crop .am-table .th, .am-lib-crop .am-table .tr { grid-template-columns: 34em minmax(0, 1fr) minmax(0, 0.7fr) 44em; }
-	.am-lib-crop .am-table .n, .am-lib-crop .am-table .al { display: none; }
-	.am-cards .am-card:nth-child(n + 5) { display: none; }
-}
+/* The pages and states the landing walks through. */
+.am-win.has-panel { grid-template-columns: 195em 1fr 330em; }
+.am-panel { grid-column: 3; grid-row: 2; box-sizing: border-box; min-width: 0; overflow: hidden; padding: 16em 12em; border-left: 1em solid var(--side-line, var(--line)); background: var(--side); display: flex; flex-direction: column; gap: 4em; }
+.am-panel > .am-tabs { align-self: flex-start; margin-bottom: 8em; }
+.am-panel.am-mem { padding: 0; gap: 0; width: 264em; justify-self: end; }
+.am-page { padding: 24em 24em 0; }
+.am-bars { display: flex; flex-direction: column; align-items: flex-start; gap: 8em; margin-bottom: 8em; }
+
+.am-songs .th, .am-songs .tr { grid-template-columns: 24em 34em minmax(0, 1.7fr) minmax(0, 1fr) 56em; }
+.am-songs .tr { position: relative; }
+/* Nine songs of a playlist have to stand above the player bar. */
+.am-plhead ~ .am-songs .tr { height: 44em; }
+.am-songs .tr > b { display: flex; align-items: center; gap: 0.45em; }
+.am-mark { display: grid; font-style: normal; color: var(--soft); }
+.am-mark > * { grid-area: 1 / 1; }
+.am .am-mark svg { width: 1.15em; height: 1.15em; }
+.am-mark.upload .note { opacity: 0; }
+
+.am-plhead { display: flex; align-items: flex-end; gap: 20em; margin-bottom: 20em; }
+.am-plhead > .am-cv { width: 156em; border-radius: 10em; }
+.am-plhead > div { display: flex; flex-direction: column; gap: 6em; }
+.am .am-plhead .h1 { font-size: 30em; }
+.am-plhead .kind { font-size: 13em; }
+.am-plhead .count { font-size: 12em; color: var(--soft); }
+.stack { display: grid; }
+.stack > * { grid-area: 1 / 1; }
+.am-plhead .was { opacity: 0; }
+.am .am-plhead .stack > span { font-size: 1em; }
+.am-plhead .acts { display: flex; gap: 8em; margin-top: 8em; }
+.am .am-btn { display: flex; align-items: center; justify-content: center; gap: calc(8 * var(--u)); white-space: nowrap; }
+.am .am-btn svg { width: calc(14 * var(--u)); height: calc(14 * var(--u)); }
+
+/* A dialog over the dimmed window, under the title bar. */
+.am-over { position: absolute; inset: 36em 0 0; z-index: 5; display: grid; place-items: center; background: rgb(0 0 0 / 0.55); }
+.am-over .am-modal { width: 420em; }
+.am-over .acts { display: flex; justify-content: flex-end; gap: 8em; margin-top: 20em; }
+.am-note { font-size: 13em; line-height: 1.4; color: var(--soft); }
+.am-modal .hdg + .am-note, .am-modal .x + .am-note { display: block; margin-top: calc(8 * var(--u)); }
+.am-field { height: 36em; box-sizing: border-box; display: flex; align-items: center; margin-top: 16em; padding: 0 12em; border-radius: 10em; border: 1em solid var(--line); background: var(--surface); }
+.am-field b { font-size: 14em; font-weight: 400; }
+.am-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12em; margin-top: 18em; }
+.am-toggle > div { display: flex; flex-direction: column; gap: 3em; }
+.am-toggle b { font-size: 14em; }
+.am-toggle span { font-size: 12em; color: var(--soft); }
+.am-toggle em { position: relative; width: 36em; height: 20em; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--ink) 24%, var(--pop)); font-style: normal; flex: none; }
+.am-toggle em i { position: absolute; inset: 0; background: var(--accent); }
+.am-toggle em u { position: absolute; left: 2em; top: 2em; width: 16em; height: 16em; border-radius: 50%; background: var(--on-accent); transform: translateX(100%); }
+.am-tally { margin: 16em 0 0; display: flex; flex-direction: column; gap: 8em; }
+.am-tally > div { display: flex; justify-content: space-between; gap: 12em; }
+.am-tally span, .am-tally b { font-size: 13em; }
+.am-tally span { color: var(--soft); }
+.am-over .am-modal > .am-note { display: block; margin-top: calc(14 * var(--u)); }
+.am-check { display: flex; align-items: center; gap: 10em; margin-top: 16em; }
+.am-check em { display: grid; place-items: center; width: 16em; height: 16em; border-radius: 4em; background: var(--accent); color: var(--on-accent); font-style: normal; flex: none; }
+.am .am-check svg { width: 12em; height: 12em; }
+.am-check span { font-size: 13em; }
+
+.am-menu { position: absolute; z-index: 6; box-sizing: border-box; padding: 6em; border-radius: 14em; border: 1em solid var(--line); background: var(--pop); display: flex; flex-direction: column; gap: 2em; }
+.am-menu > span { display: flex; align-items: center; gap: 9em; height: 34em; padding: 0 8em; border-radius: 8em; white-space: nowrap; }
+.am-menu > span > svg { width: 15em; height: 15em; }
+.am-menu.first > span { font-size: 13em; height: calc(34 * var(--u)); gap: calc(9 * var(--u)); padding: 0 calc(8 * var(--u)); border-radius: calc(8 * var(--u)); }
+.am .am-menu.first svg { width: calc(15 * var(--u)); height: calc(15 * var(--u)); }
+.am-menu.first svg:last-child:not(:first-child) { margin-left: auto; }
+.am-menu .hi, .am-menu .pick { background: color-mix(in srgb, var(--ink) 12%, var(--pop)); }
+.am-menu.sub .am-cv { width: 24em; }
+.am-menu.sub b { font-size: 13em; flex: 1; }
+.am-menu.sub em { font-size: 12em; font-style: normal; color: var(--soft); }
+
+.am-toast { position: absolute; right: 354em; bottom: 92em; z-index: 7; box-sizing: border-box; padding: 11em 14em; border-radius: 10em; border: 1em solid var(--line); background: var(--pop); }
+.am .am-toast { font-size: 13em; white-space: nowrap; right: calc(354 * var(--u)); bottom: calc(92 * var(--u)); padding: calc(11 * var(--u)) calc(14 * var(--u)); border-radius: calc(10 * var(--u)); border-width: var(--u); }
+.am .am-toast.wide { right: calc(288 * var(--u)); }
+
+/* The expanded player: the cover's colour washes the corner, as the app tints it. */
+.am-main.am-play { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 0; background: linear-gradient(135deg, color-mix(in srgb, var(--a) 30%, var(--bg)), var(--bg) 75%); }
+.am-play .col { min-width: 0; }
+.am-play .left { display: flex; flex-direction: column; align-items: center; gap: 18em; padding-top: 22em; }
+.am-switch { position: relative; display: grid; grid-template-columns: 76em 76em; gap: 6em; }
+.am-switch > i { position: absolute; left: 0; top: 0; width: 76em; height: 30em; border-radius: 999px; background: var(--accent); }
+.am-switch > span { position: relative; display: grid; height: 30em; border-radius: 999px; background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.am .am-switch u { grid-area: 1 / 1; display: grid; place-items: center; text-decoration: none; font-size: 13em; font-weight: 500; }
+.am .am-switch u.lit { color: var(--on-accent); }
+.am-switch u.v.lit { opacity: 0; }
+.am-play .is-video .am-switch > i { transform: translateX(calc(82 * var(--u))); }
+.am-play .is-video u.v.lit { opacity: 1; }
+.am-play .is-video u.s.lit { opacity: 0; }
+.am-stage { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); width: 440em; height: 440em; }
+.am-stage > div { grid-area: 1 / 1; overflow: hidden; border-radius: 10em; }
+.am-stage .movie { align-self: center; justify-self: center; width: 520em; height: 293em; opacity: 0; }
+.am .am-stage svg { width: 100%; height: 100%; }
+.am-play .is-video .cover { opacity: 0; }
+.am-play .is-video .movie { opacity: 1; }
+.am-play .cap { display: flex; flex-direction: column; gap: 4em; text-align: center; }
+.am-play .cap b { font-size: 20em; font-weight: 600; }
+.am-play .cap span { font-size: 13em; color: var(--soft); }
+.am-play .right { display: flex; flex-direction: column; padding: 22em 32em 0 16em; overflow: hidden; height: 656em; box-sizing: border-box; }
+.am-head { display: flex; gap: 26em; margin-bottom: 14em; }
+.am-head span { font-size: 14em; font-weight: 600; color: var(--soft); padding-bottom: calc(7 * var(--u)); border-bottom: calc(2 * var(--u)) solid transparent; }
+.am-head span.on { color: var(--ink); border-bottom-color: var(--ink); }
+.am-queue { display: flex; flex-direction: column; gap: 4em; }
+.am-lyrics { position: relative; flex: 1; overflow: hidden; }
+.am-lyrics .roll { padding-top: 16em; transform: translateY(calc(-4 * 66 * var(--u))); }
+.am-lyrics .ln { height: 66em; font-weight: 700; white-space: nowrap; opacity: 0.32; }
+.am .am-lyrics .ln { font-size: 27em; height: calc(66 * var(--u)); }
+.am-lyrics .ln.cur { opacity: 1; }
+.am-lyrics .ln i { display: inline; font-style: normal; white-space: pre; }
+
+/* With the Members panel docked the player has less room. */
+.am-win:has(> .am-mem) { grid-template-columns: 195em 1fr 264em; }
+.am-win:has(> .am-mem) .am-stage { width: 340em; height: 340em; }
+.am-win:has(> .am-mem) .am-stage .movie { width: 370em; height: 208em; }
+
+/* A Session: the joined state of the bar's button, and both transport states on top of each other. */
+.am-bar .play > * { grid-area: 1 / 1; }
+.am-bar .play .p-pause { opacity: 0; }
+.am-bar .clock.stack { display: grid; }
+.am-bar .clock .was { opacity: 0; }
+
+/* The Equalizer page. */
+.am-eq .top { display: flex; align-items: center; justify-content: space-between; }
+.am .am-eq .h1 { font-size: 28em; }
+.am-eq .pick { display: flex; align-items: center; gap: 12em; margin-top: 20em; }
+.am-eq .pick > span:first-child { font-size: 13em; color: var(--soft); }
+.am-eq .graph { height: 280em; margin-top: 16em; border-radius: 10em; background: var(--surface); overflow: hidden; }
+.am .am-eq .graph svg { width: 100%; height: 100%; }
+.am-eq .grid { fill: none; stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.am-eq .curve { transform-origin: 0 120px; }
+.am-eq .curve path { fill: none; stroke: var(--accent); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.am-eq .tone { display: grid; grid-template-columns: 64em 1fr 64em; align-items: center; gap: 16em; margin-top: 28em; }
+.am-eq .tone > span { font-size: 13em; color: var(--soft); }
+.am-eq .tone > div { position: relative; height: 16em; }
+.am-eq .tone u { position: absolute; left: 0; right: 0; top: 5em; height: 6em; border-radius: 3em; background: var(--chip); }
+.am-eq .tone s { position: absolute; inset: 0; transform: translateX(var(--at)); }
+.am-eq .tone i { position: absolute; left: -8em; top: 0; width: 16em; height: 16em; border-radius: 50%; background: var(--accent); }
 
 /* The app sets titles in a regular weight, a touch under Inter's medium. */
 .am-tile b, .am-pick b, .am-pin b, .am-bar .now b { font-weight: 450; }

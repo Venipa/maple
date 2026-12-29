@@ -11,6 +11,7 @@ pub mod equalizer;
 pub mod escape;
 pub mod folders;
 pub mod kugou;
+pub mod ledger;
 pub mod link;
 #[cfg(test)]
 mod live_tests;
@@ -42,7 +43,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use async_trait::async_trait;
 use jiff::fmt::temporal::DateTimeParser;
 
@@ -85,6 +86,16 @@ pub fn is_local_id(id: &str) -> bool {
         || id.starts_with(LOCAL_PLAYLIST_PREFIX)
 }
 
+/// The id of every track, in order. Fails when one has none, as a song the service no longer
+/// has does, since leaving it out in silence would look like it was taken.
+pub(crate) fn track_ids(tracks: &[Track]) -> Result<Vec<String>> {
+    tracks
+        .iter()
+        .map(|track| track.id.clone())
+        .collect::<Option<_>>()
+        .context("a song without an id cannot go into a playlist")
+}
+
 pub fn distinct_covers(tracks: &[Track], wanted: usize) -> Vec<String> {
     let mut covers: Vec<String> = Vec::with_capacity(wanted);
     for cover in tracks.iter().filter_map(|track| track.cover.as_deref()) {
@@ -106,6 +117,20 @@ pub enum MediaKind {
     Artist,
     Playlist,
 }
+
+/// The error `MusicApi::upload_file` fails with when trying again in this run is of no use: the
+/// file is of a kind or size the account does not take, the account said no, or it never listed
+/// the file.
+#[derive(Clone, Copy, Debug)]
+pub struct UploadRefused;
+
+impl std::fmt::Display for UploadRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the account does not take this file")
+    }
+}
+
+impl std::error::Error for UploadRefused {}
 
 /// What `MusicApi::report` tells the provider's server about the current track.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -273,6 +298,42 @@ pub trait MusicApi: Send + Sync {
         anyhow::bail!("this provider cannot change a playlist's cover")
     }
 
+    /// A picture file of the cover the listener gave the playlist, or `None` when it has no such
+    /// cover. Fails when there is one that cannot be read, so a caller about to delete the
+    /// playlist does not take it for none. The file belongs to the provider: read it, never
+    /// change it, and do so before the next call.
+    async fn playlist_cover_file(&self, _playlist_id: &str) -> Result<Option<PathBuf>> {
+        Ok(None)
+    }
+
+    /// Turns uploading the files of an owned playlist on or off. Only a provider whose
+    /// capabilities list `file_uploads` answers.
+    async fn set_playlist_uploads(&self, _playlist_id: &str, _on: bool) -> Result<()> {
+        anyhow::bail!("this provider takes no uploads")
+    }
+
+    /// The files that still have to be uploaded or placed, each with the id of the playlist it is
+    /// in, among them a file whose sound changed since it went up. A file that cannot go is left
+    /// out, and so is one whose upload was refused.
+    async fn waiting_uploads(&self) -> Result<Vec<(String, Track)>> {
+        Ok(Vec::new())
+    }
+
+    /// Uploads the file `track_id` to the account and waits until the account lists it, which can
+    /// take ten minutes. `sent` reads `None` until the first bytes go out and stays at 1 while the
+    /// account works on the file. Dropping the future cancels it at any point, and calling it
+    /// again for the same file is safe: what may have arrived is looked for and not sent again.
+    /// An error that is [`UploadRefused`] is final for this run, any other one is worth a retry.
+    async fn upload_file(&self, _track_id: &str, _sent: Fraction) -> Result<()> {
+        anyhow::bail!("this provider takes no uploads")
+    }
+
+    /// Puts the upload of the file `track_id` into the playlist, where the file stands. Calling
+    /// it again for the same file is safe.
+    async fn place_upload(&self, _playlist_id: &str, _track_id: &str) -> Result<()> {
+        anyhow::bail!("this provider takes no uploads")
+    }
+
     /// Reads one playlist's smart rules and edit bookkeeping. Only a provider whose
     /// capabilities list `smart_playlists` answers.
     async fn smart_playlist(&self, _playlist_id: &str) -> Result<SmartPlaylist> {
@@ -295,23 +356,20 @@ pub trait MusicApi: Send + Sync {
     ) -> Result<SmartPlaylist> {
         anyhow::bail!("this provider has no smart playlists")
     }
-    async fn add_track_to_playlist(&self, playlist_id: &str, track_id: &str) -> Result<()>;
 
-    /// Adds tracks to the end of a playlist in order, and a track named twice goes in twice. A
-    /// provider that takes many at once does it in one write. The default adds them one by one
-    /// and stops at the first that fails, leaving the ones before it in.
-    async fn add_tracks_to_playlist(&self, playlist_id: &str, track_ids: &[String]) -> Result<()> {
-        for track_id in track_ids {
-            self.add_track_to_playlist(playlist_id, track_id).await?;
-        }
-        Ok(())
-    }
-    async fn remove_track_from_playlist(&self, playlist_id: &str, track_id: &str) -> Result<()>;
+    /// Adds tracks to the end of a playlist in order. A provider that keeps second copies takes
+    /// a track named twice in twice, and one that does not leaves the first where it is. A
+    /// failure can leave the first of them in.
+    async fn add_tracks_to_playlist(&self, playlist_id: &str, tracks: &[Track]) -> Result<()>;
+    /// Takes every copy of a track out of a playlist and answers how many that were.
+    async fn remove_track_from_playlist(&self, playlist_id: &str, track_id: &str) -> Result<usize>;
 
     /// Puts the playlist's tracks in the order `wanted`, the tracks `playlist` answers in a new
     /// order. `seen` is the id of every track the listener saw before they moved any, in order,
     /// and a provider whose listing is no longer exactly that refuses, rather than land a track
-    /// somewhere the listener did not drop it. Only a provider whose capabilities list
+    /// somewhere the listener did not drop it. A track without an id is named "" in both, and
+    /// several of those cannot be told apart: they keep their order among themselves, so a caller
+    /// must not offer to move one past another. Only a provider whose capabilities list
     /// `playlist_order` answers.
     async fn reorder_playlist(
         &self,
@@ -329,7 +387,8 @@ pub trait MusicApi: Send + Sync {
         anyhow::bail!("this provider cannot import playlist files")
     }
 
-    /// Writes a playlist to `path` as M3U8, for a provider whose tracks are files.
+    /// Writes the files of a playlist to `path` as M3U8, in its order. Its other tracks have no
+    /// path and are left out.
     async fn export_playlist(&self, _playlist_id: &str, _path: &Path) -> Result<()> {
         anyhow::bail!("this provider cannot export playlist files")
     }
@@ -933,6 +992,9 @@ pub struct Capabilities {
     /// The listener can move tracks within an owned playlist through `reorder_playlist`,
     /// and the provider keeps the new order.
     pub playlist_order: bool,
+    /// The provider can keep the listener's files in the account, through `upload_file`, so a
+    /// playlist can offer to upload its files.
+    pub file_uploads: bool,
     /// Played tracks can be kept in the [`vault`], so playing one again downloads nothing.
     pub keeps: bool,
     /// Tracks can be downloaded. Whether a download then plays with no network is up to the
@@ -971,6 +1033,7 @@ impl Capabilities {
         playlist_covers: false,
         smart_playlists: false,
         playlist_order: false,
+        file_uploads: false,
         keeps: true,
         downloads: true,
         plain_downloads: false,
@@ -990,6 +1053,7 @@ impl Capabilities {
         playlist_covers: false,
         smart_playlists: false,
         playlist_order: false,
+        file_uploads: false,
         keeps: false,
         downloads: false,
         plain_downloads: false,

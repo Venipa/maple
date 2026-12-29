@@ -1,6 +1,6 @@
 use gpui::prelude::*;
 use gpui::{
-    App, ClickEvent, Div, ElementId, Interactivity, SharedString, Stateful, StyleRefinement,
+    App, ClickEvent, Div, ElementId, Hsla, Interactivity, SharedString, Stateful, StyleRefinement,
     Window, div, px, svg,
 };
 
@@ -23,6 +23,8 @@ pub struct Checkbox {
     label: Option<SharedString>,
     /// What a screen reader calls the checkbox in place of its label.
     name: Option<SharedString>,
+    /// The outline of an empty box in place of the muted ink.
+    edge: Option<Hsla>,
     on_click: Option<Click>,
 }
 
@@ -38,6 +40,7 @@ impl Checkbox {
             disabled: false,
             label: None,
             name: None,
+            edge: None,
             on_click: None,
         }
     }
@@ -51,6 +54,12 @@ impl Checkbox {
     /// elsewhere in the row or that has none.
     pub fn name(mut self, name: impl Into<SharedString>) -> Self {
         self.name = Some(name.into());
+        self
+    }
+
+    /// Outlines the empty box in `edge`, for a page with colours of its own.
+    pub fn edge(mut self, edge: Hsla) -> Self {
+        self.edge = Some(edge);
         self
     }
 
@@ -89,6 +98,7 @@ impl RenderOnce for Checkbox {
             disabled,
             label,
             name,
+            edge,
             on_click,
         } = self;
         let theme = *cx.theme();
@@ -98,13 +108,14 @@ impl RenderOnce for Checkbox {
 
         // An empty box outlined in the muted ink, filled in the accent with a check once ticked.
         let clear = theme.primary.opacity(0.);
+        let ink = edge.unwrap_or(theme.muted_foreground);
         let (box_was, box_is) = match checked {
             true => (clear, theme.primary),
             false => (theme.primary, clear),
         };
         let (edge_was, edge_is) = match checked {
-            true => (theme.muted_foreground, theme.primary),
-            false => (theme.primary, theme.muted_foreground),
+            true => (ink, theme.primary),
+            false => (theme.primary, ink),
         };
         let (mark_was, mark_is) = match checked {
             true => (

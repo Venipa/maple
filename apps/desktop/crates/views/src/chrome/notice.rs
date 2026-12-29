@@ -15,6 +15,8 @@ const ICON: Pixels = px(14.);
 const PANEL: Pixels = px(320.);
 /// Where the README says what to install alongside Maple.
 const INSTALL: &str = "https://github.com/Venipa/maple#linux";
+/// The page a version that did not start links to.
+const RELEASES: &str = "https://github.com/Venipa/maple/releases";
 
 type Handler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
@@ -28,6 +30,8 @@ struct Chip {
     detail: Option<SharedString>,
     /// The one filled action, first in the panel's bottom row.
     action: Option<Button>,
+    /// Whether the chip reports something that went wrong, in the danger colour.
+    alarm: bool,
     /// Puts the notice away: Later for an update, Dismiss for a requirement.
     later: Option<(SharedString, Handler)>,
     /// A quieter last button, such as the release notes or Don't show again.
@@ -86,6 +90,7 @@ fn requirement(requirement: Requirement, popovers: &Popovers) -> Chip {
         label,
         title,
         detail: Some(detail),
+        alarm: false,
         action: Some(link(
             SharedString::from(format!("{key}-help")),
             t!("requirement-help"),
@@ -114,8 +119,9 @@ fn requirement(requirement: Requirement, popovers: &Popovers) -> Chip {
     }
 }
 
-/// The update's chip: offered, downloading, ready for a restart, or failed. A build a package
-/// manager keeps up to date offers its release notes instead of installing.
+/// The update's chip: offered, downloading, ready for a restart, failed, or gone back to the
+/// version before. A build a package manager keeps up to date offers its release notes instead of
+/// installing.
 fn update(popovers: &Popovers, cx: &App) -> Option<Chip> {
     let updates = Maple::global(cx).updates.clone();
     let read = updates.read(cx);
@@ -149,6 +155,7 @@ fn update(popovers: &Popovers, cx: &App) -> Option<Chip> {
         title,
         detail,
         action: None,
+        alarm: false,
         later: None,
         extra: Vec::new(),
     };
@@ -184,7 +191,13 @@ fn update(popovers: &Popovers, cx: &App) -> Option<Chip> {
             chip.later = Some(later(updates));
             chip
         }
-        UpdateState::Fetching => chip(None, t!("update-chip-working"), t!("update-working"), None),
+        UpdateState::Fetching { percent } => {
+            let label = match percent {
+                Some(percent) => t!("update-chip-percent", percent = percent),
+                None => t!("update-chip-working"),
+            };
+            chip(None, label, t!("update-working"), None)
+        }
         UpdateState::Ready(release) => {
             let restart = updates.clone();
             let mut chip = chip(
@@ -216,6 +229,37 @@ fn update(popovers: &Popovers, cx: &App) -> Option<Chip> {
             chip.later = Some(later(updates));
             chip
         }
+        UpdateState::WentBack { version } => {
+            let version = version.as_str();
+            let mut chip = chip(
+                Some("icons/circle-alert.svg"),
+                t!("update-chip-failed"),
+                t!("update-went-back", version = version),
+                Some(t!(
+                    "update-went-back-detail",
+                    running = running,
+                    version = version
+                )),
+            );
+            chip.alarm = true;
+            let popovers = popovers.clone();
+            chip.action = Some(
+                Button::new("update-went-back-ok")
+                    .primary()
+                    .small()
+                    .label(t!("common-ok"))
+                    .on_click(move |_, _, cx| {
+                        popovers.close();
+                        updates.update(cx, |updates, cx| updates.dismiss(cx));
+                    }),
+            );
+            chip.extra.push(link(
+                SharedString::from("update-releases"),
+                t!("update-releases"),
+                RELEASES.to_owned(),
+            ));
+            chip
+        }
     })
 }
 
@@ -230,15 +274,20 @@ fn element(chip: Chip, popovers: &Popovers, cx: &App) -> AnyElement {
         title,
         detail,
         action,
+        alarm,
         later,
         extra,
     } = chip;
+    let ink = match alarm {
+        true => theme.danger_foreground,
+        false => theme.foreground,
+    };
     let leading = match icon {
         Some(icon) => gpui::svg()
             .path(icons::path(icon))
             .size(ICON)
             .flex_none()
-            .text_color(theme.foreground)
+            .text_color(ink)
             .into_any_element(),
         None => ui::Spinner::new(SharedString::from(format!("{key}-spinner"))).into_any_element(),
     };
@@ -290,6 +339,7 @@ fn element(chip: Chip, popovers: &Popovers, cx: &App) -> AnyElement {
 
     Picker::plain(key, popovers, label)
         .chip()
+        .alarm(alarm)
         .leading(leading)
         .menu(menu)
         .into_any_element()

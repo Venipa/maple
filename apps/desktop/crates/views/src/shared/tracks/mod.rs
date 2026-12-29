@@ -148,9 +148,10 @@ fn forget(
     cx: &mut App,
 ) {
     if let Some(detail) = playlist {
-        let ids: Vec<String> = tracks.iter().filter_map(|track| track.id.clone()).collect();
-        if !ids.is_empty() {
-            detail.update(cx, |detail, cx| detail.remove_tracks_from_playlist(ids, cx));
+        if tracks.iter().any(|track| track.id.is_some()) {
+            detail.update(cx, |detail, cx| {
+                detail.remove_tracks_from_playlist(tracks.to_vec(), cx)
+            });
         }
         return;
     }
@@ -279,16 +280,6 @@ impl TrackSource {
         self.whence.as_ref().and_then(|whence| whence(cx))
     }
 
-    /// The origin tag a song dragged from this table carries, for a move. A song its playlist
-    /// holds more than once stays a copy, since the provider would take out every copy and the
-    /// Undo would bring back one.
-    fn origin_tag(&self, track: &Track, tracks: Joined<'_, Track>, cx: &App) -> Option<String> {
-        let origin = self.whence(cx)?;
-        let once = origin.whence != state::Whence::Playlist
-            || tracks.iter().filter(|other| other.id == track.id).count() == 1;
-        once.then(|| origin_tag(&origin)).flatten()
-    }
-
     pub(crate) fn table(mut self, table: WeakEntity<TableState<TrackSource>>) -> Self {
         self.table = Some(table);
         self
@@ -308,10 +299,20 @@ impl TrackSource {
         self
     }
 
-    /// Whether the table badges its local tracks, which only a library page that mixes both
-    /// shelves does, see `Reach::marks_local`.
+    /// Whether the table badges its local tracks. A library page does while it mixes both
+    /// shelves, see `Reach::marks_local`, and a playlist page while the playlist is in the
+    /// streaming account or holds a streaming song.
     pub(crate) fn marks_local(&self, cx: &App) -> bool {
-        self.shelved && self.reach.marks_local(self.provider.tracks(cx).mixed())
+        let Some(playlist) = &self.playlist else {
+            return self.shelved && self.reach.marks_local(self.provider.tracks(cx).mixed());
+        };
+        let streaming = |id: &str| !Shelf::of(id).local();
+        let detail = playlist.read(cx);
+        detail.id().is_some_and(streaming)
+            || detail
+                .tracks()
+                .iter()
+                .any(|track| track.id.as_deref().is_some_and(streaming))
     }
 
     /// Whether offline mode keeps a library row of `shelf` to its downloads.
@@ -500,10 +501,10 @@ impl TrackSource {
             color,
             track.explicit.then(|| t!("song-explicit")),
             None,
-            match self.marks_local(cx)
-                && track.id.as_deref().is_some_and(|id| Shelf::of(id).local())
+            match track.id.as_deref().is_some_and(|id| Shelf::of(id).local())
+                && (track.upload.is_some() || self.marks_local(cx))
             {
-                true => Some(cells::local_badge(cell.row)),
+                true => Some(cells::local_badge(cell.row, track.upload.is_some())),
                 false => download_mark(cell, track, cx),
             },
             self.liked_button(cell, track, cx),
@@ -742,10 +743,14 @@ impl TableSource for TrackSource {
         self.provider.is_loading(cx)
     }
 
-    /// Why a track that has to be streamed cannot play while the network is gone, in the words
-    /// of the toast picking it would raise.
+    /// Why a row cannot play: its file is gone, or the track has to be streamed while the network
+    /// is gone, in the words of the toast picking it would raise.
     fn tip(&self, row: usize, cx: &App) -> Option<SharedString> {
         let track = self.provider.tracks(cx).get(row)?;
+        // a scan lists only files that play, so one that does not was not found
+        if !track.playable && track.id.as_deref().is_some_and(|id| Shelf::of(id).local()) {
+            return Some(t!("song-file-missing"));
+        }
         let reason = self.playback.read(cx).unreachable_reason(track, cx)?;
         let mut args = i18n::FluentArgs::new();
         if let Some(provider) = reason.provider() {
@@ -777,9 +782,10 @@ impl TableSource for TrackSource {
     }
 
     fn pin(&self, row: usize, cx: &App) -> Option<Pin> {
-        let tracks = self.provider.tracks(cx);
-        let track = tracks.get(row)?;
-        Some(track.pin()?.origin(self.origin_tag(track, tracks, cx)))
+        let track = self.provider.tracks(cx).get(row)?;
+        // where the song leaves from when the drag moves it
+        let origin = self.whence(cx).as_ref().and_then(origin_tag);
+        Some(track.pin()?.origin(origin))
     }
 
     fn cell(&self, cell: Cell<TrackField>, cx: &mut App) -> AnyElement {
@@ -872,15 +878,15 @@ impl TableSource for TrackSource {
         })
     }
 
-    /// A playlist's rows move when its provider keeps the order, and are refused with a
-    /// message when the playlist is the listener's but the provider keeps none.
+    /// A playlist's rows move when it is the listener's, and are refused with a message when its
+    /// provider sorts it by rules.
     fn row_moves(&self, cx: &App) -> RowMoves {
         let Some(detail) = &self.playlist else {
             return RowMoves::Off;
         };
         match detail.read(cx).reorder(cx) {
             Reorder::On => RowMoves::On,
-            Reorder::Unsupported | Reorder::Ruled => RowMoves::Refused,
+            Reorder::Ruled => RowMoves::Refused,
             Reorder::Off => RowMoves::Off,
         }
     }

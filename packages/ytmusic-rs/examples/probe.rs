@@ -419,7 +419,9 @@ async fn run_suite(api: &YtMusic) {
         results.push(("playlist rename", verdict(rename.as_ref().map(|_| 0))));
         pause().await;
         if let Some(track_id) = &track_id {
-            let add = api.add_playlist_track(&playlist_id, track_id).await;
+            let add = api
+                .add_playlist_tracks(&playlist_id, std::slice::from_ref(track_id))
+                .await;
             results.push(("playlist add track", verdict(add.as_ref().map(|_| 0))));
             pause().await;
             let detail = api.playlist(&playlist_id).await;
@@ -435,7 +437,7 @@ async fn run_suite(api: &YtMusic) {
             pause().await;
             if let Some(set_video_id) = set_video_id {
                 let removed = api
-                    .remove_playlist_track(&playlist_id, track_id, &set_video_id)
+                    .remove_playlist_tracks(&playlist_id, &[(track_id.clone(), set_video_id)])
                     .await;
                 results.push((
                     "playlist remove track",

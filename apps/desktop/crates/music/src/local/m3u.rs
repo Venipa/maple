@@ -2,6 +2,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use anyhow::{Context as _, Result};
 use percent_encoding::percent_decode_str;
 
 use crate::Track;
@@ -25,7 +26,7 @@ pub fn read(bytes: &[u8], folder: &Path) -> Vec<PathBuf> {
 /// `tracks` as an M3U8 playlist to be saved in `folder`. A track inside `folder` is written
 /// relative to it, so the folder can be moved or copied whole with its playlist, and any other
 /// track keeps its full path.
-pub fn write(tracks: &[Track], folder: &Path) -> String {
+fn write(tracks: &[Track], folder: &Path) -> String {
     let mut text = format!("{HEADER}\n");
     for track in tracks {
         let Some(path) = track.id.as_deref().and_then(wire::path_from_track_id) else {
@@ -44,6 +45,13 @@ pub fn write(tracks: &[Track], folder: &Path) -> String {
         ));
     }
     text
+}
+
+/// Writes the files among `tracks` as an M3U8 playlist at `path`.
+pub fn save(tracks: &[Track], path: &Path) -> Result<()> {
+    let folder = path.parent().unwrap_or_else(|| Path::new(""));
+    std::fs::write(path, write(tracks, folder))
+        .with_context(|| format!("cannot write {}", path.display()))
 }
 
 /// The text of a playlist file. An `.m3u8` is UTF-8, with or without a byte order mark, while an

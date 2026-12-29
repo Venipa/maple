@@ -1637,7 +1637,8 @@ impl Render for SearchView {
                     cx,
                 ),
                 HitMenu::Playlist(hit) => {
-                    playlist_menu(playlist_of(&hit, cx), self.playback.clone(), cx)
+                    let playlist = playlist_of(&hit, cx);
+                    playlist_menu(playlist, self.playback.clone(), &self.track_menu, cx)
                 }
                 HitMenu::Artist(hit) => {
                     artist_menu(artist_of(&hit, cx), self.playback.clone(), false, cx)

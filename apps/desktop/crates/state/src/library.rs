@@ -2,10 +2,11 @@ use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::ops::{Deref, DerefMut};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use anyhow::Context as _;
 use gpui::{App, Context, Entity, SharedString, Task};
 use music::{
     Album, Arrival, Catalog, ImportedPlaylist, MusicApi, Page, Pages, Playlist, SavedArtist, Shape,
@@ -32,6 +33,14 @@ const PIN_POLL: Duration = Duration::from_secs(60);
 const REORDER_PAUSE: Duration = Duration::from_millis(1200);
 /// How soon a new order waiting on another playlist change tries again.
 const REORDER_RETRY: Duration = Duration::from_millis(300);
+/// How often a merge or a switch looks for the songs it added before it takes them for lost.
+const LOOKS: usize = 3;
+const LOOK_PAUSE: Duration = Duration::from_secs(2);
+/// How long a header that counts more songs than the list holds gets before it is believed. The
+/// count trails every change by a second or two.
+const RECOUNT_PAUSE: Duration = Duration::from_secs(3);
+/// How many songs YouTube Music takes in one playlist.
+const PLAYLIST_LIMIT: usize = 5_000;
 
 /// Lets a few playlists have their contents or mosaic covers read at a time. A library asks for
 /// all of its playlists at once. Each read holds every track of its playlist until it is cut down,
@@ -275,14 +284,14 @@ struct FavoritesMut<'a> {
 
 /// The rows of one part on their way to a snapshot, shared with the shelf so the write can
 /// happen off the main thread without copying the library.
-enum Kept {
+enum Saving {
     Tracks(Arc<Vec<Track>>),
     Playlists(Arc<Vec<Playlist>>),
     Albums(Arc<Vec<Album>>),
     Artists(Arc<Vec<SavedArtist>>),
 }
 
-impl Kept {
+impl Saving {
     fn listed(ready: &Ready, part: LibraryPart) -> Self {
         match part {
             LibraryPart::Tracks => Self::Tracks(ready.tracks.share()),
@@ -348,7 +357,7 @@ impl Landed {
 /// the provider is asked for only once the change runs.
 #[derive(Clone, Debug)]
 pub enum Addition {
-    Tracks(Vec<String>),
+    Tracks(Vec<Track>),
     Album(String),
 }
 
@@ -356,21 +365,437 @@ impl Addition {
     /// Whether there is nothing to add. An album always counts as something, since its
     /// tracks are not known until it is read.
     pub fn is_empty(&self) -> bool {
-        matches!(self, Self::Tracks(ids) if ids.is_empty())
+        matches!(self, Self::Tracks(tracks) if tracks.is_empty())
     }
 
-    /// The track ids to add, reading an album's tracks from `client` first.
-    async fn resolve(self, client: &Arc<dyn MusicApi>) -> anyhow::Result<Vec<String>> {
-        match self {
-            Self::Tracks(ids) => Ok(ids),
-            Self::Album(id) => Ok(client
-                .album_tracks(&id)
-                .await?
-                .into_iter()
-                .filter_map(|track| track.id)
-                .collect()),
+    /// The tracks to add, reading an album's from its own provider first. A track without an
+    /// id is left out, since the provider no longer has it.
+    async fn resolve(self, clients: &Clients) -> anyhow::Result<Vec<Track>> {
+        let mut tracks = match self {
+            Self::Tracks(tracks) => tracks,
+            Self::Album(id) => clients.of(&id)?.album_tracks(&id).await?,
+        };
+        tracks.retain(|track| track.id.is_some());
+        Ok(tracks)
+    }
+}
+
+/// Whether the playlist can hold the track only once, so adding it again changes nothing. A
+/// playlist that is only in Maple holds every song once, and any playlist holds a file once.
+pub fn holds_once(playlist_id: &str, track_id: &str) -> bool {
+    Shelf::of(playlist_id).local() || Shelf::of(track_id).local()
+}
+
+/// The ids of the tracks that go into the playlist as new rows, when it holds `held` before.
+fn new_rows(tracks: &[Track], playlist_id: &str, held: &HashSet<String>) -> Vec<String> {
+    let mut there = held.clone();
+    tracks
+        .iter()
+        .filter_map(|track| track.id.clone())
+        .filter(|id| there.insert(id.clone()) || !holds_once(playlist_id, id))
+        .collect()
+}
+
+/// The rows a removal took out, for its Undo: each of `rows` as often as `taken` counts it. A
+/// menu names a song once however often the playlist holds it.
+fn rows_taken(rows: &[Track], mut taken: HashMap<String, usize>) -> Vec<Track> {
+    let mut back = Vec::new();
+    let mut take = |track: &Track, all: bool| {
+        let Some(left) = track.id.as_ref().and_then(|id| taken.get_mut(id)) else {
+            return;
+        };
+        let count = match all {
+            true => *left,
+            false => (*left).min(1),
+        };
+        *left -= count;
+        back.extend(std::iter::repeat_n(track.clone(), count));
+    };
+    rows.iter().for_each(|track| take(track, false));
+    rows.iter().for_each(|track| take(track, true));
+    back
+}
+
+/// The clients of both shelves as a playlist change found them, so one change can touch a
+/// playlist or an album of either.
+pub(crate) struct Clients {
+    streaming: Option<Arc<dyn MusicApi>>,
+    local: Option<Arc<dyn MusicApi>>,
+}
+
+impl Clients {
+    /// The client that keeps the playlist or album `id`.
+    pub(crate) fn of(&self, id: &str) -> anyhow::Result<Arc<dyn MusicApi>> {
+        self.on(Shelf::of(id))
+    }
+
+    /// The client of a shelf, for a change that has no id yet.
+    fn on(&self, shelf: Shelf) -> anyhow::Result<Arc<dyn MusicApi>> {
+        match shelf {
+            Shelf::Streaming => self.streaming.clone(),
+            Shelf::Local => self.local.clone(),
+        }
+        .with_context(|| format!("the {shelf:?} shelf has no provider"))
+    }
+
+    /// Adds `tracks` to the end of a playlist. One that is only in Maple shows its songs from
+    /// what was added, so a song known by little more than its id is read whole for it first.
+    async fn add(&self, playlist_id: &str, mut tracks: Vec<Track>) -> anyhow::Result<()> {
+        if Shelf::of(playlist_id).local() {
+            for track in &mut tracks {
+                self.complete(track).await;
+            }
+        }
+        self.of(playlist_id)?
+            .add_tracks_to_playlist(playlist_id, &tracks)
+            .await
+    }
+
+    /// Every row of a playlist, read fresh, and how many more its header counts. Those are songs
+    /// the provider keeps to itself, so whoever is about to delete the playlist must not.
+    async fn whole(&self, id: &str) -> anyhow::Result<(Vec<Track>, usize)> {
+        let client = self.of(id)?;
+        let mut again = true;
+        loop {
+            let detail = client.playlist(id).await?;
+            let (mut tracks, mut next) = (detail.tracks, detail.continuation);
+            while let Some(continuation) = next {
+                let (more, after) = client.playlist_continuation(&continuation).await?;
+                tracks.extend(more);
+                next = after;
+            }
+            let hidden = (detail.playlist.track_count as usize).saturating_sub(tracks.len());
+            if hidden == 0 || !again {
+                return Ok((tracks, hidden));
+            }
+            again = false;
+            tokio::time::sleep(RECOUNT_PAUSE).await;
         }
     }
+
+    /// Reads a playlist until its rows are `complete`, and answers whether they were with the
+    /// rows last seen.
+    async fn look(
+        &self,
+        id: &str,
+        complete: impl Fn(&[Track]) -> bool,
+    ) -> anyhow::Result<(bool, Vec<Track>)> {
+        let mut looks = 1;
+        loop {
+            let (tracks, _) = self.whole(id).await?;
+            let arrived = complete(&tracks);
+            if arrived || looks == LOOKS {
+                return Ok((arrived, tracks));
+            }
+            looks += 1;
+            tokio::time::sleep(LOOK_PAUSE).await;
+        }
+    }
+
+    /// Both playlists of a merge, read whole, with what the merge does to them.
+    async fn weigh(&self, from: &str, into: &str) -> anyhow::Result<Merge> {
+        // asked first, so a playlist out of reach fails before anything is read
+        self.of(into)?;
+        let (songs, hidden) = self.whole(from).await?;
+        let (there, _) = self.whole(into).await?;
+        Ok(Merge::of(songs, hidden, &there, !Shelf::of(into).local()))
+    }
+
+    /// Adds what `into` lacks of `from`. Answers whether every song of `from` was seen in it
+    /// afterwards, which is the only proof `from` can go, and the rows `into` has now.
+    async fn merge(&self, from: &str, into: &str) -> anyhow::Result<(bool, Option<Vec<Track>>)> {
+        let merge = self.weigh(from, into).await?;
+        anyhow::ensure!(
+            !merge.plan.too_many,
+            "the merged playlist would be too long"
+        );
+        if !merge.missing.is_empty()
+            && let Err(error) = self.add(into, merge.missing.clone()).await
+        {
+            log::warn!("library: not every song of a merge went in: {error:#}");
+            return Ok((false, None));
+        }
+        // with a song that cannot arrive there is nothing to wait for
+        let stuck = merge.plan.stuck > 0;
+        match self.look(into, |rows| stuck || merge.arrived(rows)).await {
+            Ok((_, rows)) => {
+                let arrived = merge.arrived(&rows) && self.covered(from, into, &rows).await;
+                Ok((arrived, Some(rows)))
+            }
+            Err(error) => {
+                log::warn!("library: cannot read a merged playlist back: {error:#}");
+                Ok((false, None))
+            }
+        }
+    }
+
+    /// Whether `rows`, what `into` holds, has every song the playlist `from` holds by now. One
+    /// added on the phone while the merge ran would go with `from`.
+    async fn covered(&self, from: &str, into: &str, rows: &[Track]) -> bool {
+        match self.whole(from).await {
+            Ok((songs, hidden)) => {
+                let online = !Shelf::of(into).local();
+                let plan = Merge::of(songs, hidden, rows, online).plan;
+                plan.added == 0 && plan.stuck == 0
+            }
+            Err(error) => {
+                log::warn!("library: cannot read a merged playlist once more: {error:#}");
+                false
+            }
+        }
+    }
+
+    /// Makes a playlist that is kept where `kept` says out of the playlist `id`, and answers it
+    /// with its rows once every song was read back from it in order. When anything fails the new
+    /// playlist goes again and the old one was not touched.
+    async fn copy(
+        &self,
+        id: &str,
+        name: &str,
+        cover: CoverEdit,
+        kept: Kept,
+    ) -> anyhow::Result<(Playlist, Vec<Track>)> {
+        let client = self.on(kept.shelf())?;
+        let (mut rows, hidden) = self.whole(id).await?;
+        anyhow::ensure!(
+            hidden == 0 && rows.iter().all(|track| track.id.is_some()),
+            "the playlist holds songs that cannot be copied"
+        );
+        if !kept.online {
+            // a playlist that is only in Maple holds every song once
+            once(&mut rows);
+        }
+        let picture = match cover {
+            CoverEdit::Replace(path) => Some(path),
+            CoverEdit::Remove => None,
+            CoverEdit::Keep => {
+                let kept = self.of(id)?.playlist_cover_file(id).await;
+                kept.context(CoverStays)?
+            }
+        };
+        let picture = match picture {
+            Some(path) => Some(read_picture(&path).await.context(CoverStays)?),
+            None => None,
+        };
+
+        let to = client.create_playlist(name).await?;
+        let filled = async {
+            if !rows.is_empty() {
+                self.add(&to, rows.clone()).await?;
+            }
+            if let Some(picture) = &picture {
+                let taken = client.set_playlist_cover(&to, Some(picture)).await;
+                taken.context(CoverStays)?;
+            }
+            if kept.uploads {
+                client.set_playlist_uploads(&to, true).await?;
+            }
+            let (arrived, rows) = self.look(&to, |shown| same_songs(shown, &rows)).await?;
+            anyhow::ensure!(arrived, "not every song arrived in its order");
+            // a song added on the phone meanwhile would go with the old playlist
+            let (mut now, hidden) = self.whole(id).await?;
+            if !kept.online {
+                once(&mut now);
+            }
+            anyhow::ensure!(
+                hidden == 0 && same_songs(&now, &rows),
+                "the playlist changed while it was copied"
+            );
+            let playlist = client.playlist(&to).await?.playlist;
+            anyhow::Ok((
+                Playlist {
+                    track_count: rows.len() as u32,
+                    ..playlist
+                },
+                rows,
+            ))
+        }
+        .await;
+        if filled.is_err()
+            && let Err(error) = client.delete_playlist(&to).await
+        {
+            log::warn!("library: cannot delete an unfinished copy of a playlist: {error:#}");
+        }
+        filled
+    }
+
+    /// Reads the rest of a streaming song dragged onto the sidebar, which carries only its id,
+    /// name and cover. It stays as it is when it cannot be read.
+    async fn complete(&self, track: &mut Track) {
+        let Some(id) = track.id.clone().filter(|id| {
+            !Shelf::of(id).local() && track.artists.is_empty() && track.duration.is_zero()
+        }) else {
+            return;
+        };
+        let Ok(client) = self.of(&id) else {
+            return;
+        };
+        let read = match client.track(&id).await {
+            Ok(read) => Some(read),
+            // the song page is asked without the account, so it knows none of its uploads
+            Err(error) => {
+                log::debug!("library: cannot read a song, looking at the uploads: {error:#}");
+                client.uploaded_tracks().await.ok().and_then(|uploads| {
+                    uploads
+                        .into_iter()
+                        .find(|upload| upload.id.as_deref() == Some(id.as_str()))
+                })
+            }
+        };
+        match read {
+            Some(read) => {
+                *track = Track {
+                    id: Some(id),
+                    cover: read.cover.clone().or_else(|| track.cover.take()),
+                    ..read
+                }
+            }
+            None => log::warn!("library: a song goes into a playlist without its details"),
+        }
+    }
+}
+
+/// Where a playlist is kept, as the switches of the playlist dialog say it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Kept {
+    /// In the streaming account rather than only in Maple.
+    pub online: bool,
+    /// Its files are uploaded to that account too.
+    pub uploads: bool,
+}
+
+impl Kept {
+    /// How `playlist` is kept now.
+    pub fn of(playlist: &Playlist) -> Self {
+        Self {
+            online: !Shelf::of(&playlist.id).local(),
+            uploads: playlist.uploads,
+        }
+    }
+
+    fn shelf(self) -> Shelf {
+        match self.online {
+            true => Shelf::Streaming,
+            false => Shelf::Local,
+        }
+    }
+}
+
+/// What merging one playlist into another would do, counted before anything changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MergePlan {
+    /// The different songs the other playlist lacks.
+    pub added: usize,
+    /// The rest, which it holds already.
+    pub skipped: usize,
+    /// How many songs it holds afterwards.
+    pub after: usize,
+    /// The songs that cannot arrive, so the merged playlist has to stay.
+    pub stuck: usize,
+    /// The other playlist would hold more than its provider allows.
+    pub too_many: bool,
+}
+
+/// A merge as counted from both playlists: what goes in, and what has to be there afterwards.
+struct Merge {
+    /// The songs of the merged playlist, every row of them.
+    songs: Vec<Track>,
+    missing: Vec<Track>,
+    plan: MergePlan,
+}
+
+impl Merge {
+    /// Counts merging `songs` into a playlist that holds `there` and is `online` or only in
+    /// Maple. `hidden` songs of the merged playlist were counted but not listed.
+    fn of(songs: Vec<Track>, hidden: usize, there: &[Track], online: bool) -> Self {
+        let streaming = |id: &str| !Shelf::of(id).local();
+        let mut held: HashSet<&str> = there
+            .iter()
+            .filter_map(|track| track.id.as_deref())
+            .collect();
+        let mut missing = Vec::new();
+        let mut dead = 0;
+        for track in &songs {
+            let Some(id) = track.id.as_deref() else {
+                dead += 1;
+                continue;
+            };
+            if !held.insert(id) {
+                continue;
+            }
+            // YouTube takes no song it no longer plays, and one among the rest stops them all
+            match online && !track.playable && streaming(id) {
+                true => dead += 1,
+                false => missing.push(track.clone()),
+            }
+        }
+        let on_youtube = there
+            .iter()
+            .chain(&missing)
+            .filter(|track| track.upload.is_some() || track.id.as_deref().is_none_or(streaming))
+            .count();
+        let plan = MergePlan {
+            added: missing.len(),
+            skipped: songs.len() - missing.len() - dead,
+            after: there.len() + missing.len(),
+            stuck: dead + hidden,
+            too_many: online && on_youtube > PLAYLIST_LIMIT,
+        };
+        Self {
+            songs,
+            missing,
+            plan,
+        }
+    }
+
+    /// Whether the other playlist, read again as `rows`, holds every song of the merged one and
+    /// lost none of its own. A song that could not even be named keeps this from ever being so.
+    fn arrived(&self, rows: &[Track]) -> bool {
+        let there: HashSet<&str> = rows
+            .iter()
+            .filter_map(|track| track.id.as_deref())
+            .collect();
+        self.plan.stuck == 0
+            && rows.len() >= self.plan.after
+            && self
+                .songs
+                .iter()
+                .all(|track| track.id.as_deref().is_some_and(|id| there.contains(id)))
+    }
+}
+
+/// Leaves the first copy of every song.
+fn once(rows: &mut Vec<Track>) {
+    let mut seen = HashSet::new();
+    rows.retain(|track| seen.insert(track.id.clone()));
+}
+
+/// Whether two playlists list the same songs in the same order.
+fn same_songs(shown: &[Track], wanted: &[Track]) -> bool {
+    shown.len() == wanted.len()
+        && shown
+            .iter()
+            .zip(wanted)
+            .all(|(shown, wanted)| shown.id.is_some() && shown.id == wanted.id)
+}
+
+/// Marks a copy of a playlist that failed over its cover. YouTube takes none from an account
+/// without a verified phone number, and the old playlist must not go while it holds the picture.
+#[derive(Debug)]
+struct CoverStays;
+
+impl std::fmt::Display for CoverStays {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the cover cannot be taken along")
+    }
+}
+
+/// The bytes of a cover the listener picked.
+async fn read_picture(path: &Path) -> anyhow::Result<Vec<u8>> {
+    tokio::fs::read(path).await.map_err(|error| {
+        anyhow::Error::new(music::cover::Unusable::Unopenable)
+            .context(format!("cannot read {}: {error}", path.display()))
+    })
 }
 
 /// Where a track moved into a playlist is taken out of once the playlist has it.
@@ -380,12 +805,22 @@ pub enum Leaving {
     Playlist(String),
 }
 
-/// What a move took its track out of, kept for the Undo. A favorite keeps the whole track,
-/// since favoriting it again needs it.
+/// What a move took its track out of, kept for the Undo. A favorite keeps the track as the
+/// favorites listed it, since favoriting it again needs it whole.
 #[derive(Clone)]
 enum Left {
     Liked(Box<Track>),
-    Playlist(String),
+    /// The playlist and how many copies of the track came out of it.
+    Playlist(String, usize),
+}
+
+impl Left {
+    fn shelf(&self) -> Shelf {
+        match self {
+            Self::Liked(_) => Shelf::Streaming,
+            Self::Playlist(id, _) => Shelf::of(id),
+        }
+    }
 }
 
 /// What the rules editor works on: the provider's smart view of the playlist it opened, or
@@ -406,8 +841,9 @@ struct PlaylistMutation {
     done: Option<&'static str>,
     name: Option<String>,
     target: Option<Target>,
-    /// The playlists whose cached pages the change makes stale. All of them sit on `shelf`.
+    /// The playlists whose cached pages the change makes stale.
     invalidated: Vec<String>,
+    /// The shelf the change cannot do without. No provider on it turns the change away.
     shelf: Shelf,
 }
 
@@ -545,7 +981,7 @@ struct Raised {
 /// The toast a playlist's last row removals showed, and the tracks its Undo adds back.
 struct RowsRaised {
     toast: usize,
-    tracks: Vec<String>,
+    tracks: Vec<Track>,
 }
 
 /// Puts one part onto the shelf whole: its rows, then the word that it is complete.
@@ -1097,6 +1533,12 @@ pub enum LibraryEvent {
     PlaylistGone(String),
     /// A playlist an Undo brought back into the library after `PlaylistGone` took it out.
     PlaylistBack(String),
+    /// A playlist went to the other shelf and has a new id there, so whoever keeps the old one
+    /// takes the new one.
+    PlaylistMoved {
+        from: String,
+        to: String,
+    },
     TrackAdded {
         playlist: String,
     },
@@ -1285,6 +1727,8 @@ pub struct Library {
     reorder_timer: Option<Task<()>>,
     /// The playlist whose new order is being written now.
     writing_order: Option<String>,
+    /// The toast that spins while a merge or a switch runs.
+    working: Option<usize>,
 }
 
 impl Library {
@@ -1310,6 +1754,7 @@ impl Library {
                     return;
                 }
                 this.playlist_task = None;
+                this.close_working(cx);
                 this.relisting = None;
                 this.forget_reorders(cx);
                 this.pending.clear();
@@ -1340,10 +1785,12 @@ impl Library {
                 this.pin_task = None;
                 this.pin_targets_task = None;
                 this.pin_targets = None;
-                this.contents.clear();
-                this.reading.clear();
+                // playlists that are only in Maple stay, so what they hold stays known
+                this.contents.retain(|id, _| Shelf::of(id).local());
+                this.reading.retain(|id, _| Shelf::of(id).local());
                 this.mosaics.clear();
                 this.playlist_task = None;
+                this.close_working(cx);
                 this.relisting = None;
                 this.forget_reorders(cx);
                 this.pending.clear();
@@ -1358,14 +1805,8 @@ impl Library {
             SessionEvent::LocalChanged => {
                 this.epochs[Shelf::Local.slot()] += 1;
                 this.hidden_local_tracks.clear();
-                match session.read(cx).client_of(Shelf::Local) {
-                    Some(_) => this.load(Shelf::Local, cx),
-                    None => {
-                        this.held_mut(Shelf::Local)
-                            .clear(Shape::Catalog(Catalog::Fixed));
-                        cx.notify();
-                    }
-                }
+                this.drop_listings_with_files(cx);
+                this.load(Shelf::Local, cx);
             }
         })
         .detach();
@@ -1414,6 +1855,7 @@ impl Library {
             reorders: HashMap::new(),
             reorder_timer: None,
             writing_order: None,
+            working: None,
         };
         library.held_mut(Shelf::Streaming).state = LibraryState::Loading;
         library.prime(Shelf::Streaming, cx);
@@ -1549,18 +1991,18 @@ impl Library {
                 if ready.problems.iter().any(|problem| problem.part == part) {
                     return;
                 }
-                Kept::listed(ready, part)
+                Saving::listed(ready, part)
             }
-            Kind::Starred => Kept::starred(&held.starred, part),
+            Kind::Starred => Saving::starred(&held.starred, part),
         };
 
         let snapshots = self.snapshots.clone();
         let shape = held.shape;
         drop(self.io.spawn_blocking(move || match rows {
-            Kept::Tracks(rows) => snapshots.keep(provider, kind, part, shape, &rows),
-            Kept::Playlists(rows) => snapshots.keep(provider, kind, part, shape, &rows),
-            Kept::Albums(rows) => snapshots.keep(provider, kind, part, shape, &rows),
-            Kept::Artists(rows) => snapshots.keep(provider, kind, part, shape, &rows),
+            Saving::Tracks(rows) => snapshots.keep(provider, kind, part, shape, &rows),
+            Saving::Playlists(rows) => snapshots.keep(provider, kind, part, shape, &rows),
+            Saving::Albums(rows) => snapshots.keep(provider, kind, part, shape, &rows),
+            Saving::Artists(rows) => snapshots.keep(provider, kind, part, shape, &rows),
         }));
     }
 
@@ -1792,31 +2234,52 @@ impl Library {
             .update(cx, |session, cx| session.rescan_local(thorough, cx));
     }
 
+    /// Takes deleted files out of everything on show, the playlists of both shelves included. A
+    /// playlist can hold a file no folder of the library covers.
     pub fn hide_local_tracks(&mut self, ids: &[String], cx: &mut Context<Self>) {
         if ids.is_empty() {
             return;
         }
-        let removed: bool = {
-            let held = self.held_mut(Shelf::Local);
-            let mut removed = false;
-            if let Some(ready) = held.ready_mut() {
-                let before = ready.tracks.len();
-                ready
-                    .tracks
-                    .retain(|track| !track.id.as_ref().is_some_and(|id| ids.contains(id)));
-                removed |= ready.tracks.len() != before;
+        let gone = |track: &Track| track.id.as_ref().is_some_and(|id| ids.contains(id));
+        let held = self.held_mut(Shelf::Local);
+        if let Some(ready) = held.ready_mut() {
+            ready.tracks.retain(|track| !gone(track));
+        }
+        held.starred.dates.take();
+        held.starred.tracks.retain(|track| !gone(track));
+
+        self.drop_listings_with_files(cx);
+        let shorter: Vec<(String, u32)> = self
+            .contents
+            .iter_mut()
+            .filter_map(|(playlist, held)| {
+                let gone = ids.iter().filter(|id| held.remove(*id)).count() as u32;
+                (gone > 0).then(|| (playlist.clone(), gone))
+            })
+            .collect();
+        for (playlist, gone) in shorter {
+            self.amend_playlist_quietly(&playlist, |playlist| {
+                playlist.track_count = playlist.track_count.saturating_sub(gone)
+            });
+        }
+        self.hidden_local_tracks.extend(ids.iter().cloned());
+        cx.emit(LibraryEvent::TracksHidden(ids.to_vec()));
+        cx.notify();
+    }
+
+    /// Forgets the kept pages of the streaming playlists that hold files, whose rows change with
+    /// the disk. The pages of local playlists go with each scan already.
+    fn drop_listings_with_files(&self, cx: &App) {
+        let session = self.session.read(cx);
+        for id in self.contents.keys() {
+            if Shelf::of(id).local() || self.holds_any(id, Shelf::Local) != Some(true) {
+                continue;
             }
-            held.starred.dates.take();
-            let before = held.starred.tracks.len();
-            held.starred
-                .tracks
-                .retain(|track| !track.id.as_ref().is_some_and(|id| ids.contains(id)));
-            removed || held.starred.tracks.len() != before
-        };
-        if removed {
-            self.hidden_local_tracks.extend(ids.iter().cloned());
-            cx.emit(LibraryEvent::TracksHidden(ids.to_vec()));
-            cx.notify();
+            if let Some(catalog) = session.catalog(id) {
+                let id = id.clone();
+                self.io
+                    .spawn(async move { catalog.invalidate_playlist(&id).await });
+            }
         }
     }
 
@@ -1992,29 +2455,42 @@ impl Library {
         }
     }
 
-    /// Creates a playlist called `name` and fills it with `addition`, which may be empty.
+    /// Creates a playlist called `name` where `kept` says and fills it with `addition`, which
+    /// may be empty.
     pub fn create_playlist(
         &mut self,
         name: String,
         addition: Addition,
-        shelf: Shelf,
+        kept: Kept,
         cx: &mut Context<Self>,
     ) {
         self.mutate_playlist(
             PlaylistMutation {
                 action: "create playlist",
-                done: Some("toast-playlist-created"),
+                done: None,
                 name: None,
                 target: None,
                 invalidated: Vec::new(),
-                shelf,
+                shelf: kept.shelf(),
             },
-            move |client| async move {
-                let tracks = addition.resolve(&client).await?;
+            move |clients| async move {
+                let tracks = addition.resolve(&clients).await?;
+                let client = clients.on(kept.shelf())?;
                 let id = client.create_playlist(&name).await?;
-                client.add_tracks_to_playlist(&id, &tracks).await?;
-                let fetched = client.playlist(&id).await.map(|detail| detail.playlist);
-                Ok(fetched.unwrap_or_else(|error| {
+                let filled = async {
+                    clients.add(&id, tracks).await?;
+                    match kept.uploads {
+                        true => client.set_playlist_uploads(&id, true).await,
+                        false => Ok(()),
+                    }
+                }
+                .await;
+                let fetched = client.playlist(&id).await.map(|detail| Playlist {
+                    // the provider's count can trail the songs it just took
+                    track_count: detail.playlist.track_count.max(detail.tracks.len() as u32),
+                    ..detail.playlist
+                });
+                let playlist = fetched.unwrap_or_else(|error| {
                     log::warn!("library: a new playlist is not readable yet: {error:#}");
                     Playlist {
                         id,
@@ -2022,9 +2498,24 @@ impl Library {
                         owned: true,
                         ..Default::default()
                     }
-                }))
+                });
+                Ok((playlist, filled))
             },
-            Self::insert_playlist,
+            // the playlist is there even when some of its songs did not go in
+            move |this, (playlist, filled), cx| {
+                let id = playlist.id.clone();
+                this.insert_playlist(playlist, cx);
+                if kept.uploads {
+                    cx.emit(LibraryEvent::PlaylistChanged(id));
+                }
+                match filled {
+                    Ok(()) => Toasts::show(Outcome::Done, "toast-playlist-created", cx),
+                    Err(error) => {
+                        log::warn!("library: cannot fill a new playlist: {error:#}");
+                        Toasts::show(Outcome::Failed, "toast-playlist-failed", cx);
+                    }
+                }
+            },
             cx,
         );
     }
@@ -2092,7 +2583,8 @@ impl Library {
                 invalidated: Vec::new(),
                 shelf,
             },
-            move |client| async move {
+            move |clients| async move {
+                let client = clients.on(shelf)?;
                 let id = client.create_smart_playlist(&name, &rules).await?;
                 let fetched = client.smart_playlist(&id).await;
                 Ok(fetched.unwrap_or_else(|error| {
@@ -2164,7 +2656,7 @@ impl Library {
                 invalidated: vec![id.clone()],
                 shelf: Shelf::of(&id),
             },
-            move |client| async move { client.update_smart_playlist(&id, update).await },
+            move |clients| async move { clients.of(&id)?.update_smart_playlist(&id, update).await },
             move |this, result, cx| match result {
                 Ok(saved) => {
                     let name = saved.name.clone();
@@ -2209,7 +2701,7 @@ impl Library {
                 invalidated: Vec::new(),
                 shelf: Shelf::Local,
             },
-            move |client| async move { client.import_playlist(&path).await },
+            move |clients| async move { clients.on(Shelf::Local)?.import_playlist(&path).await },
             |this, imported, cx| {
                 let ImportedPlaylist {
                     playlist,
@@ -2238,7 +2730,7 @@ impl Library {
         );
     }
 
-    /// Writes a local playlist to `path` as M3U8.
+    /// Writes the files of a playlist to `path` as M3U8, in the playlist's order.
     pub fn export_playlist(&mut self, id: String, path: PathBuf, cx: &mut Context<Self>) {
         self.mutate_playlist(
             PlaylistMutation {
@@ -2249,7 +2741,7 @@ impl Library {
                 invalidated: Vec::new(),
                 shelf: Shelf::of(&id),
             },
-            move |client| async move { client.export_playlist(&id, &path).await },
+            move |clients| async move { clients.of(&id)?.export_playlist(&id, &path).await },
             |_, (), _| {},
             cx,
         );
@@ -2266,7 +2758,7 @@ impl Library {
                 shelf: Shelf::of(&id),
                 invalidated: vec![id.clone()],
             },
-            move |client| async move { client.rename_playlist(&id, &name).await },
+            move |clients| async move { clients.of(&id)?.rename_playlist(&id, &name).await },
             move |this, _, cx| {
                 let (id, name) = renamed;
                 this.amend_playlist(&id, |playlist| playlist.name = name, cx);
@@ -2286,7 +2778,7 @@ impl Library {
                 shelf: Shelf::of(&id),
                 invalidated: vec![id.clone()],
             },
-            move |client| async move { client.set_playlist_public(&id, public).await },
+            move |clients| async move { clients.of(&id)?.set_playlist_public(&id, public).await },
             move |this, _, cx| {
                 this.amend_playlist(&changed, |playlist| playlist.public = public, cx);
             },
@@ -2294,32 +2786,41 @@ impl Library {
         );
     }
 
-    /// Saves what the edit dialog changed about a playlist: a new name, a new cover or both, in
-    /// one write. The playlist then shows the cover the provider reports, or the picked file
-    /// while the provider still reports the old one.
+    /// Saves what the edit dialog changed about a playlist in one change: its name, its cover, and
+    /// where it is kept. The playlist then shows the cover the provider reports, or the picked
+    /// file while the provider still reports the old one.
     pub fn edit_playlist(
         &mut self,
         id: String,
         name: Option<String>,
         cover: CoverEdit,
+        kept: Kept,
         cx: &mut Context<Self>,
     ) {
-        let picture = match cover {
-            CoverEdit::Keep => {
-                if let Some(name) = name {
-                    self.rename_playlist(id, name, cx);
-                }
-                return;
+        let present = self.playlist(&id).cloned();
+        let now = present.as_ref().map_or(kept, Kept::of);
+        if let Some(playlist) = present.clone()
+            && now.online != kept.online
+        {
+            self.switch_playlist(playlist, name, cover, kept, cx);
+            return;
+        }
+        let uploads = (now.uploads != kept.uploads).then_some(kept.uploads);
+        let recover = cover != CoverEdit::Keep;
+        if !recover && uploads.is_none() {
+            if let Some(name) = name {
+                self.rename_playlist(id, name, cx);
             }
+            return;
+        }
+        let picture = match cover {
             CoverEdit::Replace(path) => Some(path),
-            CoverEdit::Remove => None,
+            CoverEdit::Keep | CoverEdit::Remove => None,
         };
-        let before = self
-            .playlist(&id)
-            .and_then(|playlist| playlist.cover.clone());
+        let before = present.and_then(|playlist| playlist.cover);
         let changed = id.clone();
         let renamed = name.clone();
-        let done = match (name.is_some(), picture.is_some()) {
+        let done = match (name.is_some() || uploads.is_some(), picture.is_some()) {
             (true, _) => "toast-playlist-updated",
             (false, true) => "toast-playlist-cover-changed",
             (false, false) => "toast-playlist-cover-removed",
@@ -2333,17 +2834,23 @@ impl Library {
                 shelf: Shelf::of(&id),
                 invalidated: vec![id.clone()],
             },
-            move |client| async move {
-                let image = match &picture {
-                    Some(path) => Some(tokio::fs::read(path).await.map_err(|error| {
-                        anyhow::Error::new(music::cover::Unusable::Unopenable)
-                            .context(format!("cannot read {}: {error}", path.display()))
-                    })?),
-                    None => None,
-                };
-                client.set_playlist_cover(&id, image.as_deref()).await?;
+            move |clients| async move {
+                let client = clients.of(&id)?;
+                if recover {
+                    let image = match &picture {
+                        Some(path) => Some(read_picture(path).await?),
+                        None => None,
+                    };
+                    client.set_playlist_cover(&id, image.as_deref()).await?;
+                }
                 if let Some(name) = &name {
                     client.rename_playlist(&id, name).await?;
+                }
+                if let Some(on) = uploads {
+                    client.set_playlist_uploads(&id, on).await?;
+                }
+                if !recover {
+                    return Ok(before);
                 }
                 let reported = match client.playlist(&id).await {
                     Ok(detail) => detail.playlist.cover,
@@ -2365,6 +2872,7 @@ impl Library {
                     &changed,
                     |playlist| {
                         playlist.cover = cover;
+                        playlist.uploads = kept.uploads;
                         if let Some(name) = renamed {
                             playlist.name = name;
                         }
@@ -2380,18 +2888,14 @@ impl Library {
         );
     }
 
-    pub fn add_to_playlist(
-        &mut self,
-        playlist_id: String,
-        track_id: String,
-        cx: &mut Context<Self>,
-    ) {
-        self.add_tracks_to_playlist(playlist_id, Addition::Tracks(vec![track_id]), cx);
+    pub fn add_to_playlist(&mut self, playlist_id: String, track: Track, cx: &mut Context<Self>) {
+        self.add_tracks_to_playlist(playlist_id, Addition::Tracks(vec![track]), cx);
     }
 
     /// Adds `addition` to a playlist. An album leaves out the tracks the playlist is known to
     /// hold already, so adding it a second time adds only what it was missing. Named tracks
-    /// always go in, since adding one again is how a listener asks for a second copy.
+    /// always go in, since adding one again is how a listener asks for a second copy, which a
+    /// playlist that is only in Maple and any file do without.
     pub fn add_tracks_to_playlist(
         &mut self,
         playlist_id: String,
@@ -2409,10 +2913,8 @@ impl Library {
             return;
         }
         let added = playlist_id.clone();
-        let known = match addition {
-            Addition::Album(_) => self.contents.get(&playlist_id).cloned().unwrap_or_default(),
-            Addition::Tracks(_) => HashSet::new(),
-        };
+        let album = matches!(addition, Addition::Album(_));
+        let held = self.contents.get(&playlist_id).cloned().unwrap_or_default();
         let name = self
             .playlist(&playlist_id)
             .map(|playlist| playlist.name.clone());
@@ -2426,13 +2928,14 @@ impl Library {
                 shelf: Shelf::of(&playlist_id),
                 invalidated: vec![playlist_id.clone()],
             },
-            move |client| async move {
-                let mut track_ids = addition.resolve(&client).await?;
-                track_ids.retain(|id| !known.contains(id));
-                client
-                    .add_tracks_to_playlist(&playlist_id, &track_ids)
-                    .await?;
-                Ok(track_ids)
+            move |clients| async move {
+                let mut tracks = addition.resolve(&clients).await?;
+                if album {
+                    tracks.retain(|track| !track.id.as_ref().is_some_and(|id| held.contains(id)));
+                }
+                let added = new_rows(&tracks, &playlist_id, &held);
+                clients.add(&playlist_id, tracks).await?;
+                Ok(added)
             },
             move |this, track_ids, cx| this.note_added(&added, track_ids, cx),
             cx,
@@ -2444,20 +2947,29 @@ impl Library {
     pub fn move_to_playlist(
         &mut self,
         playlist_id: String,
-        track_id: String,
+        track: Track,
         leaving: Leaving,
         cx: &mut Context<Self>,
     ) {
+        let Some(track_id) = track.id.clone() else {
+            return;
+        };
         // The provider takes out every copy, so an Undo must not touch a track already there.
         let held = self.holds(&playlist_id, &track_id) == Some(true);
+        let added = new_rows(
+            std::slice::from_ref(&track),
+            &playlist_id,
+            &self.contents.get(&playlist_id).cloned().unwrap_or_default(),
+        );
         let (origin, liked) = match leaving {
             Leaving::Playlist(origin) => (Some(origin), None),
             Leaving::Liked => (None, self.favorite(&track_id)),
         };
         let mut invalidated = vec![playlist_id.clone()];
         invalidated.extend(origin.clone());
-        let (target, track, from, unlike) = (
+        let (target, moved, id, from, unlike) = (
             playlist_id.clone(),
+            track.clone(),
             track_id.clone(),
             origin.clone(),
             liked.is_some(),
@@ -2471,33 +2983,37 @@ impl Library {
                 shelf: Shelf::of(&playlist_id),
                 invalidated,
             },
-            move |client| async move {
-                client
-                    .add_tracks_to_playlist(&target, std::slice::from_ref(&track))
-                    .await?;
-                if let Some(from) = &from {
-                    client.remove_track_from_playlist(from, &track).await?;
-                }
+            move |clients| async move {
+                clients.add(&target, vec![moved]).await?;
+                let taken = match &from {
+                    Some(from) => {
+                        clients
+                            .of(from)?
+                            .remove_track_from_playlist(from, &id)
+                            .await?
+                    }
+                    None => 0,
+                };
                 if unlike {
-                    client.set_track_saved(&track, false).await?;
+                    clients.of(&id)?.set_track_saved(&id, false).await?;
                 }
-                Ok(())
+                Ok(taken)
             },
-            move |this, (), cx| {
-                this.note_added(&playlist_id, vec![track_id.clone()], cx);
+            move |this, taken, cx| {
+                this.note_added(&playlist_id, added, cx);
                 let left = match (origin, liked) {
                     (Some(origin), _) => {
-                        this.note_removed(&origin, vec![track_id.clone()], 1, cx);
-                        Some(Left::Playlist(origin))
+                        this.note_removed(&origin, vec![track_id], taken as u32, cx);
+                        Some(Left::Playlist(origin, taken))
                     }
-                    (None, Some(track)) => {
-                        this.set_saved(track.clone(), false);
+                    (None, Some(liked)) => {
+                        this.set_saved(liked.clone(), false);
                         cx.notify();
-                        Some(Left::Liked(Box::new(track)))
+                        Some(Left::Liked(Box::new(liked)))
                     }
                     (None, None) => None,
                 };
-                this.raise_move(playlist_id, track_id, left, held, cx);
+                this.raise_move(playlist_id, track, left, held, cx);
             },
             cx,
         );
@@ -2525,7 +3041,7 @@ impl Library {
     fn raise_move(
         &mut self,
         playlist_id: String,
-        track_id: String,
+        track: Track,
         left: Option<Left>,
         held: bool,
         cx: &mut Context<Self>,
@@ -2542,17 +3058,20 @@ impl Library {
             return;
         };
         let library = cx.weak_entity();
-        let epoch = self.epochs[Shelf::of(&playlist_id).slot()];
+        // the two ends can be on different shelves, and neither may have changed hands since
+        let epochs = move |this: &Self, playlist_id: &str, left: &Left| {
+            [Shelf::of(playlist_id), left.shelf()].map(|shelf| this.epochs[shelf.slot()])
+        };
+        let made = epochs(self, &playlist_id, &left);
         let toast = Toast::new(Outcome::Done, "toast-track-moved")
             .name(name)
             .target(target)
             .undo(move |cx| {
-                let (playlist_id, track_id, left) =
-                    (playlist_id.clone(), track_id.clone(), left.clone());
+                let (playlist_id, track, left) = (playlist_id.clone(), track.clone(), left.clone());
                 library
                     .update(cx, |this, cx| {
-                        if this.epochs[Shelf::of(&playlist_id).slot()] == epoch {
-                            this.unmove(playlist_id, track_id, left, held, cx);
+                        if epochs(this, &playlist_id, &left) == made {
+                            this.unmove(playlist_id, track, left, held, cx);
                         }
                     })
                     .ok();
@@ -2565,24 +3084,27 @@ impl Library {
     fn unmove(
         &mut self,
         playlist_id: String,
-        track_id: String,
+        track: Track,
         left: Left,
         held: bool,
         cx: &mut Context<Self>,
     ) {
-        let (origin, liked) = match left {
-            Left::Playlist(origin) => {
+        let Some(track_id) = track.id.clone() else {
+            return;
+        };
+        let (origin, copies, liked) = match left {
+            Left::Playlist(origin, copies) => {
                 let again = self.holds(&origin, &track_id) == Some(true);
-                ((!again).then_some(origin), None)
+                ((!again).then_some(origin), copies, None)
             }
-            Left::Liked(track) => (None, Some(*track)),
+            Left::Liked(track) => (None, 0, Some(*track)),
         };
         if held && origin.is_none() && liked.is_none() {
             return;
         }
         let mut invalidated = vec![playlist_id.clone()];
         invalidated.extend(origin.clone());
-        let (target, track, back, relike) = (
+        let (target, id, back, relike) = (
             playlist_id.clone(),
             track_id.clone(),
             origin.clone(),
@@ -2597,30 +3119,33 @@ impl Library {
                 shelf: Shelf::of(&playlist_id),
                 invalidated,
             },
-            move |client| async move {
+            move |clients| async move {
                 if let Some(back) = &back {
-                    client
-                        .add_tracks_to_playlist(back, std::slice::from_ref(&track))
-                        .await?;
+                    clients.add(back, vec![track; copies]).await?;
                 }
                 if relike {
-                    client.set_track_saved(&track, true).await?;
+                    clients.of(&id)?.set_track_saved(&id, true).await?;
                 }
-                if !held {
-                    client.remove_track_from_playlist(&target, &track).await?;
-                }
-                Ok(())
+                Ok(match held {
+                    true => 0,
+                    false => {
+                        clients
+                            .of(&target)?
+                            .remove_track_from_playlist(&target, &id)
+                            .await?
+                    }
+                })
             },
-            move |this, (), cx| {
+            move |this, taken, cx| {
                 if let Some(origin) = origin {
-                    this.note_added(&origin, vec![track_id.clone()], cx);
+                    this.note_added(&origin, vec![track_id.clone(); copies], cx);
                 }
                 if let Some(track) = liked {
                     this.set_saved(track, true);
                     cx.notify();
                 }
                 if !held {
-                    this.note_removed(&playlist_id, vec![track_id], 1, cx);
+                    this.note_removed(&playlist_id, vec![track_id], taken as u32, cx);
                 }
             },
             cx,
@@ -2669,23 +3194,14 @@ impl Library {
         }
     }
 
-    pub fn remove_from_playlist(
-        &mut self,
-        playlist_id: String,
-        track_id: String,
-        cx: &mut Context<Self>,
-    ) {
-        self.remove_tracks_from_playlist(playlist_id, vec![track_id], cx);
-    }
-
     /// Takes tracks out of a playlist and reports it once the provider agrees, with an Undo that
     /// adds them back at the end, the way every provider adds. Every copy of a named track goes,
-    /// the way the page drops every row of it, so `rows` names a track once for each copy the
-    /// playlist holds and the count and the Undo follow it.
+    /// the way the page drops every row of it. The provider says how many that were, and the
+    /// count and the Undo follow it. The order of `rows` is the one the Undo adds them in.
     pub fn remove_tracks_from_playlist(
         &mut self,
         playlist_id: String,
-        rows: Vec<String>,
+        rows: Vec<Track>,
         cx: &mut Context<Self>,
     ) {
         if rows.is_empty() {
@@ -2694,12 +3210,11 @@ impl Library {
         let mut seen = HashSet::new();
         let track_ids: Vec<String> = rows
             .iter()
-            .filter(|track| seen.insert(track.as_str()))
-            .cloned()
+            .filter_map(|track| track.id.clone())
+            .filter(|id| seen.insert(id.clone()))
             .collect();
         let emptied = playlist_id.clone();
         let gone = track_ids.clone();
-        let dropped_count = rows.len() as u32;
         let name = self
             .playlist(&playlist_id)
             .map(|playlist| playlist.name.clone());
@@ -2713,16 +3228,23 @@ impl Library {
                 shelf,
                 invalidated: vec![playlist_id.clone()],
             },
-            move |client| async move {
-                for track_id in &track_ids {
-                    client
-                        .remove_track_from_playlist(&playlist_id, track_id)
+            move |clients| async move {
+                let client = clients.of(&playlist_id)?;
+                let mut taken = HashMap::new();
+                for track_id in track_ids {
+                    let copies = client
+                        .remove_track_from_playlist(&playlist_id, &track_id)
                         .await?;
+                    taken.insert(track_id, copies);
                 }
-                Ok(())
+                Ok(taken)
             },
-            move |this, (), cx| {
-                this.raise_rows(&emptied, name, rows, cx);
+            move |this, taken, cx| {
+                let removed = rows_taken(&rows, taken);
+                let dropped_count = removed.len() as u32;
+                if !removed.is_empty() {
+                    this.raise_rows(&emptied, name, removed, cx);
+                }
                 this.note_removed(&emptied, gone, dropped_count, cx);
             },
             cx,
@@ -2752,6 +3274,45 @@ impl Library {
     pub fn reordering(&self, playlist_id: &str) -> bool {
         self.reorders.contains_key(playlist_id)
             || self.writing_order.as_deref() == Some(playlist_id)
+    }
+
+    /// Puts an uploaded file into its place in a playlist on YouTube. It is a change like any
+    /// other, so it answers `None` while another one runs or an order still waits to be written,
+    /// and the caller asks again. The answer says whether it worked.
+    pub(crate) fn place_upload(
+        &mut self,
+        playlist_id: &str,
+        track_id: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<oneshot::Receiver<anyhow::Result<()>>> {
+        // placing a replaced file goes through every playlist that holds it
+        let waiting = self.reorders.keys().any(|id| !Shelf::of(id).local());
+        if self.playlist_task.is_some() || waiting {
+            return None;
+        }
+        let (answer, placed) = oneshot::channel();
+        let (playlist, track) = (playlist_id.to_owned(), track_id.to_owned());
+        let changed = playlist.clone();
+        self.mutate_playlist(
+            PlaylistMutation {
+                action: "put an upload in its place",
+                done: None,
+                name: None,
+                target: None,
+                shelf: Shelf::Streaming,
+                invalidated: vec![playlist.clone()],
+            },
+            move |clients| async move {
+                Ok(clients.of(&playlist)?.place_upload(&playlist, &track).await)
+            },
+            move |this, outcome, cx| {
+                this.drop_listings_with_files(cx);
+                cx.emit(LibraryEvent::PlaylistChanged(changed));
+                answer.send(outcome).ok();
+            },
+            cx,
+        );
+        Some(placed)
     }
 
     /// Writes the next pending order after `after`, replacing any write already waiting.
@@ -2793,8 +3354,8 @@ impl Library {
                 shelf: Shelf::of(&id),
                 invalidated: vec![id.clone()],
             },
-            move |client| async move {
-                let written = client.reorder_playlist(&id, &base, &wanted).await;
+            move |clients| async move {
+                let written = clients.of(&id)?.reorder_playlist(&id, &base, &wanted).await;
                 Ok(written.map(|()| wanted))
             },
             move |this, written, cx| this.reordered(changed, written, cx),
@@ -2861,17 +3422,30 @@ impl Library {
     }
 
     pub fn delete_playlist(&mut self, id: String, cx: &mut Context<Self>) {
+        self.delete_after(id, "toast-playlist-deleted", None, None, cx);
+    }
+
+    /// Deletes a playlist and reports `done`, which is about the playlist `name` that has its
+    /// songs now, if any.
+    fn delete_after(
+        &mut self,
+        id: String,
+        done: &'static str,
+        name: Option<String>,
+        target: Option<Target>,
+        cx: &mut Context<Self>,
+    ) {
         let deleted = id.clone();
         self.mutate_playlist(
             PlaylistMutation {
                 action: "delete playlist",
-                done: Some("toast-playlist-deleted"),
-                name: None,
-                target: None,
+                done: Some(done),
+                name,
+                target,
                 shelf: Shelf::of(&id),
                 invalidated: vec![id.clone()],
             },
-            move |client| async move { client.delete_playlist(&id).await },
+            move |clients| async move { clients.of(&id)?.delete_playlist(&id).await },
             move |this, _, cx| this.forget_playlist(&deleted, cx),
             cx,
         );
@@ -2888,7 +3462,7 @@ impl Library {
                 shelf: Shelf::of(&id),
                 invalidated: vec![id.clone()],
             },
-            move |client| async move { client.add_playlist_to_library(&id).await },
+            move |clients| async move { clients.of(&id)?.add_playlist_to_library(&id).await },
             move |this, _, cx| this.insert_playlist(playlist, cx),
             cx,
         );
@@ -2923,7 +3497,8 @@ impl Library {
                 shelf,
                 invalidated: ids.clone(),
             },
-            move |client| async move {
+            move |clients| async move {
+                let client = clients.on(shelf)?;
                 each(ids, |id| {
                     let client = client.clone();
                     async move { client.remove_playlist_from_library(&id).await }
@@ -2972,7 +3547,8 @@ impl Library {
                 shelf,
                 invalidated: ids.clone(),
             },
-            move |client| async move {
+            move |clients| async move {
+                let client = clients.on(shelf)?;
                 each(ids, |id| {
                     let client = client.clone();
                     async move { client.add_playlist_to_library(&id).await }
@@ -2999,7 +3575,7 @@ impl Library {
         &mut self,
         playlist_id: &str,
         name: Option<String>,
-        removed: Vec<String>,
+        removed: Vec<Track>,
         cx: &mut Context<Self>,
     ) {
         let up = self
@@ -3053,7 +3629,7 @@ impl Library {
     fn put_tracks_back(
         &mut self,
         playlist_id: String,
-        tracks: Vec<String>,
+        tracks: Vec<Track>,
         epoch: u64,
         cx: &mut Context<Self>,
     ) {
@@ -3062,11 +3638,171 @@ impl Library {
         }
         self.raised_rows.remove(&playlist_id);
         let held = self.contents.get(&playlist_id);
-        let tracks: Vec<String> = tracks
+        let tracks: Vec<Track> = tracks
             .into_iter()
-            .filter(|track| !held.is_some_and(|held| held.contains(track)))
+            .filter(|track| {
+                !held
+                    .zip(track.id.as_ref())
+                    .is_some_and(|(held, id)| held.contains(id))
+            })
             .collect();
         self.add_tracks_to_playlist(playlist_id, Addition::Tracks(tracks), cx);
+    }
+
+    /// Counts what merging the playlist `from` into `into` would do. Nothing changes yet.
+    pub fn plan_merge(&self, from: &str, into: &str, cx: &App) -> Task<anyhow::Result<MergePlan>> {
+        let clients = self.clients(cx);
+        let (from, into) = (from.to_owned(), into.to_owned());
+        let request = self
+            .io
+            .spawn(async move { Ok(clients.weigh(&from, &into).await?.plan) });
+        cx.background_executor().spawn(join(request))
+    }
+
+    /// Adds the songs of the playlist `from` that `into` lacks, and deletes `from` once every one
+    /// has arrived. Any doubt keeps `from`. Deleting is a change of its own, started from here
+    /// once the songs were seen, so signing out in between keeps the playlist too.
+    pub fn merge_playlists(&mut self, from: String, into: String, cx: &mut Context<Self>) {
+        let named = |id: &str| self.playlist(id).map(|playlist| playlist.name.clone());
+        let (Some(old), Some(name)) = (named(&from), named(&into)) else {
+            log::warn!("library: cannot merge a playlist that is not listed");
+            Toasts::show(Outcome::Failed, "toast-playlist-failed", cx);
+            return;
+        };
+        let (merged, target, shown) = (from.clone(), into.clone(), name.clone());
+        let started = self.mutate_playlist_result(
+            PlaylistMutation {
+                action: "merge playlists",
+                done: None,
+                name: None,
+                target: None,
+                shelf: Shelf::of(&into),
+                invalidated: vec![into.clone(), from.clone()],
+            },
+            move |clients| async move { clients.merge(&from, &into).await },
+            move |this, outcome, cx| {
+                this.close_working(cx);
+                let Ok((arrived, rows)) = outcome else {
+                    return;
+                };
+                match rows {
+                    Some(rows) => this.note_rows(&target, &rows, cx),
+                    None => this.read_again(&target, cx),
+                }
+                cx.emit(LibraryEvent::PlaylistChanged(target.clone()));
+                if !arrived {
+                    Toasts::about(Outcome::Failed, "toast-playlist-merge-kept", old, cx);
+                    return;
+                }
+                // an order still waiting is of no use to a playlist that goes
+                this.reorders.remove(&merged);
+                let page = Some(Target::Playlist(SharedString::from(target)));
+                this.delete_after(merged, "toast-playlist-merged", Some(name), page, cx);
+            },
+            cx,
+        );
+        if started {
+            self.show_working(shown, cx);
+        }
+    }
+
+    /// Moves a playlist to the other shelf: a copy is made and read back, everyone who keeps the
+    /// old id takes the new one, and only then the old playlist is deleted.
+    fn switch_playlist(
+        &mut self,
+        playlist: Playlist,
+        name: Option<String>,
+        cover: CoverEdit,
+        kept: Kept,
+        cx: &mut Context<Self>,
+    ) {
+        let from = playlist.id;
+        let old = playlist.name;
+        let called = name.unwrap_or_else(|| old.clone());
+        let (id, copied, shown) = (from.clone(), called.clone(), called.clone());
+        let started = self.mutate_playlist_result(
+            PlaylistMutation {
+                action: "change where a playlist is kept",
+                done: None,
+                name: None,
+                target: None,
+                shelf: kept.shelf(),
+                invalidated: vec![from.clone()],
+            },
+            move |clients| async move { Ok(clients.copy(&id, &copied, cover, kept).await) },
+            move |this, outcome, cx| {
+                this.close_working(cx);
+                let (playlist, rows) = match outcome {
+                    Ok(Ok(made)) => made,
+                    Ok(Err(error)) => {
+                        log::warn!("library: cannot copy a playlist: {error:#}");
+                        let said = match error.is::<CoverStays>() {
+                            true => "toast-playlist-switch-cover",
+                            false => "toast-playlist-switch-failed",
+                        };
+                        Toasts::about(Outcome::Failed, said, old, cx);
+                        return;
+                    }
+                    Err(()) => return,
+                };
+                let to = playlist.id.clone();
+                this.insert_playlist(playlist, cx);
+                this.note_rows(&to, &rows, cx);
+                this.build_mosaics(cx);
+                // the copy lists the same songs, so a move made meanwhile counts from it too
+                if let Some(order) = this.reorders.remove(&from) {
+                    this.reorders.insert(to.clone(), order);
+                }
+                if let Some(raised) = this.raised_rows.remove(&from) {
+                    Toasts::close(raised.toast, cx);
+                }
+                this.contents.remove(&from);
+                this.mosaics.remove(&from);
+                cx.emit(LibraryEvent::PlaylistMoved {
+                    from: from.clone(),
+                    to: to.clone(),
+                });
+                let done = match kept.online {
+                    true => "toast-playlist-online",
+                    false => "toast-playlist-offline",
+                };
+                let page = Some(Target::Playlist(SharedString::from(to)));
+                this.delete_after(from, done, Some(called), page, cx);
+            },
+            cx,
+        );
+        if started {
+            self.show_working(shown, cx);
+        }
+    }
+
+    /// Shows that a long change runs, until `close_working`.
+    fn show_working(&mut self, name: String, cx: &mut Context<Self>) {
+        let toast = Toast::new(Outcome::Loading, "toast-playlist-working").name(name);
+        self.working = Some(Toasts::post(toast, cx));
+    }
+
+    fn close_working(&mut self, cx: &mut Context<Self>) {
+        if let Some(toast) = self.working.take() {
+            Toasts::close(toast, cx);
+        }
+    }
+
+    /// Records what a playlist was just read to hold.
+    fn note_rows(&mut self, id: &str, rows: &[Track], cx: &mut Context<Self>) {
+        let ids = rows.iter().filter_map(|track| track.id.clone()).collect();
+        self.contents.insert(id.to_owned(), ids);
+        let count = rows.len() as u32;
+        self.amend_playlist(id, |playlist| playlist.track_count = count, cx);
+    }
+
+    /// Reads again what a playlist holds after a change that may have gone in part.
+    fn read_again(&mut self, id: &str, cx: &mut Context<Self>) {
+        if self.is_editable(id)
+            && let Some(client) = self.session.read(cx).client_of(Shelf::of(id))
+        {
+            self.read_contents(vec![id.to_owned()], client, cx);
+        }
     }
 
     /// A listed album, from the shelf's pages or its favorites.
@@ -3087,6 +3823,13 @@ impl Library {
 
     pub fn holds(&self, playlist_id: &str, track_id: &str) -> Option<bool> {
         Some(self.contents.get(playlist_id)?.contains(track_id))
+    }
+
+    /// Whether the playlist holds any file, for the local shelf, or any streaming song. Nothing
+    /// is known of a playlist the listener cannot edit, or before its contents were read.
+    pub fn holds_any(&self, playlist_id: &str, shelf: Shelf) -> Option<bool> {
+        let held = self.contents.get(playlist_id)?;
+        Some(held.iter().any(|id| Shelf::of(id) == shelf))
     }
 
     /// Gives each coverless streaming playlist the mosaic already on disk for it, and answers
@@ -3280,7 +4023,7 @@ impl Library {
             .map(|ready| &mut ready.playlists)
     }
 
-    /// Runs one playlist change on the provider, and answers whether it started. Another change
+    /// Runs one playlist change on the providers of both shelves, and answers whether it started. Another change
     /// still running, a new order of the playlist not written yet, or no account to make it with
     /// turns it away with a toast. A waiting order is then written at once, so a retry works.
     fn mutate_playlist<F, R, T, A>(
@@ -3291,7 +4034,7 @@ impl Library {
         cx: &mut Context<Self>,
     ) -> bool
     where
-        F: FnOnce(Arc<dyn MusicApi>) -> R + Send + 'static,
+        F: FnOnce(Clients) -> R + Send + 'static,
         R: Future<Output = anyhow::Result<T>> + Send + 'static,
         T: Send + 'static,
         A: FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
@@ -3316,7 +4059,7 @@ impl Library {
         cx: &mut Context<Self>,
     ) -> bool
     where
-        F: FnOnce(Arc<dyn MusicApi>) -> R + Send + 'static,
+        F: FnOnce(Clients) -> R + Send + 'static,
         R: Future<Output = anyhow::Result<T>> + Send + 'static,
         T: Send + 'static,
         A: FnOnce(&mut Self, Result<T, ()>, &mut Context<Self>) + 'static,
@@ -3342,24 +4085,25 @@ impl Library {
             on_result(self, Err(()), cx);
             return false;
         }
-        let Some(client) = self.session.read(cx).client_of(shelf) else {
+        let session = self.session.read(cx);
+        let clients = self.clients(cx);
+        if clients.on(shelf).is_err() {
             log::warn!("library: cannot {action} while signed out");
             Toasts::show(Outcome::Failed, "toast-playlist-signed-out", cx);
             on_result(self, Err(()), cx);
             return false;
-        };
-        let catalog = invalidated
-            .first()
-            .and_then(|id| self.session.read(cx).catalog(id));
+        }
+        let stale: Vec<_> = invalidated
+            .iter()
+            .filter_map(|id| Some((session.catalog(id)?, id.clone())))
+            .collect();
         let io = self.io.clone();
         let touched = invalidated.clone();
         let task = cx.spawn(async move |this, cx| {
-            let result = join(io.spawn(async move { mutation(client).await })).await;
+            let result = join(io.spawn(async move { mutation(clients).await })).await;
             // A change that failed part way may still have landed in part.
-            if let Some(catalog) = catalog {
-                for id in &invalidated {
-                    catalog.invalidate_playlist(id).await;
-                }
+            for (catalog, id) in stale {
+                catalog.invalidate_playlist(&id).await;
             }
             this.update(cx, |this, cx| {
                 this.playlist_task = None;
@@ -3382,6 +4126,8 @@ impl Library {
                         };
                         Toasts::show(Outcome::Failed, key, cx);
                         for id in invalidated {
+                            // some songs may be in, and the menus must not offer them again
+                            this.read_again(&id, cx);
                             cx.emit(LibraryEvent::PlaylistChanged(id));
                         }
                         on_result(this, Err(()), cx);
@@ -3394,6 +4140,14 @@ impl Library {
         self.playlist_task = Some((touched, task));
         cx.notify();
         true
+    }
+
+    fn clients(&self, cx: &App) -> Clients {
+        let session = self.session.read(cx);
+        Clients {
+            streaming: session.client_of(Shelf::Streaming),
+            local: session.client_of(Shelf::Local),
+        }
     }
 
     fn insert_playlist(&mut self, playlist: Playlist, cx: &mut Context<Self>) {

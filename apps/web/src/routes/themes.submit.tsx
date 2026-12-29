@@ -1,7 +1,6 @@
 import { seo } from '@/lib/seo';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { SiteLayout } from '@/components/site';
-import { primary, secondary } from '@/components/themes/theme-card';
 import { ThemeWindow } from '@/components/themes/theme-window';
 import { names, submit as manual, themes, variant, type ThemeVariant } from '@/lib/data/themes';
 import { check, family, read, slug, slugged, VARIANT_LIMIT } from '@/lib/theme-file';
@@ -199,8 +198,8 @@ function Submit() {
 					<div className="flex max-w-xl flex-col gap-4 rounded-xl bg-fd-card p-6">
 						<h2 className="heading">Pull request opened</h2>
 						<div className="flex items-center gap-3">
-							<a className={primary} href={outcome.url}>View on GitHub</a>
-							<button className={secondary} type="button" onClick={restart}>Submit another</button>
+							<a className="btn" href={outcome.url}>View on GitHub</a>
+							<button className="btn-quiet" type="button" onClick={restart}>Submit another</button>
 						</div>
 					</div>
 				) : (
@@ -268,8 +267,8 @@ function Submit() {
 											className="w-full resize-y rounded-lg bg-fd-secondary px-3 py-2.5 font-mono text-[13px] leading-normal outline-none focus-visible:ring-2 focus-visible:ring-fd-ring"
 										/>
 										<div className="flex items-center gap-3">
-											<button className={`${secondary} h-8 text-[13px]`} type="button" disabled={!pasted.trim()} onClick={addPasted}>Add</button>
-											<button className={`${secondary} h-8 text-[13px]`} type="button" onClick={() => setPasting(false)}>Cancel</button>
+											<button className="btn-quiet h-8" type="button" disabled={!pasted.trim()} onClick={addPasted}>Add</button>
+											<button className="btn-quiet h-8" type="button" onClick={() => setPasting(false)}>Cancel</button>
 										</div>
 									</>
 								) : (
@@ -313,7 +312,7 @@ function Submit() {
 							{failure && <p className="text-[13px] leading-normal text-red-500">{failure}</p>}
 
 							<div>
-								<button className={primary} type="submit" disabled={!ready}>
+								<button className="btn" type="submit" disabled={!ready}>
 									{sending ? 'Opening…' : 'Open pull request'}
 								</button>
 							</div>
@@ -375,7 +374,7 @@ function Preview({ variants, shown, onShow }: { variants: ThemeVariant[]; shown:
 							type="button"
 							aria-pressed={i === shown}
 							onClick={() => onShow(i)}
-							className={`submit-chip small h-9 rounded-full px-4 font-semibold ${i === shown ? 'bg-fd-foreground text-fd-background' : 'bg-fd-secondary'}`}
+							className={i === shown ? 'btn' : 'btn-quiet'}
 						>
 							{v.name}
 						</button>

@@ -8,7 +8,8 @@ pwsh apps/desktop/scripts/release-local.ps1 v1.2.0
 pwsh apps/desktop/scripts/release-local.ps1 v1.2.0 -Publish
 
 .NOTES
-Needs Inno Setup 6, openssl (Git for Windows ships one) and, for -Publish, gh signed in.
+Needs openssl and bash (Git for Windows ships both) and gh signed in, which also fetches the
+releases that the differences are made from.
 The update signing key is the ed25519 PEM at $env:MAPLE_UPDATE_SIGNING_KEY_FILE, by default
 %APPDATA%\maple-release\update-key.pem. Without it the build is not signed and cannot be published.
 The draft holds only Windows assets; the macOS DMG still needs a Mac.
@@ -41,11 +42,6 @@ if ($dirty -and -not $AllowDirty) { Fail "the working tree has uncommitted chang
 $commit = (git rev-parse HEAD).Trim()
 
 # ---- tools and keys --------------------------------------------------------------------------
-$iscc = @(
-    (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6/ISCC.exe")
-    (Join-Path $env:LOCALAPPDATA "Programs/Inno Setup 6/ISCC.exe")
-) | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $iscc) { Fail "Inno Setup 6 is not installed (winget install JRSoftware.InnoSetup)" }
 $openssl = (Get-Command openssl -ErrorAction SilentlyContinue)?.Source
 if (-not $openssl) {
     $openssl = @("$env:ProgramFiles\Git\usr\bin\openssl.exe", "$env:ProgramFiles\Git\mingw64\bin\openssl.exe") |
@@ -72,33 +68,16 @@ if ($canSign) {
 }
 
 # ---- build -----------------------------------------------------------------------------------
-$target = $env:CARGO_TARGET_DIR ?? (Join-Path $desktop "target")
 $triple = "x86_64-pc-windows-msvc"
 $env:CARGO_PROFILE_RELEASE_STRIP = "debuginfo"
-$packages = @("--package", "maple")
-$hasLauncher = Test-Path (Join-Path $desktop "crates/launcher")
-if ($hasLauncher) { $packages += @("--package", "launcher") }
-cargo build --release --locked @packages --target $triple
-if ($LASTEXITCODE -ne 0) { Fail "cargo build failed" }
-$bin = Join-Path $target "$triple/release"
-
 $dist = Join-Path $desktop "dist"
 if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
-New-Item -ItemType Directory $dist | Out-Null
-$meta = Join-Path $dist "build.json"
-@{ version = $number; channel = "stable"; commit = $commit } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM $meta
-
-$env:MAPLE_VERSION = $number
-$env:MAPLE_EXE = Join-Path $bin "maple.exe"
-$env:MAPLE_DIST = $dist
-$env:MAPLE_BUILD_METADATA = $meta
-$env:MAPLE_ARCH = "x64compatible"
-$env:MAPLE_SETUP = "Maple-Setup"
-if ($hasLauncher) { $env:MAPLE_LAUNCHER_EXE = Join-Path $bin "maple-launcher.exe" }
-& $iscc (Join-Path $desktop "scripts/windows/maple.iss")
-if ($LASTEXITCODE -ne 0) { Fail "Inno Setup failed with exit code $LASTEXITCODE" }
-Remove-Item $meta
-Copy-Item $env:MAPLE_EXE (Join-Path $dist "maple-$Tag-windows-x64.exe")
+& (Join-Path $desktop "scripts/windows/build-setup.ps1") -Version $number -Output $dist
+$target = $env:CARGO_TARGET_DIR ?? (Join-Path $desktop "target")
+Copy-Item (Join-Path $target "$triple/release/maple.exe") (Join-Path $dist "maple-$Tag-windows-x64.exe")
+# Not just "bash": that can be the one of WSL.
+& "$env:ProgramFiles\Git\bin\bash.exe" scripts/differences.sh $Tag $triple
+if ($LASTEXITCODE -ne 0) { Write-Warning "no differences: this release updates with the whole setup" }
 
 # ---- checksums and signature (the format shasum -a 256 writes in CI) --------------------------
 $sums = Join-Path $dist "SHA256SUMS"

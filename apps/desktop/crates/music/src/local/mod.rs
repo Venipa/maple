@@ -2,7 +2,7 @@ mod client;
 mod id3;
 mod index;
 mod lyrics;
-mod m3u;
+pub(crate) mod m3u;
 mod playback;
 mod scan;
 mod store;
@@ -10,6 +10,7 @@ mod tags;
 mod wire;
 
 pub use lyrics::LocalLyrics;
+pub(crate) use wire::{id3v2_end, open_sound, path_from_track_id};
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -19,6 +20,7 @@ use anyhow::{Context as _, Result, anyhow};
 use async_trait::async_trait;
 use storage::{Cache, Database};
 
+use crate::ledger::Ledger;
 use crate::{
     Arrival, Capabilities, Catalog, InputSource, MusicApi, MusicProvider, PlaybackFactory,
     PromptSink, ProviderSession, Shape, SignIn, Track, UserProfile,
@@ -27,14 +29,16 @@ use crate::{
 pub struct LocalProvider {
     cache_dir: PathBuf,
     database: Database,
+    ledger: Ledger,
     index: index::Index,
 }
 
 impl LocalProvider {
-    pub fn new(cache_dir: PathBuf, database: Database, cache: Cache) -> Self {
+    pub fn new(cache_dir: PathBuf, database: Database, ledger: Ledger, cache: Cache) -> Self {
         Self {
             cache_dir,
             database,
+            ledger,
             index: index::Index::new(cache),
         }
     }
@@ -42,15 +46,20 @@ impl LocalProvider {
     async fn scan_paths(&self, paths: Vec<PathBuf>) -> Result<ProviderSession> {
         let cache_dir = self.cache_dir.clone();
         let index = self.index.clone();
-        let scanned = tokio::task::spawn_blocking(move || scan::scan(&paths, &cache_dir, &index))
-            .await
-            .context("local scan task panicked")?;
+        let database = self.database.clone();
+        let ledger = self.ledger.clone();
+        let client = tokio::task::spawn_blocking(move || {
+            // with no folder there is nothing to walk, and the index keeps what it knows
+            let scanned = match paths.is_empty() {
+                true => scan::Scanned::default(),
+                false => scan::scan(&paths, &cache_dir, &index),
+            };
+            client::LocalClient::new(scanned, database, ledger, index)
+        })
+        .await
+        .context("local scan task panicked")?;
 
-        let api: Arc<dyn MusicApi> = Arc::new(client::LocalClient::new(
-            scanned,
-            self.database.clone(),
-            self.index.clone(),
-        ));
+        let api: Arc<dyn MusicApi> = Arc::new(client);
         let playback: Arc<dyn PlaybackFactory> = Arc::new(playback::Factory);
 
         Ok(ProviderSession {
@@ -75,6 +84,7 @@ impl LocalProvider {
                 playlist_covers: true,
                 smart_playlists: false,
                 playlist_order: true,
+                file_uploads: false,
                 keeps: false,
                 downloads: false,
                 plain_downloads: false,

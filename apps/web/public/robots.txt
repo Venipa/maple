@@ -1,5 +1,4 @@
 User-agent: *
 Allow: /
-Disallow: /themes/shot
 
 Sitemap: https://maple.youtube-music.app/sitemap.xml

@@ -13,9 +13,6 @@ export const rows: Row[] = [
 	{ title: 'Second Wind', artist: 'Dune Parade', album: 'Heat Haze', length: '3:09', source: 'local' }
 ];
 
-/** Where a source shows its name, as the app does in the list. */
-export const sourceLabel: Record<Source, string> = { youtube: 'YouTube Music', local: 'On this computer' };
-
 /** A cover is drawn, never a picture: two flat colours and one simple shape. */
 export type Art = { a: string; b: string; shape: 'note' | 'disc' | 'stripes' | 'sun' | 'split' | 'wave' | 'grid' };
 

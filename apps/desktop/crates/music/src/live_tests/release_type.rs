@@ -1,6 +1,6 @@
 use anyhow::{Context as _, Result, bail};
 
-use crate::youtube::YouTubeProvider;
+use super::youtube;
 use crate::{MusicApi, MusicProvider, ReleaseType};
 
 /// A release every catalogue files as an EP, and the query that finds it.
@@ -10,7 +10,7 @@ const TITLE: &str = "The Path";
 #[tokio::test]
 #[ignore = "reads the catalogue through the stored YouTube Music session"]
 async fn youtube_labels_an_ep_as_one() -> Result<()> {
-    album_is_an_ep(&YouTubeProvider::new()).await
+    album_is_an_ep(&youtube()).await
 }
 
 async fn album_is_an_ep(provider: &dyn MusicProvider) -> Result<()> {

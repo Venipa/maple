@@ -7,11 +7,12 @@ use async_trait::async_trait;
 use storage::Database;
 
 use crate::cover::{self, CoverLimits};
+use crate::ledger::Ledger;
 use crate::order;
 use crate::{
     Album, AlbumCatalogue, AlbumDetail, Artist, ArtistProfile, GenreItem, GenreSection, HomeFeed,
     ImportedPlaylist, MediaKind, MusicApi, Playlist, PlaylistDetail, SUGGESTIONS, SavedArtist,
-    Track, TrackTags, UserProfile, distinct_covers,
+    Track, TrackTags, UserProfile, distinct_covers, track_ids,
 };
 
 use super::index::Index;
@@ -61,49 +62,27 @@ fn discard(cover: Option<PathBuf>) {
 pub struct LocalClient {
     scanned: RwLock<Scanned>,
     store: Store,
+    ledger: Ledger,
     index: Index,
 }
 
 impl LocalClient {
-    pub fn new(scanned: Scanned, database: Database, index: Index) -> Self {
+    /// Waits for the disk, so it is not for a runtime thread.
+    pub fn new(scanned: Scanned, database: Database, ledger: Ledger, index: Index) -> Self {
+        if let Err(error) = ledger.scanned(scanned.tracks.clone()) {
+            log::warn!("local: cannot refresh the remembered files: {error:#}");
+        }
         Self {
             scanned: RwLock::new(scanned),
             store: Store::new(database),
+            ledger,
             index,
         }
     }
 
-    fn listed(&self, ids: &[String]) -> Vec<Track> {
-        let scanned = self.scanned.read().unwrap();
-        let mut by_id: HashMap<&str, &Track> = HashMap::new();
-        for track in &scanned.tracks {
-            if let Some(id) = track.id.as_deref() {
-                by_id.entry(id).or_insert(track);
-            }
-        }
-        ids.iter()
-            .filter_map(|id| by_id.get(id.as_str()).map(|track| (*track).clone()))
-            .collect()
-    }
-
-    /// The index of each of `ids` the library holds, which are the ones `listed` keeps.
-    fn held(&self, ids: &[String]) -> Vec<usize> {
-        let scanned = self.scanned.read().unwrap();
-        let known: HashSet<&str> = scanned
-            .tracks
-            .iter()
-            .filter_map(|track| track.id.as_deref())
-            .collect();
-        ids.iter()
-            .enumerate()
-            .filter(|(_, id)| known.contains(id.as_str()))
-            .map(|(index, _)| index)
-            .collect()
-    }
-
-    fn assemble(&self, id: &str) -> Result<PlaylistDetail> {
+    async fn assemble(&self, id: &str) -> Result<PlaylistDetail> {
         let stored = self.store.one(id)?;
-        let tracks = self.listed(&self.store.tracks(id)?);
+        let tracks = self.ledger.listed(self.ledger.order(id)?).await?;
         Ok(PlaylistDetail {
             playlist: playlist_from(stored, &tracks),
             tracks,
@@ -209,6 +188,7 @@ fn playlist_from(stored: Stored, tracks: &[Track]) -> Playlist {
         track_count: tracks.len() as u32,
         modified_at: Some(stored.modified_at / 1_000),
         read_only: false,
+        uploads: false,
     }
 }
 
@@ -327,7 +307,7 @@ impl MusicApi for LocalClient {
 
     async fn all_tracks(&self) -> Result<Vec<Track>> {
         let scanned = self.scanned.read().unwrap();
-        Ok(scanned.tracks.clone())
+        Ok(scanned.tracks.to_vec())
     }
 
     async fn set_track_saved(&self, track_id: &str, saved: bool) -> Result<()> {
@@ -375,19 +355,14 @@ impl MusicApi for LocalClient {
     }
 
     async fn playlists(&self) -> Result<Vec<Playlist>> {
-        Ok(self
-            .store
+        self.store
             .list()?
             .into_iter()
             .map(|stored| {
-                let tracks = self
-                    .store
-                    .tracks(&stored.id)
-                    .map(|ids| self.listed(&ids))
-                    .unwrap_or_default();
-                playlist_from(stored, &tracks)
+                let tracks = self.ledger.known(&self.ledger.order(&stored.id)?);
+                Ok(playlist_from(stored, &tracks))
             })
-            .collect())
+            .collect()
     }
 
     async fn create_playlist(&self, name: &str) -> Result<String> {
@@ -444,34 +419,32 @@ impl MusicApi for LocalClient {
         }
     }
 
-    async fn add_track_to_playlist(&self, playlist_id: &str, track_id: &str) -> Result<()> {
-        self.store.add(playlist_id, track_id)
+    async fn playlist_cover_file(&self, playlist_id: &str) -> Result<Option<PathBuf>> {
+        self.store.cover(playlist_id)
     }
 
-    async fn remove_track_from_playlist(&self, playlist_id: &str, track_id: &str) -> Result<()> {
+    async fn add_tracks_to_playlist(&self, playlist_id: &str, tracks: &[Track]) -> Result<()> {
+        let ids = track_ids(tracks)?;
+        self.ledger.remember(tracks)?;
+        self.store.extend(playlist_id, &ids)
+    }
+
+    async fn remove_track_from_playlist(&self, playlist_id: &str, track_id: &str) -> Result<usize> {
         self.store.remove(playlist_id, track_id)
     }
 
-    /// Counts the moves in the tracks the library still holds, so a stored track whose file has
-    /// gone keeps its place among the others.
     async fn reorder_playlist(
         &self,
         playlist_id: &str,
         seen: &[String],
         wanted: &[String],
     ) -> Result<()> {
-        let mut stored = self.store.tracks(playlist_id)?;
-        let held = self.held(&stored);
-        let listed: Vec<Option<&str>> = held
-            .iter()
-            .map(|&index| Some(stored[index].as_str()))
-            .collect();
+        let stored = self.ledger.order(playlist_id)?;
+        let listed: Vec<Option<&str>> = stored.iter().map(|id| Some(id.as_str())).collect();
         order::confirm(&listed, seen)?;
-        let steps = order::moves(seen, wanted)?;
-        for placement in order::placements(stored.len(), &held, &steps)? {
-            order::move_item(&mut stored, placement.from, placement.to());
-        }
-        self.store.reorder(playlist_id, &stored)
+        // fails when the new order does not hold the same songs
+        order::moves(seen, wanted)?;
+        self.store.reorder(playlist_id, wanted)
     }
 
     async fn import_playlist(&self, path: &Path) -> Result<ImportedPlaylist> {
@@ -491,19 +464,17 @@ impl MusicApi for LocalClient {
             });
         }
         let id = self.store.create(&name)?;
-        self.store.extend(&id, &found)?;
+        self.add_tracks_to_playlist(&id, &self.ledger.known(&found))
+            .await?;
         Ok(ImportedPlaylist {
-            playlist: Some(self.assemble(&id)?.playlist),
+            playlist: Some(self.assemble(&id).await?.playlist),
             name,
             skipped,
         })
     }
 
     async fn export_playlist(&self, playlist_id: &str, path: &Path) -> Result<()> {
-        let tracks = self.listed(&self.store.tracks(playlist_id)?);
-        let folder = path.parent().unwrap_or_else(|| Path::new(""));
-        std::fs::write(path, m3u::write(&tracks, folder))
-            .with_context(|| format!("cannot write {}", path.display()))
+        m3u::save(&self.ledger.known(&self.ledger.order(playlist_id)?), path)
     }
 
     async fn saved_albums(&self) -> Result<Vec<Album>> {
@@ -603,15 +574,15 @@ impl MusicApi for LocalClient {
     }
 
     async fn playlist(&self, playlist_id: &str) -> Result<PlaylistDetail> {
-        self.assemble(playlist_id)
+        self.assemble(playlist_id).await
     }
 
     async fn playlist_tracks(&self, playlist_id: &str) -> Result<Vec<Track>> {
-        Ok(self.listed(&self.store.tracks(playlist_id)?))
+        self.ledger.listed(self.ledger.order(playlist_id)?).await
     }
 
     async fn playlist_covers(&self, playlist_id: &str, wanted: usize) -> Result<Vec<String>> {
-        let tracks = self.listed(&self.store.tracks(playlist_id)?);
+        let tracks = self.ledger.known(&self.ledger.order(playlist_id)?);
         Ok(distinct_covers(&tracks, wanted.max(COVERS)))
     }
 
@@ -644,13 +615,13 @@ impl MusicApi for LocalClient {
 
         self.store.set_starred(Starred::Tracks, track_id, false)?;
         std::fs::remove_file(path).with_context(|| format!("cannot delete {}", path.display()))?;
-        Ok(())
+        self.ledger.forget(track_id)
     }
 
     async fn home(&self) -> Result<HomeFeed> {
         let (tracks, albums) = {
             let scanned = self.scanned.read().unwrap();
-            (scanned.tracks.clone(), scanned.albums.clone())
+            (scanned.tracks.to_vec(), scanned.albums.clone())
         };
         if tracks.is_empty() && albums.is_empty() {
             return Ok(HomeFeed::default());
@@ -812,6 +783,7 @@ fn resolve<'a>(known: &HashSet<&'a str>) -> HashMap<PathBuf, &'a str> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
     use std::time::Duration;
 
     use super::*;
@@ -844,6 +816,7 @@ mod tests {
             languages: Vec::new(),
             credits: Vec::new(),
             video: false,
+            upload: None,
         }
     }
 
@@ -866,13 +839,13 @@ mod tests {
         }
 
         let scanned = Scanned {
-            tracks,
+            tracks: Arc::new(tracks),
             albums: vec![],
             portraits: HashMap::new(),
             artists: vec![],
         };
 
-        let client = LocalClient::new(scanned, db.clone(), index);
+        let client = LocalClient::new(scanned, db.clone(), Ledger::new(db.clone()), index);
 
         // Star track 0 and 1
         client.set_track_saved("local:0", true).await.unwrap();
@@ -918,14 +891,14 @@ mod tests {
             })
             .collect();
         let scanned = Scanned {
-            tracks,
+            tracks: Arc::new(tracks),
             albums: vec![],
             portraits: HashMap::new(),
             artists: vec![],
         };
-        let client = LocalClient::new(scanned, db.clone(), index);
+        let client = LocalClient::new(scanned, db.clone(), Ledger::new(db.clone()), index);
         let id = client.create_playlist("Mix").await.unwrap();
-        // local:gone names a file the library no longer holds, so the listing leaves it out
+        // local:gone names a file the library no longer holds, which keeps its row
         let stored: Vec<String> = ["local:0", "local:gone", "local:1", "local:2", "local:3"]
             .map(str::to_owned)
             .to_vec();
@@ -951,7 +924,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             listed(&client).await,
-            ["local:1", "local:2", "local:0", "local:3"]
+            ["local:gone", "local:1", "local:0", "local:2", "local:3"]
         );
 
         let shown = listed(&client).await;
@@ -961,16 +934,14 @@ mod tests {
             .unwrap();
         assert_eq!(
             listed(&client).await,
-            ["local:3", "local:1", "local:2", "local:0"]
+            ["local:2", "local:gone", "local:1", "local:0", "local:3"]
         );
-        // the missing file stays put, and the moved track goes in front of the next listed row
-        assert_eq!(
-            client.store.tracks(&id).unwrap(),
-            ["local:gone", "local:3", "local:1", "local:2", "local:0"]
-        );
+        let detail = client.playlist(&id).await.unwrap();
+        assert_eq!(detail.playlist.track_count, 5);
+        assert!(!detail.tracks[1].playable);
 
         // a listing that changed since the listener saw it moves nothing
-        let stale = ["local:1", "local:2", "local:0", "local:3"].map(str::to_owned);
+        let stale = ["local:gone", "local:1", "local:0", "local:2", "local:3"].map(str::to_owned);
         assert!(
             client
                 .reorder_playlist(&id, &stale, &moved(&stale, 1, 0))
@@ -979,30 +950,32 @@ mod tests {
         );
         assert_eq!(
             listed(&client).await,
-            ["local:3", "local:1", "local:2", "local:0"]
+            ["local:2", "local:gone", "local:1", "local:0", "local:3"]
         );
 
         // a new client over the same database reads the kept order, as after a restart
         let index = Index::new(storage::Cache::at(dir.join("cache.sqlite")));
         let scanned = Scanned {
-            tracks: (0..4)
-                .map(|i| {
-                    test_track(
-                        &format!("local:{i}"),
-                        &format!("Track {i}"),
-                        "Artist",
-                        "Album",
-                    )
-                })
-                .collect(),
+            tracks: Arc::new(
+                (0..4)
+                    .map(|i| {
+                        test_track(
+                            &format!("local:{i}"),
+                            &format!("Track {i}"),
+                            "Artist",
+                            "Album",
+                        )
+                    })
+                    .collect(),
+            ),
             albums: vec![],
             portraits: HashMap::new(),
             artists: vec![],
         };
-        let reopened = LocalClient::new(scanned, db, index);
+        let reopened = LocalClient::new(scanned, db.clone(), Ledger::new(db), index);
         assert_eq!(
             listed(&reopened).await,
-            ["local:3", "local:1", "local:2", "local:0"]
+            ["local:2", "local:gone", "local:1", "local:0", "local:3"]
         );
 
         let _ = std::fs::remove_dir_all(&dir);

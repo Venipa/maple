@@ -12,7 +12,7 @@ use router::{Destination, NavigationEvent, back, forward, navigate};
 use state::{
     ArtistDetail, Detail, Explore, GenreDetails, Genres, HistoryState, Home, Io, Library,
     LibraryState, Maple, Network, Playback, PlayerStyle, Profile, Queue, Reconnected, SYSTEM_FONT,
-    Scan, Search, Session, SessionState, Shelf, SideTab, SongDetail, Uploads,
+    Scan, Search, Session, SessionState, Shelf, SideTab, SongDetail,
 };
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use ui::WindowFrame;
@@ -203,7 +203,7 @@ impl Root {
         })
         .detach();
 
-        let uploads = cx.new(|cx| Uploads::new(session.clone(), Io::global(cx), cx));
+        let uploads = Maple::global(cx).uploads.clone();
         let library_view = cx.new(|cx| {
             LibraryView::new(
                 library.clone(),

@@ -342,19 +342,23 @@ pub(crate) fn name<F>(
         .items_center()
         .gap_1p5()
         .child(said(div().min_w_0().truncate(), caller, value.into()))
-        .child(local_badge(cell.row))
+        .child(local_badge(cell.row, false))
         .into_any_element()
 }
 
-/// The badge a local file carries beside its name on a library page that mixes both shelves,
-/// announced as a local file.
-pub(crate) fn local_badge(row: usize) -> AnyElement {
+/// The badge a local file carries beside its name on a page that mixes both shelves, announced
+/// as a local file. A cloud takes its place once the file is uploaded.
+pub(crate) fn local_badge(row: usize, uploaded: bool) -> AnyElement {
+    let (icon, name) = match uploaded {
+        true => ("icons/cloud-check.svg", t!("song-uploaded")),
+        false => (crate::shared::blend::LOCAL_MARK, t!("song-local")),
+    };
     div()
         .id(("local-badge", row))
         .role(Role::Image)
-        .aria_label(t!("song-local"))
+        .aria_label(name)
         .flex_none()
-        .child(Badge::icon(crate::shared::blend::LOCAL_MARK))
+        .child(Badge::icon(icon))
         .into_any_element()
 }
 

@@ -1,41 +1,68 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/gabarito/wght.css';
+/* Inter is the drawn Maple window's face (components/app-mock), nowhere else. */
 @import '@fontsource-variable/inter/wght.css';
 @import 'fumadocs-ui/css/neutral.css';
 @import 'fumadocs-ui/css/preset.css';
 
-/* Maple's own dark theme (crates/ui/src/theme.rs), with coral from the mark as the one accent. The site is
-   dark only, so the first paint is never white. */
+/* Arial scaled to Gabarito's metrics (measured from both files), so the swap does not move the layout. */
+@font-face {
+	font-family: 'Gabarito Fallback';
+	src: local('Arial'), local('Liberation Sans'), local('Arimo');
+	size-adjust: 98.97%;
+	ascent-override: 94.98%;
+	descent-override: 26.27%;
+	line-gap-override: 0%;
+}
+
+@theme {
+	--font-sans: 'Gabarito Variable', 'Gabarito Fallback', system-ui, sans-serif;
+}
+
+/* Maple's own dark theme (crates/ui/src/theme.rs): neutral greys with ink as the only accent; the red is the
+   cat's alone. The site is dark only, so the first paint is never white. */
 :root,
 .dark {
 	color-scheme: dark;
 	background-color: #0a0a0a;
 	--color-fd-background: #0a0a0a;
-	--color-fd-foreground: #fafafa;
-	--color-fd-muted: #171717;
-	--color-fd-muted-foreground: #909090;
-	--color-fd-popover: #141414;
-	--color-fd-popover-foreground: #fafafa;
-	--color-fd-card: #171717;
-	--color-fd-card-foreground: #fafafa;
-	--color-fd-border: rgb(250 250 250 / 0.1);
-	--color-fd-primary: #ff8a65;
-	--color-fd-primary-foreground: #0a0a0a;
-	--color-fd-secondary: #171717;
-	--color-fd-secondary-foreground: #fafafa;
-	--color-fd-accent: #262626;
-	--color-fd-accent-foreground: #fafafa;
-	--color-fd-ring: #ff8a65;
-	--color-coral: #ff8a65;
-	--color-peach: #ffb38a;
-	--color-blush: #ffd3c2;
+	--color-fd-foreground: oklch(0.97 0 0);
+	--color-fd-muted: oklch(0.205 0 0);
+	--color-fd-muted-foreground: oklch(0.76 0 0);
+	--color-fd-popover: oklch(0.205 0 0);
+	--color-fd-popover-foreground: oklch(0.97 0 0);
+	--color-fd-card: oklch(0.205 0 0);
+	--color-fd-card-foreground: oklch(0.97 0 0);
+	--color-fd-border: oklch(0.97 0 0 / 0.12);
+	--color-fd-primary: oklch(0.97 0 0);
+	--color-fd-primary-foreground: oklch(0.16 0 0);
+	--color-fd-secondary: oklch(0.24 0 0);
+	--color-fd-secondary-foreground: oklch(0.97 0 0);
+	--color-fd-accent: oklch(0.29 0 0);
+	--color-fd-accent-foreground: oklch(0.97 0 0);
+	--color-fd-ring: oklch(0.97 0 0);
 	--color-maple-red: #e2483f;
+	/* The colour of the song on screen, which the buttons wear: Paper Boats, until the landing sets another. */
+	--song: #f4a261;
 }
 
 /* The sidebar overrides in neutral.css would otherwise win in dark. */
-#nd-sidebar {
-	--color-fd-muted: #171717;
-	--color-fd-secondary: #262626;
-	--color-fd-muted-foreground: #909090;
+.dark #nd-sidebar {
+	--color-fd-muted: oklch(0.205 0 0);
+	--color-fd-secondary: oklch(0.24 0 0);
+	--color-fd-muted-foreground: oklch(0.76 0 0);
+}
+
+@layer base {
+	::selection {
+		background: oklch(0.97 0 0);
+		color: oklch(0.16 0 0);
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--color-fd-ring);
+		outline-offset: 2px;
+	}
 }
 
 /* The app's motion values (crates/ui/src/motion.rs). */
@@ -51,19 +78,29 @@
 :root {
 	--page-width: 75rem;
 	--gutter: clamp(1rem, 3vw, 2rem);
-	--text-title: clamp(2.25rem, 1.75rem + 1.6vw, 3rem);
-	--text-lede: clamp(1.125rem, 1rem + 0.45vw, 1.375rem);
-	--text-heading: clamp(1.375rem, 1.15rem + 0.8vw, 1.875rem);
-	--text-body: 1.0625rem;
-	--text-small: 0.875rem;
+	--header-height: 3.5rem;
+	--text-title: clamp(2.5rem, 2rem + 1.8vw, 3.5rem);
+	--text-lede: clamp(1.1875rem, 1.075rem + 0.45vw, 1.4375rem);
+	--text-heading: clamp(1.5rem, 1.3rem + 0.8vw, 2rem);
+	--text-body: 1.125rem;
+	--text-small: 0.9375rem;
 	--gap-section: clamp(4rem, 2rem + 7vw, 8rem);
 	--gap-block: clamp(1.5rem, 1rem + 1.5vw, 2.5rem);
 }
 
+@media (min-width: 48rem) {
+	:root {
+		--header-height: 4rem;
+	}
+}
+
 body {
-	font-family: 'Inter Variable', Inter, system-ui, -apple-system, sans-serif;
+	font-family: var(--font-sans);
 	font-size: var(--text-body);
-	line-height: 1.6;
+	line-height: 1.55;
+}
+
+.am {
 	font-feature-settings: 'cv11', 'ss01';
 }
 
@@ -72,184 +109,183 @@ body {
 	--fd-layout-width: var(--page-width);
 }
 
-/* The header is a plain bar: flat ground, no blur, no hairline. */
-/* The header is a floating island: a #171717 bar inset from the page edges, 14px corners
-   concentric with the 8px controls 6px inside it. Sticky, so it rides along as you scroll. */
-#nd-nav {
-	/* The island overhangs the page column by its own 14px padding, so the wordmark lines up with the page's text. */
-	padding: 8px max(8px, calc(var(--gutter) - 14px)) 0;
-	overflow-x: clip;
-	pointer-events: none;
+/* The header takes the ground of the page; the landing sets --ground per section. */
+.site-header {
+	background: var(--ground, #0a0a0a);
+	transition: background-color 400ms ease;
 }
 
-#nd-nav > div {
-	position: relative;
-	isolation: isolate;
-	pointer-events: auto;
-	max-width: calc(var(--page-width) - 2 * var(--gutter) + 28px);
-	margin-inline: auto;
-	border: 0;
-	border-radius: 14px;
-	backdrop-filter: none;
-	background: none;
-}
+/* In the components layer so the responsive utilities on the same elements still win. */
+@layer components {
+	/* Every page button is .btn or .btn-quiet: their look is decided here and nowhere else. */
+	.btn,
+	.btn-quiet {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		gap: 0.375rem;
+		height: 2.25rem;
+		padding-inline: 0.875rem;
+		border-radius: 8px;
+		font-size: var(--text-small);
+		font-weight: 700;
+		white-space: nowrap;
+		cursor: pointer;
+		transition:
+			background-color var(--dur-base) ease,
+			color var(--dur-base) ease,
+			transform var(--dur-press) var(--ease-out);
+	}
 
-/* The island's fill is its own layer: at the top of a page it is spread wide and see-through, so the bar
-   reads as a plain bar on the page; once scrolled it draws in to the #171717 island (transform and opacity only). */
-#nd-nav > div::before,
-#nd-subnav > div::before {
-	content: '';
-	position: absolute;
-	z-index: -1;
-	inset: 0;
-	border-radius: 14px;
-	background: var(--color-fd-card);
-	opacity: 0;
-	transform: scale(1.06, 1.25);
-	transition:
-		opacity 240ms var(--ease-out),
-		transform 320ms var(--ease-out);
-}
+	.btn {
+		background: var(--song);
+		color: oklch(0.19 0.02 60);
+	}
 
-html[data-scrolled] #nd-nav > div::before,
-html[data-scrolled] #nd-subnav > div::before {
-	opacity: 1;
-	transform: none;
-}
+	.btn-quiet {
+		background: color-mix(in oklab, var(--song) 18%, var(--ground, #0a0a0a));
+		color: var(--color-fd-foreground);
+	}
 
-/* The chip under the current link, sliding to the one you point at. 32px tall in the 48px island: an 8px
-   inset, so 14px - 8px = 6px corners. */
-.nav-chip {
-	position: absolute;
-	z-index: 0;
-	top: 0;
-	left: 0;
-	height: 2rem;
-	border-radius: 6px;
-	background: var(--color-fd-secondary);
-	pointer-events: none;
-	opacity: 0;
-	transition:
-		transform 220ms var(--ease-out),
-		width 220ms var(--ease-out),
-		opacity 160ms ease;
-}
+	/* The one action of a screen. */
+	.btn-lg {
+		gap: 0.75rem;
+		height: 3.375rem;
+		padding-inline: 1.375rem;
+		font-size: 1.1875rem;
+	}
 
-/* Placed without motion: on load, on a new page and on resize the chip is simply there. */
-.nav-chip[data-instant] {
-	transition: none;
-}
+	.btn-lg small {
+		font-size: var(--text-small);
+		font-weight: 450;
+	}
 
-/* Styled by selector, not by the class NavMotion adds, so the server-rendered header already has its final layout. */
-#nd-nav nav a:not(.nav-dl):not([href='/']),
-#nd-subnav > div a:not(.nav-dl):not([href='/']) {
-	position: relative;
-	z-index: 1;
-	display: inline-flex;
-	align-items: center;
-	height: 2rem;
-	padding-inline: 0.625rem;
-	border-radius: 6px;
-}
+	.btn-lg svg {
+		width: 1.375rem;
+		height: 1.375rem;
+		transition: transform var(--dur-base) var(--ease-out);
+	}
 
-/* The chip decides which link is lit, on sub-routes too; Fumadocs only marks an exact match. */
-#nd-nav nav a:not(.nav-dl):not([href='/']),
-#nd-subnav > div a:not(.nav-dl):not([href='/']) {
-	color: var(--color-fd-muted-foreground);
-	transition: color 160ms ease;
-}
+	.btn:active,
+	.btn-quiet:active {
+		transform: scale(0.97);
+	}
 
-#nd-nav nav a:not(.nav-dl):not([href='/'])[data-on],
-#nd-subnav > div a:not(.nav-dl):not([href='/'])[data-on] {
-	color: var(--color-fd-foreground);
-}
+	.btn:disabled,
+	.btn-quiet:disabled {
+		pointer-events: none;
+		opacity: 0.4;
+	}
 
-/* The current page's link stays in the brand colour, also while the chip visits another link. */
-#nd-nav nav a:not(.nav-dl):not([href='/'])[data-current],
-#nd-subnav > div a:not(.nav-dl):not([href='/'])[data-current] {
-	color: var(--color-fd-primary);
-}
+	@media (hover: hover) and (pointer: fine) {
+		.btn:hover {
+			background: color-mix(in oklab, var(--song) 82%, white);
+		}
+		.btn-quiet:hover {
+			background: color-mix(in oklab, var(--song) 30%, var(--ground, #0a0a0a));
+		}
+		.btn-lg:hover svg {
+			transform: translateY(3px);
+		}
+	}
 
-#nd-nav nav {
-	position: relative;
-	height: 3rem;
-	padding-inline: 14px 6px;
-}
+	@media (prefers-reduced-motion: reduce) {
+		.btn:active,
+		.btn-quiet:active,
+		.btn-lg:hover svg {
+			transform: none;
+		}
+	}
 
-/* Search and the theme switch become quiet square controls; Ctrl K and / still open search. */
-#nd-nav nav > div > button {
-	height: 2.25rem;
-	border: 0;
-	border-radius: 8px;
-	background: var(--color-fd-secondary);
-}
+	.site-bar {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		height: var(--header-height);
+		width: 100%;
+		max-width: var(--page-width);
+		margin-inline: auto;
+		padding-inline: var(--gutter);
+	}
 
-#nd-nav nav > div > button:first-child:has(kbd) {
-	width: 2.25rem;
-	justify-content: center;
-	padding: 0;
-	gap: 0;
-	font-size: 0;
-}
+	/* The docs header lines up with the sidebar under it. */
+	#nd-subnav .site-bar {
+		max-width: var(--fd-layout-width);
+		padding-inline: clamp(1rem, 3vw, 1.5rem);
+	}
 
-#nd-nav nav > div > button:first-child:has(kbd) > :not(svg) {
-	display: none;
-}
+	.site-link,
+	.site-icon {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		height: 2.25rem;
+		border-radius: 8px;
+		font-size: var(--text-small);
+		transition:
+			background-color var(--dur-base) ease,
+			color var(--dur-base) ease,
+			transform var(--dur-press) var(--ease-out);
+	}
 
-#nd-nav nav > div > button:first-child svg {
-	width: 1rem;
-	height: 1rem;
-}
+	.site-link {
+		padding-inline: 0.625rem;
+		color: var(--color-fd-muted-foreground);
+	}
 
-.nav-dl {
-	transition:
-		transform var(--dur-press) var(--ease-out),
-		opacity var(--dur-base) var(--ease-out),
-		visibility 0s;
-}
+	/* The current page's chip. */
+	.site-link[aria-current] {
+		background: oklch(0.97 0 0 / 0.11);
+		color: var(--color-fd-foreground);
+	}
 
-.nav-dl:active {
-	transform: scale(0.97);
-}
+	.site-icon {
+		width: 2.25rem;
+		background: oklch(0.97 0 0 / 0.08);
+	}
 
-/* The docs get the same island over their sidebar and page. */
-#nd-subnav {
-	padding: 8px 8px 0;
-	backdrop-filter: none;
-	background: var(--color-fd-background);
-}
+	.site-icon svg {
+		width: 1.125rem;
+		height: 1.125rem;
+	}
 
-#nd-subnav > div {
-	position: relative;
-	isolation: isolate;
-	height: 3rem;
-	align-items: center;
-	border: 0;
-	border-radius: 14px;
-	padding-inline: 14px 6px;
-	background: none;
-}
+	.site-icon:active {
+		transform: scale(0.97);
+	}
 
-#nd-subnav > div > button:has(kbd) {
-	flex: none;
-	width: 2.25rem;
-	height: 2.25rem;
-	justify-content: center;
-	padding: 0;
-	gap: 0;
-	border: 0;
-	border-radius: 8px;
-	font-size: 0;
-	background: var(--color-fd-secondary);
-}
+	@media (hover: hover) and (pointer: fine) {
+		.site-link:hover {
+			color: var(--color-fd-foreground);
+		}
+		.site-icon:hover {
+			background: oklch(0.97 0 0 / 0.15);
+		}
+	}
 
-#nd-subnav > div > button:has(kbd) > :not(svg) {
-	display: none;
-}
+	/* The phone menu: a native popover under the header. */
+	.site-menu {
+		position: fixed;
+		inset: var(--header-height) 0 auto 0;
+		width: auto;
+		margin: 0;
+		border: 0;
+		padding: 0.5rem var(--gutter) 1rem;
+		background: var(--color-fd-popover);
+		color: var(--color-fd-foreground);
+		flex-direction: column;
+	}
 
-#nd-subnav > div > button:has(kbd) svg {
-	width: 1rem;
-	height: 1rem;
+	.site-menu:popover-open {
+		display: flex;
+	}
+
+	.site-menu .site-link {
+		justify-content: flex-start;
+		height: 2.75rem;
+		font-size: var(--text-body);
+	}
 }
 
 /* FAQ questions sit on a tone step instead of outlined rows. */
@@ -267,11 +303,19 @@ html[data-scrolled] #nd-subnav > div::before {
 	background: var(--color-fd-card);
 }
 
-#nd-nav,
-#nd-subnav,
 #nd-sidebar,
 #nd-toc {
 	border-color: transparent;
+}
+
+/* The header shows the site's links from 768px up, so the docs sidebar must not list them again. */
+#nd-sidebar a.lg\:hidden {
+	display: none;
+}
+
+/* The narrow docs' "on this page" bar is a solid ground, not glass. */
+[data-toc-popover] > header {
+	background: var(--color-fd-background);
 }
 
 .page {
@@ -284,16 +328,16 @@ html[data-scrolled] #nd-subnav > div::before {
 
 .page-title {
 	font-size: var(--text-title);
-	font-weight: 650;
+	font-weight: 700;
 	line-height: 1.05;
-	letter-spacing: -0.03em;
+	letter-spacing: -0.02em;
 	text-wrap: balance;
 }
 
 /* Changelog and FAQ: one centred column of about 68 characters, with a small sticky index on the right. */
 .reading {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 42rem) minmax(0, 1fr);
+	grid-template-columns: minmax(0, 1fr) minmax(0, 39rem) minmax(0, 1fr);
 	column-gap: var(--gap-block);
 	width: 100%;
 	max-width: var(--page-width);
@@ -338,7 +382,7 @@ html[data-scrolled] #nd-subnav > div::before {
 
 @media (max-width: 64rem) {
 	.reading {
-		grid-template-columns: minmax(0, 42rem);
+		grid-template-columns: minmax(0, 39rem);
 		justify-content: center;
 	}
 	.reading-column {
@@ -357,15 +401,11 @@ html[data-scrolled] #nd-subnav > div::before {
 	color: var(--color-fd-muted-foreground);
 }
 
-.page-body {
-	margin-top: var(--gap-section);
-}
-
 .heading {
 	font-size: var(--text-heading);
-	font-weight: 650;
+	font-weight: 700;
 	line-height: 1.15;
-	letter-spacing: -0.02em;
+	letter-spacing: -0.01em;
 }
 
 .small {
@@ -376,34 +416,41 @@ html[data-scrolled] #nd-subnav > div::before {
 /* Docs: a real title, readable body, headings that sit closer to their text than to the last section. */
 #nd-page h1 {
 	font-size: var(--text-title);
-	font-weight: 650;
-	line-height: 1;
-	letter-spacing: -0.03em;
+	font-weight: 700;
+	line-height: 1.05;
+	letter-spacing: -0.02em;
 }
 
 #nd-page .prose {
 	font-size: var(--text-body);
-	line-height: 1.65;
-	max-width: 46rem;
+	line-height: 1.6;
+	max-width: 42rem;
 }
 
 #nd-page .prose :where(h2) {
 	font-size: var(--text-heading);
-	letter-spacing: -0.02em;
+	font-weight: 700;
+	letter-spacing: -0.01em;
 	line-height: 1.15;
 	margin-top: 3.5rem;
 	margin-bottom: 1rem;
 }
 
 #nd-page .prose :where(h3) {
-	font-size: 1.1875rem;
-	letter-spacing: -0.01em;
+	font-size: 1.3125rem;
+	font-weight: 700;
 	margin-top: 2.25rem;
 	margin-bottom: 0.75rem;
 }
 
 #nd-page .prose :where(td, th) {
 	font-size: var(--text-small);
+}
+
+/* The current heading is bolder than the rest, not only lighter; a stroke keeps the line breaks. */
+#nd-toc a[data-active='true'],
+#nd-sidebar a[data-active='true'] {
+	-webkit-text-stroke: 0.35px currentColor;
 }
 
 /* The page's own scrollbar is Maple's bar drawn by WindowScrollbar; the native one is hidden. */
@@ -521,47 +568,12 @@ html::-webkit-scrollbar {
 }
 
 /* 14px tile corner minus the 8px inset: 6px buttons. */
-.tile-btn {
-	display: inline-flex;
-	height: 2.25rem;
-	align-items: center;
-	padding-inline: 0.875rem;
+.tile-actions > * {
 	border-radius: 6px;
-	font-size: var(--text-small);
-	font-weight: 600;
-	transition:
-		transform var(--dur-press) var(--ease-out),
-		background-color var(--dur-base) var(--ease-out);
-}
-
-.tile-btn:active {
-	transform: scale(0.97);
-}
-
-.tile-btn.is-primary {
-	background: #ff8a65;
-	color: #0a0a0a;
-}
-
-.tile-btn.is-quiet {
-	background: #0a0a0a;
-	color: #fafafa;
-}
-
-@media (hover: hover) and (pointer: fine) {
-	.tile-btn.is-primary:hover {
-		background: #ffa07f;
-	}
-	.tile-btn.is-quiet:hover {
-		background: #262626;
-	}
 }
 
 @media (prefers-reduced-motion: reduce) {
 	.tile-actions {
-		transform: none;
-	}
-	.tile-btn:active {
 		transform: none;
 	}
 }
@@ -580,76 +592,6 @@ html::-webkit-scrollbar {
 @media (hover: hover) and (pointer: fine) {
 	.docs-step:hover {
 		background-color: var(--color-fd-accent);
-	}
-}
-
-.missing-search {
-	transition:
-		background-color var(--dur-base) ease,
-		transform var(--dur-press) var(--ease-out);
-}
-
-.missing-search:active {
-	transform: scale(0.97);
-}
-
-@media (hover: hover) and (pointer: fine) {
-	.missing-search:hover {
-		background-color: var(--color-fd-accent);
-	}
-}
-
-.submit-chip {
-	transition:
-		background-color var(--dur-base) ease,
-		color var(--dur-base) ease,
-		transform var(--dur-press) var(--ease-out);
-}
-
-.submit-chip:active {
-	transform: scale(0.97);
-}
-
-/* Same order in the docs island as on every other page: links after the name, then search, the switch and Download on the right. */
-@media (min-width: 64rem) {
-	#nd-subnav > div > div:first-of-type {
-		flex: none;
-		margin-right: 1rem;
-	}
-
-	#nd-subnav > div > div:last-of-type,
-	#nd-subnav > div > div:last-of-type > div:first-of-type {
-		display: contents;
-	}
-
-	#nd-subnav > div > div:last-of-type > div:first-of-type > a {
-		order: 1;
-	}
-
-	#nd-subnav > div > button:has(kbd) {
-		order: 2;
-		margin-left: auto;
-	}
-
-	#nd-subnav > div > div:last-of-type > div:last-of-type {
-		order: 3;
-	}
-
-	#nd-subnav > div > div:last-of-type > div:first-of-type > a.nav-dl {
-		order: 4;
-		margin-inline: 0;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	#nd-nav > div::before,
-	#nd-subnav > div::before {
-		transform: none;
-		transition: opacity 160ms ease;
-	}
-
-	.nav-chip {
-		transition: opacity 160ms ease;
 	}
 }
 

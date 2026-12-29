@@ -7,9 +7,9 @@ use crate::shared::popups::{AccountPicker, CookiePrompt};
 use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Background, BoxShadow, ClipboardItem, Context, Entity, FontWeight, Hsla,
-    IntoElement, Pixels, Render, SharedString, Task, Transformation, Window, div, img,
-    linear_color_stop, linear_gradient, point, px, radians, relative, svg, transparent_black,
+    AnyElement, App, BoxShadow, ClipboardItem, Context, Entity, FontWeight, Hsla, IntoElement,
+    Pixels, Render, SharedString, Task, Window, div, img, linear_color_stop, linear_gradient,
+    point, px, relative, svg,
 };
 use i18n::t;
 use music::{AccountChoices, SignIn, SignInPrompt};
@@ -22,36 +22,19 @@ use ui::{
 
 /// How wide the wizard card stands.
 const CARD: Pixels = px(400.);
-/// The bare mark inside the badge, as the binary's asset source serves it. Replacing that one
-/// file swaps in other art.
-const BADGE_MARK: &str = "brand/maple-mark.svg";
-/// The five-lobed leaf the backdrop and the badge scatter, an icon of the common pack.
-const LEAF: &str = "icons/maple-leaf.svg";
-/// The disc behind the mark, the mark inside it.
-const BADGE: Pixels = px(250.);
-const BADGE_MARK_SIZE: Pixels = px(160.);
-/// The square the badge and its few small leaves share.
-const BADGE_STAGE: Pixels = px(330.);
-/// The gap between the card and the badge panel, and the panel's width.
+const MARK_SIZE: Pixels = px(160.);
+/// The square the mark and its few small leaves share.
+const MARK_STAGE: Pixels = px(240.);
+/// The gap between the card and the mark's panel, and the panel's width.
 const PANEL_GAP: Pixels = px(48.);
 const PANEL: Pixels = px(300.);
-/// The window width from which the badge panel shows beside the card.
+/// The window width from which the mark's panel shows beside the card.
 const PANEL_FROM: Room = Room::Wide;
-/// The brand name and the shadows of the card, the buttons and the badge.
+/// The brand name and the shadow of the card.
 const NAME_SIZE: Pixels = px(32.);
 const CARD_SHADOW: (f32, f32) = (14., 40.);
-const BADGE_SHADOW: (f32, f32) = (20., 50.);
-const BUTTON_SHADOW: (f32, f32) = (6., 16.);
-/// How strong the red glow under a brand button is.
-const BUTTON_GLOW: f32 = 0.3;
-/// The glows laid over the backdrop: where each centres (as parts of the window) and how far it
-/// reaches. The palette gives their colours and strength. A glow is a stack of rings.
-const GLOWS: [(f32, f32, f32); 2] = [(0.18, 0.2, 420.), (0.85, 0.85, 420.)];
-const GLOW_RINGS: usize = 14;
-/// How much stronger each ring paints than its share, so the stack still reads on cream.
-const GLOW_BOOST: f32 = 0.6;
-/// How far a disabled brand button fades.
-const FADED: f32 = 0.55;
+/// How far each glow over the backdrop reaches.
+const GLOW_REACH: f32 = 420.;
 /// One drifting leaf, as the table below lists it.
 type Drift = (f32, f32, f32, f32, f32, f32, f32, f32, f32);
 /// The leaves drifting behind everything: where each starts (parts of the window), its size,
@@ -72,8 +55,8 @@ const LEAVES: [Drift; 8] = [
 const WRAP: f32 = 1.3;
 const WRAP_START: f32 = 0.15;
 const TILT_SWAY: f32 = 18.;
-/// The leaves around the badge: where each sits in the stage, its size, tilt and opacity.
-const BADGE_LEAVES: [(f32, f32, f32, f32, f32); 5] = [
+/// The leaves around the mark: where each sits in the stage, its size, tilt and opacity.
+const MARK_LEAVES: [(f32, f32, f32, f32, f32); 5] = [
     (0.02, 0.10, 28., -20., 0.5),
     (0.80, 0.04, 22., 30., 0.45),
     (0.92, 0.66, 30., -40., 0.5),
@@ -292,9 +275,9 @@ impl LoginView {
                     .w(DOT_WIDTH)
                     .h(DOT_HEIGHT)
                     .rounded_full()
-                    .map(|dot| match number <= current {
-                        true => dot.bg(brand_gradient(&brand)),
-                        false => dot.bg(brand.dot_off),
+                    .bg(match number <= current {
+                        true => brand.coral,
+                        false => brand.dot_off,
                     })
             })))
             .child(
@@ -364,7 +347,7 @@ impl LoginView {
             .label(t!("menu-copy-link"))
             .outline()
             .small()
-            .map(|button| outlined(button, &brand))
+            .map(|button| brand.outlined(button))
             .on_click(move |_, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(url.clone()));
             })
@@ -395,7 +378,7 @@ impl LoginView {
                     Button::new("login-cancel")
                         .label(t!("common-cancel"))
                         .outline()
-                        .map(|button| outlined(button, &brand))
+                        .map(|button| brand.outlined(button))
                         .w_full()
                         .on_click(cx.listener(|this, _, _, cx| this.abandon(cx))),
                 )
@@ -415,26 +398,32 @@ impl LoginView {
                     .flex_col()
                     .gap_2()
                     .when(web, |this| {
-                        this.child(glowing(
-                            Button::new("login-sign-in")
-                                .label(t!("login-sign-in", provider = name))
-                                .leading(mark)
-                                .w_full()
-                                .disabled(pending)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.start(slug, SignIn::Secret, cx)
-                                })),
-                            pending,
-                            &theme,
-                            &brand,
-                        ))
+                        this.child(
+                            brand
+                                .primary(
+                                    Button::new("login-sign-in")
+                                        .label(t!("login-sign-in", provider = name))
+                                        .leading(mark)
+                                        .w_full()
+                                        .disabled(pending)
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.start(slug, SignIn::Secret, cx)
+                                        })),
+                                    pending,
+                                    theme.radius,
+                                )
+                                .w_full(),
+                        )
                     })
                     .child(match web {
                         true => manual
                             .ghost()
-                            .map(|button| quiet(button, &brand))
+                            .map(|button| brand.quiet(button))
                             .into_any_element(),
-                        false => glowing(manual, pending, &theme, &brand).into_any_element(),
+                        false => brand
+                            .primary(manual, pending, theme.radius)
+                            .w_full()
+                            .into_any_element(),
                     })
                     .into_any_element()
             }
@@ -452,7 +441,7 @@ impl LoginView {
                         .label(t!("login-guest-use"))
                         .icon("icons/hat-glasses.svg")
                         .outline()
-                        .map(|button| outlined(button, &brand))
+                        .map(|button| brand.outlined(button))
                         .w_full()
                         .disabled(pending)
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -509,7 +498,7 @@ impl LoginView {
                         .small()
                         .flex_none()
                         .tooltip("settings-remove-folder")
-                        .map(|button| quiet(button, &brand))
+                        .map(|button| brand.quiet(button))
                         .tint(brand.detail)
                         .on_click(move |_, _, cx| {
                             let path = PathBuf::from(removed.clone());
@@ -555,7 +544,7 @@ impl LoginView {
                         .label(t!("settings-add-folder"))
                         .icon("icons/folder-plus.svg")
                         .outline()
-                        .map(|button| outlined(button, &brand))
+                        .map(|button| brand.outlined(button))
                         .w_full(),
                 ),
             )
@@ -567,21 +556,23 @@ impl LoginView {
                         Button::new("login-skip")
                             .label(t!("login-skip"))
                             .ghost()
-                            .map(|button| quiet(button, &brand))
+                            .map(|button| brand.quiet(button))
                             .flex_1()
                             .on_click(cx.listener(|this, _, _, cx| this.go(Step::Account, cx))),
                     )
                     .child(
-                        glowing(
-                            Button::new("login-folders-continue")
-                                .label(t!("login-continue"))
-                                .w_full()
-                                .on_click(cx.listener(|this, _, _, cx| this.go(Step::Account, cx))),
-                            false,
-                            &theme,
-                            &brand,
-                        )
-                        .flex_1(),
+                        brand
+                            .primary(
+                                Button::new("login-folders-continue")
+                                    .label(t!("login-continue"))
+                                    .w_full()
+                                    .on_click(
+                                        cx.listener(|this, _, _, cx| this.go(Step::Account, cx)),
+                                    ),
+                                false,
+                                theme.radius,
+                            )
+                            .flex_1(),
                     ),
             )
             .into_any_element()
@@ -610,9 +601,9 @@ impl LoginView {
             _ => Initials::new(name.clone(), theme.metrics.thumb).into_any_element(),
         };
         let badge = premium.map(|premium| {
-            let (label, fill, ink): (_, Background, _) = match premium {
-                true => (t!("login-premium"), brand_gradient(&brand), brand.on_accent),
-                false => (t!("login-free"), brand.dot_off.into(), brand.detail),
+            let (label, fill, ink) = match premium {
+                true => (t!("login-premium"), brand.coral, brand.on_accent),
+                false => (t!("login-free"), brand.dot_off, brand.detail),
             };
             ui::spoken("login-plan", label)
                 .flex_none()
@@ -700,21 +691,24 @@ impl LoginView {
                     .flex()
                     .flex_col()
                     .gap_2()
-                    .child(glowing(
-                        Button::new("login-done")
-                            .label(t!("login-continue"))
-                            .w_full()
-                            .on_click(cx.listener(|this, _, _, cx| this.finish(cx))),
-                        false,
-                        &theme,
-                        &brand,
-                    ))
+                    .child(
+                        brand
+                            .primary(
+                                Button::new("login-done")
+                                    .label(t!("login-continue"))
+                                    .w_full()
+                                    .on_click(cx.listener(|this, _, _, cx| this.finish(cx))),
+                                false,
+                                theme.radius,
+                            )
+                            .w_full(),
+                    )
                     .when(!guest, |this| {
                         this.child(
                             Button::new("login-another-account")
                                 .label(t!("login-use-another"))
                                 .ghost()
-                                .map(|button| quiet(button, &brand))
+                                .map(|button| brand.quiet(button))
                                 .w_full()
                                 .on_click(cx.listener(|this, _, _, cx| this.another_account(cx))),
                         )
@@ -882,12 +876,7 @@ impl Render for LoginView {
                 linear_color_stop(brand.cream_bottom, 1.),
             ))
             .when_some(radius, |this, radius| this.rounded(radius))
-            .children(
-                GLOWS
-                    .into_iter()
-                    .zip(brand.glow)
-                    .map(|(at, color)| peach_glow(at, color)),
-            )
+            .children(brand.glows(GLOW_REACH))
             .child(drifting_leaves(time, &brand))
             // The card never runs past the window: it shrinks to fit, and its folder list scrolls.
             .child(
@@ -929,16 +918,6 @@ impl Render for LoginView {
     }
 }
 
-/// The brand gradient, coral into maple red from left to right, for the primary buttons, the
-/// active step dot and the Premium badge.
-fn brand_gradient(brand: &Brand) -> Background {
-    linear_gradient(
-        90.,
-        linear_color_stop(brand.coral, 0.),
-        linear_color_stop(brand.red, 1.),
-    )
-}
-
 /// A shadow of `color` that falls `(drop, blur)` below its element.
 fn shadow(color: Hsla, (drop, blur): (f32, f32)) -> BoxShadow {
     BoxShadow {
@@ -948,64 +927,6 @@ fn shadow(color: Hsla, (drop, blur): (f32, f32)) -> BoxShadow {
         spread_radius: px(0.),
         inset: false,
     }
-}
-
-/// Dresses a button as the wizard's main one: white text on the brand gradient with a soft red
-/// glow under it. The gradient is the wrapper's, since a button fills with one colour, so the
-/// button inside goes without a fill. A wrapper that is disabled fades.
-fn glowing(button: Button, disabled: bool, theme: &ui::Theme, brand: &Brand) -> gpui::Div {
-    div()
-        .w_full()
-        .rounded(ui::corners(theme.radius))
-        .bg(brand_gradient(brand))
-        .shadow(vec![shadow(brand.red.opacity(BUTTON_GLOW), BUTTON_SHADOW)])
-        .when(disabled, |this| this.opacity(FADED))
-        .child(button.backgroundless().tint(brand.on_accent))
-}
-
-/// Gives an outline button the wizard's cream look: a warm border, a translucent white fill
-/// and plum text.
-fn outlined(button: Button, brand: &Brand) -> Button {
-    button
-        .fill(brand.row, brand.row_hover)
-        .tint(brand.outline_text)
-        .border_color(brand.outline)
-}
-
-/// Gives a ghost button the wizard's quiet link look: reddish text and a faint warm hover.
-fn quiet(button: Button, brand: &Brand) -> Button {
-    button
-        .fill(transparent_black(), brand.outline.opacity(0.4))
-        .tint(brand.link)
-}
-
-/// One of the peach glows over the cream, drawn as stacked discs that each add a little of the
-/// colour, since a fill cannot fade radially.
-fn peach_glow((x, y, reach): (f32, f32, f32), color: Hsla) -> impl IntoElement {
-    div()
-        .absolute()
-        .left(relative(x))
-        .top(relative(y))
-        .children((0..GLOW_RINGS).map(move |ring| {
-            let across = reach * (1. - ring as f32 / GLOW_RINGS as f32);
-            div()
-                .absolute()
-                .left(px(-across))
-                .top(px(-across))
-                .size(px(across * 2.))
-                .rounded_full()
-                .bg(color.opacity(color.a / GLOW_RINGS as f32 * GLOW_BOOST))
-        }))
-}
-
-/// A leaf of the common pack in coral at `opacity`, tilted by `tilt` degrees.
-fn leaf(size: f32, tilt: f32, opacity: f32, brand: &Brand) -> gpui::Svg {
-    svg()
-        .path(icons::path(LEAF))
-        .size(px(size))
-        .flex_none()
-        .text_color(brand.coral.opacity(opacity))
-        .with_transformation(Transformation::rotate(radians(tilt.to_radians())))
 }
 
 /// The leaves behind the card, `time` seconds into their fall: each drifts down with a gentle
@@ -1024,17 +945,17 @@ fn drifting_leaves(time: f32, brand: &Brand) -> impl IntoElement {
                     .absolute()
                     .left(relative(x + wave * sway))
                     .top(relative(down))
-                    .child(leaf(size, tilt + wave * TILT_SWAY, opacity, brand))
+                    .child(brand.leaf(size, tilt + wave * TILT_SWAY, opacity))
             }),
         )
 }
 
 impl LoginView {
-    /// The panel beside the card: the round badge holding the bare mark among a few small
-    /// leaves, then the name and the tagline.
+    /// The panel beside the card: the bare mark among a few small leaves, then the name and the
+    /// tagline.
     fn panel(&self) -> impl IntoElement {
         let brand = self.brand;
-        let stage = f32::from(BADGE_STAGE);
+        let stage = f32::from(MARK_STAGE);
         div()
             .flex()
             .flex_col()
@@ -1045,34 +966,21 @@ impl LoginView {
             .child(
                 div()
                     .relative()
-                    .size(BADGE_STAGE)
+                    .size(MARK_STAGE)
                     .flex_none()
-                    .children(BADGE_LEAVES.map(|(x, y, size, tilt, opacity)| {
+                    .children(MARK_LEAVES.map(|(x, y, size, tilt, opacity)| {
                         div()
                             .absolute()
                             .left(px(x * stage))
                             .top(px(y * stage))
-                            .child(leaf(size, tilt, opacity, &brand))
+                            .child(brand.leaf(size, tilt, opacity))
                     }))
                     .child(
                         div()
                             .absolute()
-                            .top((BADGE_STAGE - BADGE) / 2.)
-                            .left((BADGE_STAGE - BADGE) / 2.)
-                            .size(BADGE)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded_full()
-                            .border_8()
-                            .border_color(brand.badge_ring)
-                            .bg(linear_gradient(
-                                135.,
-                                linear_color_stop(brand.badge_light, 0.),
-                                linear_color_stop(brand.badge_shade, 1.),
-                            ))
-                            .shadow(vec![shadow(brand.badge_shadow, BADGE_SHADOW)])
-                            .child(img(BADGE_MARK).size(BADGE_MARK_SIZE)),
+                            .top((MARK_STAGE - MARK_SIZE) / 2.)
+                            .left((MARK_STAGE - MARK_SIZE) / 2.)
+                            .child(img(Brand::MARK).size(MARK_SIZE)),
                     ),
             )
             .child(

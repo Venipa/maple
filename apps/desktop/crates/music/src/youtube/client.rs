@@ -1,18 +1,23 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 use async_trait::async_trait;
 use futures::{StreamExt as _, stream};
 use tokio::task::JoinSet;
 use ytmusic::YtMusic;
 
 use crate::cover::{self, CoverLimits};
+use crate::ledger::{Ledger, weave};
+use crate::local::m3u;
+use crate::order;
 use crate::youtube::{explore, genres, radio, subscriptions, wire};
 use crate::{
-    Album, AlbumCatalogue, AlbumDetail, Artist, ArtistCatalogue, ArtistProfile, Feed, Genre,
-    GenreDetail, GenreSection, HomeFeed, MediaKind, MusicApi, Playlist, PlaylistDetail,
-    SUGGESTIONS, SavedArtist, Track, UserProfile, escape,
+    Album, AlbumCatalogue, AlbumDetail, Artist, ArtistCatalogue, ArtistProfile, Feed, Fraction,
+    Genre, GenreDetail, GenreSection, HomeFeed, MediaKind, MusicApi, Playlist, PlaylistDetail,
+    SUGGESTIONS, SavedArtist, Track, UserProfile, escape, is_local_id,
 };
 
 const PORTRAIT_LIMIT: usize = 24;
@@ -24,14 +29,55 @@ const COVER_LIMITS: CoverLimits = CoverLimits {
     side: 1200,
     bytes: 1024 * 1024,
 };
+/// How long after a playlist looked shorter than its header says it is read once more.
+pub(super) const SECOND_LOOK: Duration = Duration::from_secs(3);
 const EPISODES: &str = "SE";
 /// The video asked for its streams to find out whether the account is Premium. Any video the
 /// music client plays will do, so this is a long-lived, widely available track.
-const PREMIUM_PROBE: &str = "dQw4w9WgXcQ";
+pub(super) const PREMIUM_PROBE: &str = "dQw4w9WgXcQ";
 
 pub struct YouTubeClient {
-    api: Arc<YtMusic>,
+    pub(super) api: Arc<YtMusic>,
     account: String,
+    pub(super) files: Option<Files>,
+}
+
+/// How the rows of a playlist come together from what YouTube lists and the remembered order.
+pub(super) struct Layout {
+    /// What each song YouTube lists is called in the remembered order.
+    listed: Vec<String>,
+    /// The id of the file each of them is the upload of.
+    pub(super) uploads: Vec<Option<String>>,
+    /// The rows, in order.
+    tracks: Vec<Track>,
+    /// How many of the rows are files YouTube does not have.
+    files: usize,
+}
+
+/// The files Maple keeps in the playlists of one account.
+pub(super) struct Files {
+    pub(super) ledger: Ledger,
+    pub(super) account: String,
+}
+
+impl Files {
+    /// What the ledger calls a playlist of this account.
+    pub(super) fn key(&self, playlist_id: &str) -> String {
+        format!("{}{}", self.prefix(), playlist_id.trim_start_matches("VL"))
+    }
+
+    /// What the key of every playlist of this account starts with.
+    fn prefix(&self) -> String {
+        format!("yt:{}:", self.account)
+    }
+
+    /// The playlists whose files are uploaded. An account whose name holds a colon can look like
+    /// the start of another one, but no playlist id does.
+    pub(super) fn uploading(&self) -> Result<Vec<String>> {
+        let mut lists = self.ledger.uploading(&self.prefix())?;
+        lists.retain(|id| !id.contains(':'));
+        Ok(lists)
+    }
 }
 
 impl YouTubeClient {
@@ -39,12 +85,199 @@ impl YouTubeClient {
         Self {
             api,
             account: String::new(),
+            files: None,
         }
     }
 
     pub fn owned_by(mut self, account: impl Into<String>) -> Self {
         self.account = account.into();
         self
+    }
+
+    /// Lets the playlists of the account `account` hold files, which stay in `ledger`.
+    pub fn with_files(mut self, ledger: Ledger, account: impl Into<String>) -> Self {
+        self.files = Some(Files {
+            ledger,
+            account: account.into(),
+        });
+        self
+    }
+
+    /// The remembered order of a playlist, empty for one without files.
+    pub(super) fn order(&self, playlist_id: &str) -> Result<Vec<String>> {
+        match &self.files {
+            Some(files) => files.ledger.order(&files.key(playlist_id)),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// Remembers the order of a playlist, or forgets it when no file is left in it.
+    pub(super) fn keep_order(&self, playlist_id: &str, entries: &[String]) -> Result<()> {
+        let Some(files) = &self.files else {
+            return Ok(());
+        };
+        let entries = match entries.iter().any(|entry| is_local_id(entry)) {
+            true => entries,
+            false => &[],
+        };
+        files.ledger.set_order(&files.key(playlist_id), entries)
+    }
+
+    /// A playlist read whole, with its files where `order` puts them.
+    async fn whole(&self, playlist_id: &str, order: &[String]) -> Result<PlaylistDetail> {
+        let mut detail = self.api.playlist(playlist_id).await?;
+        let songs = std::mem::take(&mut detail.tracks);
+        let mut detail = wire::playlist_detail(detail);
+        self.label(&mut detail.playlist);
+        let layout = self.layout(order, songs).await?;
+        detail.playlist.track_count += layout.files as u32;
+        detail.tracks = layout.tracks;
+        Ok(detail)
+    }
+
+    /// Lays out the songs YouTube lists and the files `order` remembers. A file whose upload is
+    /// listed shows there and not a second time where it stood before.
+    pub(super) async fn layout(
+        &self,
+        order: &[String],
+        songs: Vec<ytmusic::Track>,
+    ) -> Result<Layout> {
+        let listed = entries(&songs);
+        let mut tracks: Vec<Track> = self
+            .api
+            .swap_playable(songs)
+            .await
+            .into_iter()
+            .enumerate()
+            .map(|(index, track)| wire::track(track, index as u32))
+            .collect();
+        let uploads = self.show_files(order, &mut tracks).await?;
+        let woven = weave(order, &listed);
+        let rows = shown(&woven, &listed, &uploads);
+        let held: Vec<String> = rows
+            .iter()
+            .map(|&at| woven[at].clone())
+            .filter(|entry| is_local_id(entry))
+            .collect();
+        let count = held.len();
+        if let Some(files) = self.files.as_ref().filter(|_| count > 0) {
+            let mut held = files.ledger.listed(held).await?.into_iter();
+            let mut songs = tracks.into_iter();
+            tracks = rows
+                .into_iter()
+                .filter_map(|at| match is_local_id(&woven[at]) {
+                    true => held.next(),
+                    false => songs.next(),
+                })
+                .collect();
+        }
+        Ok(Layout {
+            listed,
+            uploads,
+            tracks,
+            files: count,
+        })
+    }
+
+    /// Shows each song that is the upload of a file as that file, and answers which those are.
+    /// A file shows once. Of several with the same sound, one that has a row of its own in
+    /// `order` keeps that row. A file that is gone leaves its upload as it is, which streams.
+    async fn show_files(
+        &self,
+        order: &[String],
+        songs: &mut [Track],
+    ) -> Result<Vec<Option<String>>> {
+        let mut shown = vec![None; songs.len()];
+        let Some(files) = &self.files else {
+            return Ok(shown);
+        };
+        let listed: HashSet<String> = songs.iter().filter_map(|song| song.id.clone()).collect();
+        let mut owners: HashMap<String, Vec<String>> = HashMap::new();
+        for upload in files.ledger.uploads(&files.account)? {
+            if let Some(video) = upload.video_id.filter(|video| listed.contains(video)) {
+                owners.entry(video).or_default().push(upload.track_id);
+            }
+        }
+        if owners.is_empty() {
+            return Ok(shown);
+        }
+        for owners in owners.values_mut() {
+            if owners.iter().any(|file| !order.contains(file)) {
+                owners.retain(|file| !order.contains(file));
+            }
+        }
+        let mut tracks: HashMap<String, Track> = files
+            .ledger
+            .listed(owners.values().flatten().cloned().collect())
+            .await?
+            .into_iter()
+            .filter(|track| track.playable)
+            .filter_map(|track| Some((track.id.clone()?, track)))
+            .collect();
+        for (song, shown) in songs.iter_mut().zip(&mut shown) {
+            let Some(video) = song.id.clone() else {
+                continue;
+            };
+            let file = owners
+                .get(&video)
+                .and_then(|owners| owners.iter().find_map(|file| tracks.remove(file)));
+            if let Some(file) = file {
+                shown.clone_from(&file.id);
+                *song = Track {
+                    upload: Some(video),
+                    ..file
+                };
+            }
+        }
+        Ok(shown)
+    }
+
+    /// Names the owner of a playlist and says whether its files are uploaded.
+    fn label(&self, playlist: &mut Playlist) {
+        name_owned_playlist(playlist, &self.account);
+        playlist.uploads = self.uploads_files(&playlist.id);
+    }
+
+    fn uploads_files(&self, playlist_id: &str) -> bool {
+        let playlist_id = playlist_id.trim_start_matches("VL");
+        self.files.as_ref().is_some_and(|files| {
+            let lists = files.uploading().unwrap_or_else(|error| {
+                log::warn!("youtube: {error:#}");
+                Vec::new()
+            });
+            lists.iter().any(|id| id == playlist_id)
+        })
+    }
+
+    /// The entries of `listed` that show the track, each as its video id and `setVideoId`. A
+    /// music video shows as its matching song, so both its own id and the song's name it.
+    async fn copies(
+        &self,
+        listed: &[ytmusic::Track],
+        track_id: &str,
+    ) -> Result<Vec<(String, String)>> {
+        let named = |track: &ytmusic::Track| track.video_id.as_deref() == Some(track_id);
+        let videos = listed.iter().filter(|track| track.is_video());
+        let swapped: HashSet<String> = self
+            .api
+            .swap_playable(videos.cloned().collect())
+            .await
+            .into_iter()
+            .filter(named)
+            .filter_map(|track| track.set_video_id)
+            .collect();
+        listed
+            .iter()
+            .filter(|track| {
+                named(track)
+                    || track
+                        .set_video_id
+                        .as_ref()
+                        .is_some_and(|entry| swapped.contains(entry))
+            })
+            .map(|track| Some((track.video_id.clone()?, track.set_video_id.clone()?)))
+            .collect::<Option<_>>()
+            .context("track cannot be removed from this playlist")
     }
 
     async fn hydrate_durations(&self, tracks: &mut [ytmusic::Track]) {
@@ -250,7 +483,7 @@ impl MusicApi for YouTubeClient {
                 channel: false,
             }],
             album: None,
-            duration: Some(std::time::Duration::from_secs(seconds)),
+            duration: Some(Duration::from_secs(seconds)),
             thumbnails: Vec::new(),
             explicit: false,
             available: true,
@@ -288,6 +521,16 @@ impl MusicApi for YouTubeClient {
             .into_iter()
             .filter_map(|playlist| library_playlist(playlist, &self.account))
             .map(|playlist| mark_collaborative(playlist, &addable))
+            .map(|mut playlist| {
+                let order = self.order(&playlist.id).unwrap_or_else(|error| {
+                    log::warn!("youtube: cannot count the files of a playlist: {error:#}");
+                    Vec::new()
+                });
+                let files = order.iter().filter(|entry| is_local_id(entry)).count();
+                playlist.track_count += files as u32;
+                playlist.uploads = self.uploads_files(&playlist.id);
+                playlist
+            })
             .collect())
     }
 
@@ -300,7 +543,17 @@ impl MusicApi for YouTubeClient {
     }
 
     async fn delete_playlist(&self, playlist_id: &str) -> Result<()> {
-        self.api.delete_playlist(playlist_id).await
+        self.api.delete_playlist(playlist_id).await?;
+        let forgotten = self
+            .keep_order(playlist_id, &[])
+            .and_then(|()| match &self.files {
+                Some(files) => files.ledger.set_uploading(&files.key(playlist_id), false),
+                None => Ok(()),
+            });
+        if let Err(error) = forgotten {
+            log::warn!("youtube: cannot forget the files of a deleted playlist: {error:#}");
+        }
+        Ok(())
     }
 
     async fn remove_playlist_from_library(&self, playlist_id: &str) -> Result<()> {
@@ -325,30 +578,189 @@ impl MusicApi for YouTubeClient {
         }
     }
 
-    async fn add_track_to_playlist(&self, playlist_id: &str, track_id: &str) -> Result<()> {
-        self.api.add_playlist_track(playlist_id, track_id).await
+    /// YouTube takes its songs first and the files are written down last, so a failure leaves the
+    /// files out and never a file without the songs around it.
+    async fn add_tracks_to_playlist(&self, playlist_id: &str, tracks: &[Track]) -> Result<()> {
+        let mut ids = crate::track_ids(tracks)?;
+        if !ids.iter().any(|id| is_local_id(id)) {
+            self.api.add_playlist_tracks(playlist_id, &ids).await?;
+            return Ok(());
+        }
+        let files = self
+            .files
+            .as_ref()
+            .context("only a playlist of an account can hold files")?;
+        let detail = self.api.playlist(playlist_id).await?;
+        let mut order = refreshed(&self.order(playlist_id)?, &detail);
+        // a playlist holds a file once, as itself or as its upload
+        let uploads = self.layout(&order, detail.tracks).await?.uploads;
+        let mut held: HashSet<String> = uploads.into_iter().flatten().collect();
+        held.extend(order.iter().filter(|entry| is_local_id(entry)).cloned());
+        ids.retain(|id| !is_local_id(id) || held.insert(id.clone()));
+        // one that comes from a playlist as an upload goes in as that, so the phone keeps it
+        let uploads = files.ledger.uploads(&files.account)?;
+        for id in ids.iter_mut().filter(|id| is_local_id(id)) {
+            let track = tracks.iter().find(|track| track.id.as_ref() == Some(id));
+            if let Some(video) = track.and_then(|track| track.upload.clone())
+                && uploads.iter().any(|upload| {
+                    upload.track_id == *id && upload.video_id.as_ref() == Some(&video)
+                })
+            {
+                *id = video;
+            }
+        }
+        let songs: Vec<String> = ids.iter().filter(|id| !is_local_id(id)).cloned().collect();
+        files.ledger.remember(
+            &tracks
+                .iter()
+                .filter(|track| track.id.as_deref().is_some_and(is_local_id))
+                .cloned()
+                .collect::<Vec<_>>(),
+        )?;
+        let mut added = self
+            .api
+            .add_playlist_tracks(playlist_id, &songs)
+            .await?
+            .into_iter();
+        for id in ids {
+            match is_local_id(&id) {
+                true => order.push(id),
+                false => order.extend(added.next()),
+            }
+        }
+        self.keep_order(playlist_id, &order)
     }
 
-    async fn remove_track_from_playlist(&self, playlist_id: &str, track_id: &str) -> Result<()> {
-        let tracks = self.api.playlist(playlist_id).await?.tracks;
-        let seat = |list: &[ytmusic::Track]| {
-            list.iter()
-                .position(|track| track.video_id.as_deref() == Some(track_id))
-        };
-        let index = match seat(&tracks) {
-            Some(index) => index,
-            None => seat(&self.api.swap_playable(tracks.clone()).await)
-                .context("track is not in the playlist")?,
-        };
-        let track = tracks.get(index).context("track is not in the playlist")?;
-        let video_id = track.video_id.as_deref().context("track has no video id")?;
-        let set_video_id = track
-            .set_video_id
-            .as_deref()
-            .context("track cannot be removed from this playlist")?;
+    /// Takes out every copy in one edit, the way the page drops every row of the track. A file
+    /// only leaves the remembered order, but the playlist is read all the same: what is written
+    /// has to build on what YouTube lists now, and offline nothing changes.
+    async fn remove_track_from_playlist(&self, playlist_id: &str, track_id: &str) -> Result<usize> {
+        let order = self.order(playlist_id)?;
+        let mut detail = self.api.playlist(playlist_id).await?;
+        if is_local_id(track_id) {
+            let mut kept = refreshed(&order, &detail);
+            let uploads = self.layout(&order, detail.tracks.clone()).await?.uploads;
+            let copies = detail
+                .tracks
+                .iter()
+                .zip(uploads)
+                .filter(|(_, file)| file.as_deref() == Some(track_id))
+                .map(|(track, _)| Some((track.video_id.clone()?, track.set_video_id.clone()?)))
+                .collect::<Option<Vec<_>>>()
+                .context("the upload cannot be removed from this playlist")?;
+            if copies.is_empty() && !kept.iter().any(|entry| entry == track_id) {
+                bail!("file is not in the playlist");
+            }
+            if !copies.is_empty() {
+                self.api
+                    .remove_playlist_tracks(playlist_id, &copies)
+                    .await?;
+            }
+            kept.retain(|entry| entry != track_id && !copies.iter().any(|(_, gone)| gone == entry));
+            self.keep_order(playlist_id, &kept)?;
+            // a file shows once, whatever stands for it
+            return Ok(1);
+        }
+        let mut copies = self.copies(&detail.tracks, track_id).await?;
+        if copies.is_empty() && detail.short() {
+            tokio::time::sleep(SECOND_LOOK).await;
+            detail = self.api.playlist(playlist_id).await?;
+            copies = self.copies(&detail.tracks, track_id).await?;
+        }
+        if copies.is_empty() {
+            match detail.short() {
+                true => bail!("YouTube lists only a part of the playlist"),
+                false => bail!("track is not in the playlist"),
+            }
+        }
         self.api
-            .remove_playlist_track(playlist_id, video_id, set_video_id)
-            .await
+            .remove_playlist_tracks(playlist_id, &copies)
+            .await?;
+        if !order.is_empty() {
+            let mut kept = refreshed(&order, &detail);
+            kept.retain(|entry| !copies.iter().any(|(_, gone)| gone == entry));
+            self.keep_order(playlist_id, &kept)?;
+        }
+        Ok(copies.len())
+    }
+
+    /// YouTube moves its songs first, in as few steps as the new order needs, and the place of
+    /// each file is written down once it agreed. A move of a file alone sends no edit.
+    async fn reorder_playlist(
+        &self,
+        playlist_id: &str,
+        seen: &[String],
+        wanted: &[String],
+    ) -> Result<()> {
+        let order = self.order(playlist_id)?;
+        let detail = self.api.playlist(playlist_id).await?;
+        let movable: HashSet<String> = detail
+            .tracks
+            .iter()
+            .filter_map(|track| track.set_video_id.clone())
+            .collect();
+        let mut woven = refreshed(&order, &detail);
+        let layout = self.layout(&order, detail.tracks).await?;
+        let listed = layout.listed;
+        let rows = shown(&woven, &listed, &layout.uploads);
+        let names: Vec<Option<&str>> = layout
+            .tracks
+            .iter()
+            .map(|track| Some(track.id.as_deref().unwrap_or_default()))
+            .collect();
+        order::confirm(&names, seen)?;
+
+        let steps = order::moves(seen, wanted)?;
+        for placement in order::placements(woven.len(), &rows, &steps)? {
+            order::move_item(&mut woven, placement.from, placement.to());
+        }
+        let target: Vec<String> = shown(&woven, &listed, &[])
+            .into_iter()
+            .map(|at| woven[at].clone())
+            .filter(|entry| !is_local_id(entry))
+            .collect();
+        let mut current = listed;
+        let mut edits = Vec::new();
+        for (from, to) in order::moves(&current, &target)? {
+            order::move_item(&mut current, from, to);
+            let successor = current.get(to + 1).cloned();
+            if !successor
+                .iter()
+                .chain([&current[to]])
+                .all(|entry| movable.contains(entry))
+            {
+                bail!("YouTube does not say which entry of the playlist to move");
+            }
+            edits.push((current[to].clone(), successor));
+        }
+        if !edits.is_empty() {
+            self.api.move_playlist_tracks(playlist_id, &edits).await?;
+        }
+        self.keep_order(playlist_id, &woven)
+    }
+
+    async fn playlist_cover_file(&self, playlist_id: &str) -> Result<Option<PathBuf>> {
+        self.cover_file(playlist_id).await
+    }
+
+    async fn set_playlist_uploads(&self, playlist_id: &str, on: bool) -> Result<()> {
+        self.switch_uploads(playlist_id, on)
+    }
+
+    async fn waiting_uploads(&self) -> Result<Vec<(String, Track)>> {
+        self.waiting().await
+    }
+
+    async fn upload_file(&self, track_id: &str, sent: Fraction) -> Result<()> {
+        self.send_file(track_id, &sent).await
+    }
+
+    async fn place_upload(&self, playlist_id: &str, track_id: &str) -> Result<()> {
+        self.place(playlist_id, track_id).await
+    }
+
+    async fn export_playlist(&self, playlist_id: &str, path: &Path) -> Result<()> {
+        m3u::save(&self.playlist_tracks(playlist_id).await?, path)
     }
 
     async fn saved_albums(&self) -> Result<Vec<Album>> {
@@ -420,11 +832,19 @@ impl MusicApi for YouTubeClient {
         })
     }
 
+    /// The first page, or the whole playlist when it holds files, since a file can stand behind
+    /// any song.
+    // shortcut: a long playlist with files shows later, weave page by page if that bothers
     async fn playlist(&self, playlist_id: &str) -> Result<PlaylistDetail> {
+        let order = self.order(playlist_id)?;
+        if !order.is_empty() {
+            return self.whole(playlist_id, &order).await;
+        }
         let mut detail = self.api.playlist_page(playlist_id).await?;
         detail.tracks = self.api.swap_playable(detail.tracks).await;
         let mut detail = wire::playlist_detail(detail);
-        name_owned_playlist(&mut detail.playlist, &self.account);
+        self.label(&mut detail.playlist);
+        self.show_files(&[], &mut detail.tracks).await?;
         Ok(detail)
     }
 
@@ -434,13 +854,14 @@ impl MusicApi for YouTubeClient {
     ) -> Result<(Vec<Track>, Option<String>)> {
         let mut page = self.api.playlist_continuation(continuation).await?;
         page.tracks = self.api.swap_playable(page.tracks).await;
-        Ok(wire::playlist_page(page))
+        let (mut tracks, next) = wire::playlist_page(page);
+        self.show_files(&[], &mut tracks).await?;
+        Ok((tracks, next))
     }
 
     async fn playlist_tracks(&self, playlist_id: &str) -> Result<Vec<Track>> {
-        let mut detail = self.api.playlist(playlist_id).await?;
-        detail.tracks = self.api.swap_playable(detail.tracks).await;
-        Ok(wire::playlist_detail(detail).tracks)
+        let order = self.order(playlist_id)?;
+        Ok(self.whole(playlist_id, &order).await?.tracks)
     }
 
     async fn playlist_covers(&self, playlist_id: &str, wanted: usize) -> Result<Vec<String>> {
@@ -599,6 +1020,46 @@ impl MusicApi for YouTubeClient {
     async fn uploaded_artists(&self) -> Result<Vec<SavedArtist>> {
         explore::uploaded_artists(&self.api).await
     }
+}
+
+/// What each song of a playlist is called in the remembered order: its `setVideoId`, which stays
+/// when a music video shows as its song and tells two copies apart, else its video id.
+fn entries(tracks: &[ytmusic::Track]) -> Vec<String> {
+    tracks
+        .iter()
+        .map(|track| {
+            let entry = track.set_video_id.as_ref().or(track.video_id.as_ref());
+            entry.cloned().unwrap_or_default()
+        })
+        .collect()
+}
+
+/// The remembered order as it reads with what YouTube lists now, for a change to build on.
+/// Entries YouTube dropped go, unless its header counts more songs than it listed: then the
+/// answer may be a broken one, and the files behind the missing songs would lose their place.
+pub(super) fn refreshed(order: &[String], detail: &ytmusic::PlaylistDetail) -> Vec<String> {
+    let listed = entries(&detail.tracks);
+    let woven = weave(order, &listed);
+    match detail.short() {
+        true => woven,
+        false => shown(&woven, &listed, &[])
+            .into_iter()
+            .map(|at| woven[at].clone())
+            .collect(),
+    }
+}
+
+/// The places in `woven` that make a row of the playlist: what YouTube listed and the files,
+/// but for those in `uploads`, which show where their upload is listed.
+fn shown(woven: &[String], listed: &[String], uploads: &[Option<String>]) -> Vec<usize> {
+    let listed: HashSet<&String> = listed.iter().collect();
+    let uploads: HashSet<&String> = uploads.iter().flatten().collect();
+    (0..woven.len())
+        .filter(|&at| match is_local_id(&woven[at]) {
+            true => !uploads.contains(&woven[at]),
+            false => listed.contains(&woven[at]),
+        })
+        .collect()
 }
 
 fn collect_thumbnails(node: &serde_json::Value) -> Vec<ytmusic::Thumbnail> {

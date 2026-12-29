@@ -9,7 +9,7 @@ use gpui::{
 };
 use i18n::t;
 use router::{Destination, navigate};
-use state::{Active, Collection, Downloads, Maple, Pending, Subject};
+use state::{Active, Collection, Downloads, Maple, Pending, Sending, Subject, Uploads};
 use ui::{
     ActiveTheme as _, ArrowRing, Artwork, Button, Glowing as _, Menu, Picker, Popovers, Scrollbar,
     Scroller, Text, Theme, faint,
@@ -25,6 +25,10 @@ const BULLET: &str = "·";
 
 /// One line of the list of running downloads.
 enum Row {
+    /// How many files are going up to the streaming account.
+    Uploading(usize),
+    /// The file going up now, which the row cancels with the ones behind it.
+    Upload(Sending),
     /// The name and cover over the songs of an album or playlist, which opens its page and
     /// cancels its download. A `Song` subject heads the songs picked on their own instead.
     Heading {
@@ -45,12 +49,14 @@ enum Row {
     },
 }
 
-/// The title bar's button for what is downloading. It shows a ring filling as the downloads go
-/// and how many songs are left, with a cross beside it that cancels them all. Its menu lists the
-/// songs still to come under the album, playlist or pick that asked for them, in a list that only
-/// draws the rows in view. It draws nothing while no download is under way.
+/// The title bar's button for what is downloading, and for the files going up. It shows a ring
+/// filling as they go and how many songs are left, with a cross beside it that cancels the
+/// downloads, or the uploads while only those run. Its menu lists the file going up and the songs
+/// still to come under the album, playlist or pick that asked for them, in a list that only draws
+/// the rows in view. It draws nothing while neither is under way.
 pub(crate) struct DownloadsButton {
     downloads: Entity<Downloads>,
+    uploads: Entity<Uploads>,
     popovers: Popovers,
     /// The rows of the open menu, read again on every draw while it is open.
     rows: Rc<[Row]>,
@@ -63,7 +69,9 @@ pub(crate) struct DownloadsButton {
 impl DownloadsButton {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let downloads = Maple::global(cx).downloads.clone();
+        let uploads = Maple::global(cx).uploads.clone();
         cx.observe(&downloads, |_, _, cx| cx.notify()).detach();
+        cx.observe(&uploads, |_, _, cx| cx.notify()).detach();
         let me = cx.entity_id();
         let scroll = UniformListScrollHandle::new();
         let scrollbar =
@@ -71,12 +79,20 @@ impl DownloadsButton {
 
         Self {
             downloads,
+            uploads,
             popovers: Popovers::default(),
             rows: Rc::from([]),
             songs: 0,
             scroll,
             scrollbar,
         }
+    }
+
+    /// Closes the menu and drops its rows, once nothing is left to download. The title bar stops
+    /// drawing the button then, so `render` cannot do it.
+    pub(crate) fn reset(&mut self) {
+        self.popovers.close();
+        self.rows = Rc::from([]);
     }
 
     /// The scrolling list of rows, as tall as they are up to `LIST`.
@@ -118,6 +134,36 @@ impl DownloadsButton {
                 .px_2()
         };
         match row {
+            Row::Uploading(files) => base("upload-heading".into())
+                .child(faint(cx).child(t!("toast-files-uploading", count = *files)))
+                .into_any_element(),
+            Row::Upload(sending) => {
+                let uploads = self.uploads.clone();
+                base("upload-file".into())
+                    .role(Role::MenuItem)
+                    .aria_label(sending.name.clone())
+                    .aria_position_in_set(1)
+                    .aria_size_of_set(self.songs)
+                    .child(
+                        div().flex_none().child(
+                            ArrowRing::new("upload-ring", sending.part).color(theme.primary),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(sending.name.clone()),
+                    )
+                    .child(
+                        cancel("upload-cancel".into(), move |cx| {
+                            uploads.update(cx, |uploads, cx| uploads.cancel(cx));
+                        })
+                        .tooltip("uploads-cancel"),
+                    )
+                    .into_any_element()
+            }
             Row::Heading {
                 subject: Subject::Song,
                 ..
@@ -238,43 +284,69 @@ impl DownloadsButton {
 
 impl Render for DownloadsButton {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let Some(remaining) = self.downloads.read(cx).remaining() else {
-            self.popovers.close();
-            self.rows = Rc::from([]);
-            return div().into_any_element();
+        let remaining = self.downloads.read(cx).remaining();
+        let sending = self.uploads.read(cx).sending();
+        let files = sending.as_ref().map_or(0, |sending| sending.left);
+        let songs_left = files + remaining.as_ref().map_or(0, |remaining| remaining.songs);
+        // the ring follows the downloads while there are any, since they are what plays here
+        let share = match (&remaining, &sending) {
+            (Some(remaining), _) => Some(remaining.share),
+            (None, Some(sending)) => sending.part,
+            (None, None) => return div().into_any_element(),
         };
         let theme = *cx.theme();
         if self.popovers.any() {
-            let (rows, songs) = rows(self.downloads.read(cx).active());
+            let (rows, songs) = rows(sending, self.downloads.read(cx).active());
             self.rows = rows.into();
             self.songs = songs;
         }
-        let footer = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .px_2()
-            .pt_2()
-            .pb_1()
-            .border_t_1()
-            .border_color(theme.border)
-            .text_size(theme.text(Text::Small))
-            .text_color(theme.muted_foreground)
-            .child(format!("{}%", (remaining.share * 100.).floor() as usize))
-            .when_some(remaining.eta, |this, eta| {
-                let minutes = eta.as_secs().div_ceil(60).max(1) as usize;
-                this.child(t!("downloads-eta", minutes = minutes))
-            });
+        let footer = remaining.as_ref().map(|remaining| {
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .px_2()
+                .pt_2()
+                .pb_1()
+                .border_t_1()
+                .border_color(theme.border)
+                .text_size(theme.text(Text::Small))
+                .text_color(theme.muted_foreground)
+                .child(format!("{}%", (remaining.share * 100.).floor() as usize))
+                .when_some(remaining.eta, |this, eta| {
+                    let minutes = eta.as_secs().div_ceil(60).max(1) as usize;
+                    this.child(t!("downloads-eta", minutes = minutes))
+                })
+        });
         let menu = Menu::new("downloads-menu").w(WIDTH).header(
             div()
                 .flex()
                 .flex_col()
                 .gap_1()
                 .child(self.list(cx))
-                .child(footer),
+                .children(footer),
         );
-        let downloads = self.downloads.clone();
+        let name = match &remaining {
+            Some(_) => t!("downloads-active"),
+            None => t!("toast-files-uploading", count = files),
+        };
+        let stop = match remaining {
+            Some(_) => {
+                let downloads = self.downloads.clone();
+                cancel("downloads-cancel-all".into(), move |cx| {
+                    downloads.update(cx, |downloads, cx| downloads.cancel_all(cx));
+                })
+                .tooltip("downloads-cancel-all")
+            }
+            None => {
+                let uploads = self.uploads.clone();
+                cancel("uploads-cancel-all".into(), move |cx| {
+                    uploads.update(cx, |uploads, cx| uploads.cancel(cx));
+                })
+                .tooltip("uploads-cancel")
+            }
+        };
 
         div()
             .flex()
@@ -284,33 +356,31 @@ impl Render for DownloadsButton {
                 Picker::plain(
                     "downloads",
                     &self.popovers,
-                    t!("downloads-left", count = remaining.songs),
+                    t!("downloads-left", count = songs_left),
                 )
                 .ghost()
-                .name(t!("downloads-active"))
-                .leading(
-                    ArrowRing::new("downloads-ring", Some(remaining.share)).color(theme.primary),
-                )
+                .name(name)
+                .leading(ArrowRing::new("downloads-ring", share).color(theme.primary))
                 .menu(menu),
             )
-            .child(
-                cancel("downloads-cancel-all".into(), move |cx| {
-                    downloads.update(cx, |downloads, cx| downloads.cancel_all(cx));
-                })
-                .tooltip("downloads-cancel-all"),
-            )
+            .child(stop)
             .into_any_element()
     }
 }
 
-/// The rows of the list, an album or playlist at a time and the songs picked alone last, each
-/// under its heading, with how many song rows there are.
-fn rows(active: Vec<Active>) -> (Vec<Row>, usize) {
+/// The rows of the list: the file going up first, then an album or playlist at a time, and the
+/// songs picked alone last, each under its heading, with how many song rows there are.
+fn rows(sending: Option<Sending>, active: Vec<Active>) -> (Vec<Row>, usize) {
     let (sets, alone): (Vec<Active>, Vec<Active>) = active
         .into_iter()
         .partition(|active| active.subject != Subject::Song);
     let mut rows = Vec::new();
     let mut place = 0;
+    if let Some(sending) = sending {
+        place += 1;
+        rows.push(Row::Uploading(sending.left));
+        rows.push(Row::Upload(sending));
+    }
     for set in sets {
         let group = SharedString::from(format!("{:?}-{}", set.subject, set.id));
         rows.push(Row::Heading {

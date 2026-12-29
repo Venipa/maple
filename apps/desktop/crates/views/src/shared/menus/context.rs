@@ -8,14 +8,15 @@ use i18n::t;
 use music::{Album, GenreItem, MediaKind, Playlist, SavedArtist, Track};
 use router::{Destination, navigate};
 use state::{
-    Addition, Collection, Detail, History, Library, LibraryPart, Maple, Origin, Outcome, Playback,
-    Progress, QueuePlacement, Shelf, Toasts,
+    Addition, Collection, Detail, History, Library, LibraryPart, LibraryState, Maple, Origin,
+    Outcome, Playback, Progress, QueuePlacement, Shelf, Toasts,
 };
 use ui::{
     ActiveTheme as _, ArrowRing, Artwork, Button, Menu, MenuItem, MenuSearch, Pin, PinKind,
     Scrollbar, Spinner, SubmenuState, Text,
 };
 
+use crate::shared::blend;
 use crate::shared::confirm::Confirm;
 use crate::shared::local;
 use crate::shared::pins::Pinned as _;
@@ -59,8 +60,7 @@ impl Item {
         }
     }
 
-    /// The item's menu. A track's carries the playlist and artist submenus, whose state
-    /// `menus` holds; the rest need only the playback.
+    /// The item's menu. Its submenus keep their state in `menus`.
     pub(crate) fn menu(
         &self,
         menus: &ItemMenu,
@@ -70,7 +70,7 @@ impl Item {
     ) -> Menu {
         match self {
             Self::Album(album) => album_menu(album.clone(), playback, menus, cx),
-            Self::Playlist(playlist) => playlist_menu(playlist.clone(), playback, cx),
+            Self::Playlist(playlist) => playlist_menu(playlist.clone(), playback, menus, cx),
             Self::Artist(artist) => artist_menu(artist.clone(), playback, opened_here, cx),
             Self::Track(track) => menus.for_track(track, cx),
         }
@@ -143,7 +143,11 @@ impl ItemMenu {
         columns: TrackColumns,
         cx: &App,
     ) -> Menu {
-        let ids: Vec<String> = tracks.iter().filter_map(|track| track.id.clone()).collect();
+        let held: Vec<Track> = tracks
+            .iter()
+            .filter(|track| track.id.is_some())
+            .cloned()
+            .collect();
         let count = tracks.len();
         // A playlist that picks its own tracks offers no removal at all.
         if detail
@@ -153,29 +157,21 @@ impl ItemMenu {
         {
             return self.build(tracks, None, None, None, columns, cx);
         }
-        let remove = match ids.is_empty() {
+        let remove = match held.is_empty() {
             true => MenuItem::new(
                 "remove-from-playlist",
-                counted(
-                    "confirm-remove-playlist-title",
-                    "menu-remove-tracks-from-playlist",
-                    count,
-                ),
+                t!("menu-remove-tracks-from-playlist", count = count),
             )
             .icon("icons/x.svg")
             .disabled(),
             false => MenuItem::new(
                 "remove-from-playlist",
-                counted(
-                    "confirm-remove-playlist-title",
-                    "menu-remove-tracks-from-playlist",
-                    count,
-                ),
+                t!("menu-remove-tracks-from-playlist", count = count),
             )
             .icon("icons/x.svg")
             .on_click(move |_, _, cx| {
                 detail.update(cx, |detail, cx| {
-                    detail.remove_tracks_from_playlist(ids.clone(), cx)
+                    detail.remove_tracks_from_playlist(held.clone(), cx)
                 });
             }),
         };
@@ -192,11 +188,7 @@ impl ItemMenu {
         let held = tracks.to_vec();
         let forget = MenuItem::new(
             "remove-from-history",
-            counted(
-                "confirm-remove-history-title",
-                "menu-remove-tracks-from-history",
-                tracks.len(),
-            ),
+            t!("menu-remove-tracks-from-history", count = tracks.len()),
         )
         .icon("icons/trash-2.svg")
         .on_click(move |_, _, cx| {
@@ -209,31 +201,86 @@ impl ItemMenu {
         self.build(tracks, None, Some(forget), None, columns, cx)
     }
 
-    /// The Save to submenu for `addition`: the `lead` rows, New playlist, then the playlists on
-    /// `shelf` the listener can add to. The lead rows hide while a search narrows the playlists.
+    /// The entry that merges an owned playlist into another one, picked in its submenu. There is
+    /// none for a playlist that follows rules, nor while there is no other to merge it into.
+    fn merge_item(&self, playlist: &Playlist, cx: &App) -> Option<MenuItem> {
+        let library = Maple::global(cx).library.read(cx);
+        let others: Vec<Playlist> = blend::joined(library, LibraryState::playlists)
+            .iter()
+            .filter(|other| other.owned && !other.read_only && other.id != playlist.id)
+            .cloned()
+            .collect();
+        if playlist.read_only || others.is_empty() {
+            return None;
+        }
+        let busy = library.changing_playlists().is_some();
+        let query = self.playlist_search.query(cx);
+        let found: Vec<Playlist> = others
+            .into_iter()
+            .filter(|other| other.name.to_lowercase().contains(&query))
+            .collect();
+        let menu = Menu::new("merge-submenu")
+            .w(px(220.))
+            .max_h(px(360.))
+            .scrollbar(self.playlist_scrollbar.clone())
+            .search(self.playlist_search.clone())
+            .when(found.is_empty(), |menu| {
+                menu.item(
+                    MenuItem::new("no-matching-playlists", t!("search-no-matches")).disabled(),
+                )
+            })
+            .items(found.into_iter().map(|into| {
+                let item = MenuItem::new(format!("merge-into-{}", into.id), into.name.clone())
+                    .artwork(into.cover.clone())
+                    .when(into.track_count > 0, |item| {
+                        item.value(t!(
+                            "playlist-merge-songs",
+                            count = into.track_count as usize
+                        ))
+                    });
+                if busy {
+                    return item.disabled();
+                }
+                let from = playlist.clone();
+                item.on_click(move |_, window, cx| {
+                    let edit = Edit::Merge {
+                        from: from.clone(),
+                        into: into.clone(),
+                    };
+                    PlaylistEditor::open(edit, window, cx);
+                })
+            }));
+        Some(
+            MenuItem::new("merge-playlist", t!("menu-merge-playlist"))
+                .icon("icons/list-music.svg")
+                .submenu(menu, self.playlist_submenu.clone()),
+        )
+    }
+
+    /// The Save to submenu for `addition`: the `lead` rows, New playlist, then the playlists the
+    /// listener can add to, the streaming ones first. Someone else's playlist takes no files,
+    /// since only this device has them. The lead rows hide while a search narrows the playlists.
     /// A playlist holding every named track is checked, and picking it takes the tracks out
     /// again with the menu left open. An album is never checked, since its tracks are only read
     /// once it is added, and picking a playlist for it closes the menu. While a playlist change
     /// runs every playlist is disabled, and the ones it touches show a spinner.
-    pub(crate) fn playlist_rows(
-        &self,
-        addition: Addition,
-        shelf: Shelf,
-        lead: Vec<MenuItem>,
-        cx: &App,
-    ) -> Menu {
+    pub(crate) fn playlist_rows(&self, addition: Addition, lead: Vec<MenuItem>, cx: &App) -> Menu {
         let library = Maple::global(cx).library.clone();
-        let playlists: Vec<Playlist> = library
-            .read(cx)
-            .state(shelf)
-            .playlists()
+        let files = match &addition {
+            Addition::Tracks(tracks) => tracks
+                .iter()
+                .any(|track| track.id.as_deref().is_some_and(music::is_local_id)),
+            Addition::Album(id) => music::is_local_id(id),
+        };
+        let playlists: Vec<Playlist> = blend::joined(library.read(cx), LibraryState::playlists)
             .iter()
-            .filter(|playlist| playlist.takes_tracks())
+            .filter(|playlist| playlist.takes_tracks() && (playlist.owned || !files))
             .cloned()
             .collect();
-        let ids = match &addition {
-            Addition::Tracks(ids) => ids.clone(),
-            Addition::Album(_) => Vec::new(),
+        // each row's click holds the tracks, and a queue saved whole can be long
+        let tracks: Rc<[Track]> = match &addition {
+            Addition::Tracks(tracks) => tracks.as_slice().into(),
+            Addition::Album(_) => Rc::default(),
         };
         let album = matches!(addition, Addition::Album(_));
         let changing = library.read(cx).changing_playlists();
@@ -241,17 +288,11 @@ impl ItemMenu {
         let new_playlist = MenuItem::new("new-playlist", t!("menu-new-playlist"))
             .icon("icons/plus.svg")
             .on_click(move |_, window, cx| {
-                PlaylistEditor::open(
-                    Edit::Create {
-                        addition: created.clone(),
-                        shelf,
-                    },
-                    window,
-                    cx,
-                );
+                let addition = created.clone();
+                PlaylistEditor::open(Edit::Create { addition }, window, cx);
             });
         if playlists.is_empty() {
-            let waiting = library.read(cx).waiting(shelf, LibraryPart::Playlists, cx);
+            let waiting = blend::waiting(library.read(cx), LibraryPart::Playlists, cx);
             Menu::new("playlist-submenu")
                 .w(gpui::px(220.))
                 .items(lead)
@@ -287,10 +328,10 @@ impl ItemMenu {
                     )
                 })
                 .items(found.into_iter().map(|playlist| {
-                    let held = !ids.is_empty()
-                        && ids
+                    let held = !tracks.is_empty()
+                        && tracks
                             .iter()
-                            .all(|id| library.read(cx).holds(&playlist.id, id).unwrap_or(false));
+                            .all(|track| holds(library.read(cx), &playlist.id, track));
                     let item =
                         MenuItem::new(format!("playlist-{}", playlist.id), playlist.name.clone())
                             .artwork(playlist.cover.clone())
@@ -322,27 +363,25 @@ impl ItemMenu {
                             });
                         });
                     }
-                    match ids.is_empty() {
+                    match tracks.is_empty() {
                         true => item.disabled(),
                         false => {
                             let library = library.clone();
-                            let track_ids = ids.clone();
+                            let tracks = tracks.clone();
                             item.on_click(move |_, _, cx| {
                                 if held {
                                     library.update(cx, |library, cx| {
                                         library.remove_tracks_from_playlist(
                                             playlist.id.clone(),
-                                            track_ids.clone(),
+                                            tracks.to_vec(),
                                             cx,
                                         )
                                     });
                                     return;
                                 }
-                                let missing: Vec<String> = track_ids
+                                let missing: Vec<Track> = tracks
                                     .iter()
-                                    .filter(|id| {
-                                        !library.read(cx).holds(&playlist.id, id).unwrap_or(false)
-                                    })
+                                    .filter(|track| !holds(library.read(cx), &playlist.id, track))
                                     .cloned()
                                     .collect();
                                 if missing.is_empty() {
@@ -376,19 +415,22 @@ impl ItemMenu {
         };
         let count = tracks.len();
         let many = count > 1;
-        let held: Vec<String> = tracks.iter().filter_map(|track| track.id.clone()).collect();
+        let held: Vec<&str> = tracks
+            .iter()
+            .filter_map(|track| track.id.as_deref())
+            .collect();
         let imported = !held.is_empty() && held.iter().all(|id| music::is_local_id(id));
-        let ids: Vec<String> = match imported {
-            true => held,
-            false => held
-                .into_iter()
-                .filter(|id| !music::is_local_id(id))
-                .collect(),
-        };
-        let shelf = match imported {
-            true => Shelf::Local,
-            false => Shelf::Streaming,
-        };
+        let addable: Vec<Track> = tracks
+            .iter()
+            .filter(|track| track.id.is_some())
+            .cloned()
+            .collect();
+        // a mixed selection offers what its streaming songs can do, which is the download
+        let ids: Vec<String> = held
+            .iter()
+            .filter(|id| imported || !music::is_local_id(id))
+            .map(|&id| id.to_owned())
+            .collect();
         let copy = (!many)
             .then(|| copy_link_item("copy-track-link", MediaKind::Track, track.id.as_deref(), cx));
         let queued: Vec<Track> = tracks
@@ -528,7 +570,7 @@ impl ItemMenu {
             .on_click(move |_, _, cx| Confirm::delete_track_files(ids.clone(), cx))
         });
 
-        let add_to_playlist = match ids.is_empty() {
+        let add_to_playlist = match addable.is_empty() {
             true => None,
             false => Some(
                 MenuItem::new(
@@ -537,7 +579,7 @@ impl ItemMenu {
                 )
                 .icon("icons/square-plus.svg")
                 .submenu(
-                    self.playlist_rows(Addition::Tracks(ids.clone()), shelf, Vec::new(), cx),
+                    self.playlist_rows(Addition::Tracks(addable), Vec::new(), cx),
                     self.playlist_submenu.clone(),
                 ),
             ),
@@ -656,15 +698,6 @@ fn queue_item(
             playback.enqueue_tracks(queued.clone(), None, placement, cx);
         });
     })
-}
-
-fn counted(one: &'static str, many: &'static str, count: usize) -> SharedString {
-    if count <= 1 {
-        return i18n::lookup(one, None);
-    }
-    let mut args = i18n::FluentArgs::new();
-    args.set("count", count as i64);
-    i18n::lookup(many, Some(&args))
 }
 
 /// Joins the non-empty groups of a menu with a separator between each.
@@ -1009,19 +1042,23 @@ fn track_download_tile(tracks: &[Track], ids: &[String], cx: &App) -> Option<Til
     ))
 }
 
-/// The download tile of a whole album or playlist.
+/// The download tile of a whole album or playlist, offered while it holds a song that can be
+/// downloaded. A playlist only in Maple can hold streaming songs, and a streaming one only files.
 fn set_download_tile(saved: Saved, cx: &App) -> Option<Tile> {
     let (kind, id) = match &saved {
         Saved::Album(album) => (Collection::Album, album.id.clone()),
         Saved::Playlist(playlist) => (Collection::Playlist, playlist.id.clone()),
     };
-    if music::is_local_id(&id) {
-        return None;
-    }
     let maple = Maple::global(cx);
     let downloads = maple.downloads.clone();
     let progress = downloads.read(cx).set(kind, &id);
-    if progress.is_none() && !maple.session.read(cx).capabilities().downloads {
+    let songs = maple
+        .library
+        .read(cx)
+        .holds_any(&id, Shelf::Streaming)
+        .unwrap_or_else(|| !music::is_local_id(&id));
+    let offered = songs && maple.session.read(cx).capabilities().downloads;
+    if progress.is_none() && !offered {
         return None;
     }
     let done = Some(downloads.read(cx).share(kind, &id));
@@ -1058,6 +1095,15 @@ fn album_tiles(album: &Album, cx: &App) -> Vec<Tile> {
         .collect()
 }
 
+/// Whether the playlist is known to hold `track`.
+fn holds(library: &Library, playlist_id: &str, track: &Track) -> bool {
+    track
+        .id
+        .as_deref()
+        .and_then(|id| library.holds(playlist_id, id))
+        .unwrap_or(false)
+}
+
 /// An album's menu, laid out like a track's: the tiles on top, then the album's page unless it
 /// is open already, Add to playlist, the queue and the link. `menus` holds the playlist
 /// submenu's state.
@@ -1075,12 +1121,7 @@ pub(crate) fn album_menu(
     )
     .icon("icons/square-plus.svg")
     .submenu(
-        menus.playlist_rows(
-            Addition::Album(album_id.clone()),
-            Shelf::of(&album_id),
-            Vec::new(),
-            cx,
-        ),
+        menus.playlist_rows(Addition::Album(album_id.clone()), Vec::new(), cx),
         menus.playlist_submenu.clone(),
     );
 
@@ -1210,7 +1251,12 @@ fn playlist_tiles(playlist: &Playlist, cx: &App) -> Vec<Tile> {
 
 /// A playlist's menu: the tiles on top, then the playlist's page unless it is open already, the
 /// queue, the owner's edits and the link.
-pub(crate) fn playlist_menu(playlist: Playlist, playback: Entity<Playback>, cx: &App) -> Menu {
+pub(crate) fn playlist_menu(
+    playlist: Playlist,
+    playback: Entity<Playback>,
+    menus: &ItemMenu,
+    cx: &App,
+) -> Menu {
     let from = Origin::playlist(playlist.id.clone()).named(playlist.name.clone());
     let copied = playlist.id.clone();
     let id = playlist.id.clone();
@@ -1272,6 +1318,7 @@ pub(crate) fn playlist_menu(playlist: Playlist, playback: Entity<Playback>, cx: 
                     }
                 })])
             .chain(smart_rules)
+            .chain(menus.merge_item(&playlist, cx))
             .chain([
                 MenuItem::new("delete-playlist", t!("playlist-delete-title"))
                     .icon("icons/trash-2.svg")
@@ -1282,11 +1329,7 @@ pub(crate) fn playlist_menu(playlist: Playlist, playback: Entity<Playback>, cx: 
                         }
                     }),
             ])
-            .chain(imported.then(|| {
-                MenuItem::new("export-playlist", t!("menu-export-playlist"))
-                    .icon("icons/square-arrow-out-up-right.svg")
-                    .on_click(move |_, _, cx| local::export_playlist(playlist.clone(), cx))
-            }))
+            .chain([export_item(playlist, cx)])
             .collect(),
         false => Vec::new(),
     };
@@ -1308,6 +1351,22 @@ pub(crate) fn playlist_menu(playlist: Playlist, playback: Entity<Playback>, cx: 
             },
         ],
     )
+}
+
+/// The entry that writes the files of an owned playlist to disk. It is disabled unless the
+/// playlist is known to hold one, since the file would come out empty.
+fn export_item(playlist: Playlist, cx: &App) -> MenuItem {
+    let files = Maple::global(cx)
+        .library
+        .read(cx)
+        .holds_any(&playlist.id, Shelf::Local)
+        == Some(true);
+    let item = MenuItem::new("export-playlist", t!("menu-export-playlist"))
+        .icon("icons/square-arrow-out-up-right.svg");
+    match files {
+        true => item.on_click(move |_, _, cx| local::export_playlist(playlist.clone(), cx)),
+        false => item.disabled(),
+    }
 }
 
 /// The menu of the liked songs: their page unless it is open already, the queue and the pin.
@@ -1342,7 +1401,7 @@ pub(crate) fn item_menu(
             .read(cx)
             .playlist(&pin.id)
             .cloned()
-            .map(|playlist| playlist_menu(playlist, playback.clone(), cx)),
+            .map(|playlist| playlist_menu(playlist, playback.clone(), tracks, cx)),
         PinKind::Artist => Some(artist_menu(
             library
                 .read(cx)
@@ -1497,7 +1556,7 @@ fn media_kind(kind: PinKind) -> MediaKind {
     }
 }
 
-fn saved_track(id: &str, cx: &App) -> Option<Track> {
+pub(crate) fn saved_track(id: &str, cx: &App) -> Option<Track> {
     Maple::global(cx)
         .library
         .read(cx)

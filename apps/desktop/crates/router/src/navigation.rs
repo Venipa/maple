@@ -73,6 +73,16 @@ impl Navigation {
         self.arrive(cx);
     }
 
+    /// Puts `to` wherever the trail holds `from`, for a page whose id changed. The page on show
+    /// is the same one, so nothing moves.
+    pub fn rename(&mut self, from: &Destination, to: &Destination, cx: &mut Context<Self>) {
+        let steps = self.trail.iter_mut().chain(self.last_music.as_mut());
+        for step in steps.filter(|step| *step == from) {
+            *step = to.clone();
+        }
+        cx.notify();
+    }
+
     /// Returns from a drill-in to `parent`. Stepping back keeps the trail free of a parent,
     /// drill-in, parent loop when the page before shows the parent's settings tab, which also
     /// puts that tab back where it was scrolled to. Anywhere else the drill-in is replaced so Back

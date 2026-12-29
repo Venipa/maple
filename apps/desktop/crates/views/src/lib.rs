@@ -2,6 +2,7 @@ mod chrome;
 mod layers;
 mod root;
 mod screens;
+pub mod setup;
 mod shared;
 mod shells;
 

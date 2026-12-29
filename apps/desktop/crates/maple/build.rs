@@ -4,6 +4,9 @@ use std::path::PathBuf;
 
 fn main() {
     fonts();
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        sweeper();
+    }
 
     // `dx serve --hot-patch` builds in the `desktop-dev` profile and links its own Windows
     // resources, so embedding ours as well fails the link with duplicate VERSIONINFO/ICON.
@@ -21,6 +24,18 @@ fn main() {
         resource.set("FileDescription", "Maple");
         resource.compile().expect("cannot embed the windows icon");
     }
+}
+
+/// Carries the unpacker of the setup along, which takes the last files away behind a removal. The packaging builds it
+/// first and names it in `MAPLE_SWEEPER`. Any other build has an empty one, and its removal says that it cannot.
+fn sweeper() {
+    println!("cargo:rerun-if-env-changed=MAPLE_SWEEPER");
+    let sweeper = env::var_os("MAPLE_SWEEPER").map_or_else(Vec::new, |path| {
+        println!("cargo:rerun-if-changed={}", PathBuf::from(&path).display());
+        fs::read(path).expect("cannot read the sweeper")
+    });
+    let out = PathBuf::from(env::var("OUT_DIR").expect("cargo sets the output"));
+    fs::write(out.join("sweeper.exe"), sweeper).expect("cannot write the sweeper");
 }
 
 fn fonts() {

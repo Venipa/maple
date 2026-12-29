@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow, bail};
 
-use crate::youtube::YouTubeProvider;
+use super::youtube;
 use crate::{Album, MusicApi, MusicProvider, ProviderSession};
 
 const YOUTUBE_ALBUMS: &[&str] = &["MPREb_vupB1BNh7XE", "MPREb_3SWMG6RbCTQ"];
@@ -11,7 +11,7 @@ const VERIFY_ATTEMPTS: usize = 30;
 #[tokio::test]
 #[ignore = "changes the saved albums of the connected YouTube Music account"]
 async fn youtube_can_add_and_remove_an_album_for_the_connected_account() -> Result<()> {
-    let provider = YouTubeProvider::new();
+    let provider = youtube();
     let session = connected(&provider).await?;
 
     exercise_album_cycles("YouTube Music", session.api.as_ref(), YOUTUBE_ALBUMS).await

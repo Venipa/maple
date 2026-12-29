@@ -27,12 +27,9 @@ enum Loaded {
 /// Whether the tracks on a page can be dragged into a new order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reorder {
-    /// Not a playlist the listener edits, or one not fully loaded yet, so there is no order of
-    /// theirs to change.
+    /// Not a playlist the listener edits, one not fully loaded yet, or one whose provider is out
+    /// of reach, so there is no order to change now.
     Off,
-    /// The listener's own playlist, on a provider that keeps no order Maple can change. A
-    /// move is turned away with a message rather than kept on this device alone.
-    Unsupported,
     /// The listener's playlist whose provider orders it by its own rules, as a smart playlist
     /// sorts by its rules. A move is turned away with a message naming the rules.
     Ruled,
@@ -53,10 +50,9 @@ impl Reorder {
         if playlist.read_only {
             return Self::Ruled;
         }
-        match (capabilities.playlist_order, whole) {
-            (false, _) => Self::Unsupported,
-            (true, true) => Self::On,
-            (true, false) => Self::Off,
+        match capabilities.playlist_order && whole {
+            true => Self::On,
+            false => Self::Off,
         }
     }
 }
@@ -141,14 +137,26 @@ impl Detail {
             }
             SessionEvent::Reconnected | SessionEvent::WentOffline => {}
             SessionEvent::LocalChanged => {
-                if let (Some(kind), Some(id)) = (
-                    this.kind,
-                    this.id.clone().filter(|id| music::is_local_id(id)),
-                ) {
+                let (Some(kind), Some(id)) = (this.kind, this.id.clone()) else {
+                    return;
+                };
+                if music::is_local_id(&id) {
                     this.clear();
                     match kind {
                         Collection::Album => this.open_album(&id, cx),
                         Collection::Playlist => this.open_playlist(&id, cx),
+                    }
+                    return;
+                }
+                // a file in a streaming playlist may be back, gone or have new tags
+                let files = this
+                    .tracks
+                    .iter()
+                    .any(|track| track.id.as_deref().is_some_and(music::is_local_id));
+                if files && !Network::lost(cx) {
+                    match this.library.read(cx).reordering(&id) {
+                        true => this.reload_after_order = true,
+                        false => this.load(kind, id, true, cx),
                     }
                 }
             }
@@ -170,6 +178,13 @@ impl Detail {
             LibraryEvent::PlaylistGone(id) if this.id.as_deref() == Some(id.as_str()) => {
                 this.clear();
                 cx.notify();
+            }
+            // the page stays where it is, and reads the same songs again under the new id
+            LibraryEvent::PlaylistMoved { from, to }
+                if this.id.as_deref() == Some(from.as_str()) =>
+            {
+                this.id = Some(to.clone());
+                this.load(Collection::Playlist, to.clone(), false, cx);
             }
             LibraryEvent::TrackAdded { playlist } | LibraryEvent::PlaylistChanged(playlist)
                 if this.id.as_deref() == Some(playlist.as_str()) =>
@@ -381,8 +396,7 @@ impl Detail {
     /// Moves the playlist's row `from` to `to`, counted after the move, at once on the page,
     /// and answers whether it moved. The library writes the new order once the listener pauses,
     /// so several moves go to the provider as one change, and the page loads again if the
-    /// provider refuses it. A page with a row that has no id cannot name what it shows, so it
-    /// moves nothing.
+    /// provider refuses it.
     pub fn move_track(&mut self, from: usize, to: usize, cx: &mut Context<Self>) -> bool {
         let len = self.tracks.len();
         if self.reorder(cx) != Reorder::On || from >= len || to >= len || from == to {
@@ -391,16 +405,14 @@ impl Detail {
         let Some(playlist_id) = self.id.clone() else {
             return false;
         };
-        let Some(seen) = self
+        let seen: Vec<String> = self
             .tracks
             .iter()
-            .map(|track| track.id.clone())
-            .collect::<Option<Vec<String>>>()
-        else {
+            .map(|track| track.id.clone().unwrap_or_default())
+            .collect();
+        let Some(wanted) = moved(&seen, from, to) else {
             return false;
         };
-        let mut wanted = seen.clone();
-        music::order::move_item(&mut wanted, from, to);
         self.library.update(cx, |library, cx| {
             library.reorder_playlist(playlist_id, seen, wanted, cx);
         });
@@ -409,13 +421,9 @@ impl Detail {
         true
     }
 
-    pub fn remove_from_playlist(&mut self, track_id: String, cx: &mut Context<Self>) {
-        self.remove_tracks_from_playlist(vec![track_id], cx);
-    }
-
     /// Takes every copy of the named tracks out of the playlist on the page. The library is
     /// told about each row the page shows of them, so its count and Undo cover every copy.
-    pub fn remove_tracks_from_playlist(&mut self, track_ids: Vec<String>, cx: &mut Context<Self>) {
+    pub fn remove_tracks_from_playlist(&mut self, tracks: Vec<Track>, cx: &mut Context<Self>) {
         let Some(playlist_id) = self.id.clone() else {
             log::warn!("detail: cannot remove a track without a playlist");
             return;
@@ -428,20 +436,24 @@ impl Detail {
             Toasts::show(Outcome::Info, "toast-playlist-ruled", cx);
             return;
         }
-        let named: HashSet<&str> = track_ids.iter().map(String::as_str).collect();
-        let mut rows: Vec<String> = self
+        let named: HashSet<&str> = tracks
+            .iter()
+            .filter_map(|track| track.id.as_deref())
+            .collect();
+        let mut rows: Vec<Track> = self
             .tracks
             .iter()
-            .filter_map(|track| track.id.clone())
-            .filter(|id| named.contains(id.as_str()))
-            .collect();
-        let mut counted: HashSet<String> = rows.iter().cloned().collect();
-        let unseen: Vec<String> = track_ids
-            .iter()
-            .filter(|id| counted.insert((*id).clone()))
+            .filter(|track| track.id.as_deref().is_some_and(|id| named.contains(id)))
             .cloned()
             .collect();
-        rows.extend(unseen);
+        let mut counted: HashSet<String> =
+            rows.iter().filter_map(|track| track.id.clone()).collect();
+        rows.extend(tracks.into_iter().filter(|track| {
+            track
+                .id
+                .as_ref()
+                .is_some_and(|id| counted.insert(id.clone()))
+        }));
         self.library.update(cx, |library, cx| {
             library.remove_tracks_from_playlist(playlist_id, rows, cx);
         });
@@ -799,6 +811,19 @@ impl Detail {
     }
 }
 
+/// The order `seen` with the row `from` at `to`. A song the service no longer has can come without
+/// an id and is named by an empty string. Two of those read the same, so one never moves past
+/// another, since the provider could not tell which was meant.
+fn moved(seen: &[String], from: usize, to: usize) -> Option<Vec<String>> {
+    let crossed = &seen[from.min(to)..=from.max(to)];
+    if seen[from].is_empty() && crossed.iter().filter(|id| id.is_empty()).count() > 1 {
+        return None;
+    }
+    let mut wanted = seen.to_vec();
+    music::order::move_item(&mut wanted, from, to);
+    Some(wanted)
+}
+
 fn album_header(album: &Album) -> Header {
     Header {
         kind: Collection::Album,
@@ -877,6 +902,7 @@ mod tests {
             track_count: 3,
             modified_at: None,
             read_only: false,
+            uploads: false,
         }
     }
 
@@ -894,15 +920,11 @@ mod tests {
     }
 
     #[test]
-    fn a_provider_without_playlist_writes_shows_the_read_only_state() {
+    fn a_playlist_out_of_reach_does_not_move() {
         let owned = playlist(true);
         assert_eq!(
             Reorder::of(Some(&owned), ordering(false), true),
-            Reorder::Unsupported
-        );
-        assert_eq!(
-            Reorder::of(Some(&owned), Capabilities::NONE, false),
-            Reorder::Unsupported
+            Reorder::Off
         );
     }
 

@@ -759,6 +759,35 @@ impl Downloads {
         cx.notify();
     }
 
+    /// Follows a downloaded playlist to its new id. Its songs stay where they are, so nothing
+    /// is fetched again.
+    pub(crate) fn rename_playlist(&mut self, from: &str, to: &str, cx: &mut Context<Self>) {
+        let Some(provider) = self.provider else {
+            return;
+        };
+        let kind = Collection::Playlist;
+        let Some(mut set) = self.sets.remove(&(kind, from.to_owned())) else {
+            return;
+        };
+        if let Head::Playlist(playlist) = &mut set.head {
+            playlist.id = to.to_owned();
+        }
+        self.sets.insert((kind, to.to_owned()), set.clone());
+        let (old, new) = (from.to_owned(), to.to_owned());
+        self.write(move |store| store.rename_set(provider, kind, &old, &new, &set));
+        // the rest of a playlist still being listed is asked for under the new id
+        if self.fetching.remove(from).is_some()
+            && let Some(Head::Playlist(playlist)) = self
+                .sets
+                .get(&(kind, to.to_owned()))
+                .map(|set| set.head.clone())
+        {
+            self.download_playlist_by_id(&playlist, cx);
+        }
+        cx.emit(DownloadsChanged);
+        cx.notify();
+    }
+
     /// Removes every download of every provider, files and lists alike. The ones under way are
     /// removed again as they end.
     pub fn remove_all(&mut self, cx: &mut Context<Self>) {
@@ -1408,6 +1437,23 @@ impl Store {
             "INSERT OR REPLACE INTO downloaded_sets (provider, kind, set_id, value, added_at)
              VALUES (?, ?, ?, ?, ?)",
             params![provider, kind_name(kind), id, value, now()],
+        )?;
+        Ok(())
+    }
+
+    fn rename_set(
+        &self,
+        provider: &str,
+        kind: Collection,
+        from: &str,
+        to: &str,
+        set: &Set,
+    ) -> Result<()> {
+        let value = serde_json::to_string(set)?;
+        self.open()?.execute(
+            "UPDATE OR REPLACE downloaded_sets SET set_id = ?, value = ?
+             WHERE provider = ? AND kind = ? AND set_id = ?",
+            params![to, value, provider, kind_name(kind), from],
         )?;
         Ok(())
     }

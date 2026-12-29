@@ -1,14 +1,27 @@
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::process::Command;
 use std::sync::OnceLock;
 
-use anyhow::{Context as _, Result};
+#[cfg(unix)]
+use anyhow::Context as _;
+use anyhow::Result;
 
+use super::list::Listed;
 #[cfg(target_os = "windows")]
-const UNINSTALLER: &str = "unins000.exe";
-/// The uninstall entry Inno Setup writes for Maple's `AppId`, under the user or the machine.
+use super::program;
+
+/// What a release calls the builds for this system.
 #[cfg(target_os = "windows")]
-const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{182106BF-3C0E-4135-A742-98ACC7F3E426}_is1";
+pub(super) const TARGET: &str = match cfg!(target_arch = "aarch64") {
+    true => "windows-arm64",
+    false => "windows-x64",
+};
+#[cfg(target_os = "macos")]
+const TARGET: &str = match cfg!(target_arch = "aarch64") {
+    true => "macos-arm64",
+    false => "macos-x64",
+};
 #[cfg(target_os = "windows")]
 const INSTALLER: &str = match cfg!(target_arch = "aarch64") {
     true => "Maple-Setup-arm64.exe",
@@ -28,9 +41,15 @@ const CASKROOMS: [&str; 4] = [
 /// How this copy of Maple was installed, which decides whether it may replace itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Install {
-    /// The Windows installer, which upgrades the install in place.
+    /// An install the list of programs in Windows names, by Maple's own setup or by Inno Setup.
     #[cfg(target_os = "windows")]
-    Setup,
+    Setup {
+        exe: PathBuf,
+        /// For all users, which takes an administrator to change.
+        everyone: bool,
+        /// Which file this process runs from, whatever its name is by now.
+        file: [u32; 3],
+    },
     /// An app bundle Maple can write beside, outside Homebrew and the Nix store.
     #[cfg(target_os = "macos")]
     Bundle(PathBuf),
@@ -56,25 +75,43 @@ impl Install {
     pub(super) fn wants(&self, asset: &str) -> bool {
         match self {
             #[cfg(target_os = "windows")]
-            Self::Setup => asset == INSTALLER,
+            Self::Setup { .. } => asset == INSTALLER,
             #[cfg(target_os = "macos")]
-            Self::Bundle(_) => asset.ends_with(match cfg!(target_arch = "aarch64") {
-                true => "-macos-arm64.dmg",
-                false => "-macos-x64.dmg",
-            }),
+            Self::Bundle(_) => asset.ends_with(&format!("-{TARGET}.dmg")),
             #[cfg(not(any(target_os = "windows", target_os = "macos")))]
             Self::AppImage(_) => asset.ends_with(&format!("-{}.AppImage", std::env::consts::ARCH)),
             Self::Managed => false,
         }
     }
 
-    /// Readies a downloaded asset beside what it replaces, so that [`Self::swap`] only has to
-    /// move it into place. Returns the path `swap` takes. Blocks on disk work and, on macOS, on
-    /// `hdiutil`.
-    pub(super) fn prepare(&self, download: &Path) -> Result<PathBuf> {
+    /// What a release calls the asset that brings only the difference between the running version
+    /// and `offered`. `None` for an install that takes whole packages only.
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    pub(super) fn difference(&self, offered: &str) -> Option<String> {
+        self.updates_itself().then(|| {
+            let running = super::version();
+            format!("maple-v{offered}-{TARGET}-from-{running}.diff")
+        })
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    pub(super) fn difference(&self, _: &str) -> Option<String> {
+        None
+    }
+
+    /// Readies a downloaded whole package of the version `offered`, so that [`Self::swap`] only
+    /// has to move it into place. Returns the path `swap` takes. Blocks on disk work and, on
+    /// macOS, on `hdiutil`.
+    #[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
+    pub(super) fn prepare(
+        &self,
+        download: &Path,
+        offered: &str,
+        listed: &Listed,
+    ) -> Result<PathBuf> {
         match self {
             #[cfg(target_os = "windows")]
-            Self::Setup => Ok(download.to_path_buf()),
+            Self::Setup { everyone, .. } => program::unpack(download, offered, *everyone, listed),
             #[cfg(target_os = "macos")]
             Self::Bundle(_) => unpack_bundle(download, &self.beside().context("no bundle")?),
             #[cfg(not(any(target_os = "windows", target_os = "macos")))]
@@ -83,13 +120,37 @@ impl Install {
         }
     }
 
+    /// Does what [`Self::prepare`] does from a downloaded difference to the running version. After
+    /// an error the whole package can still come.
+    #[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
+    pub(super) fn prepare_difference(
+        &self,
+        download: &Path,
+        offered: &str,
+        listed: &Listed,
+    ) -> Result<PathBuf> {
+        match self {
+            #[cfg(target_os = "windows")]
+            Self::Setup { exe, .. } => program::patch(download, offered, exe, listed),
+            #[cfg(target_os = "macos")]
+            Self::Bundle(bundle) => {
+                patch_bundle(download, bundle, &self.beside().context("no bundle")?)
+            }
+            _ => anyhow::bail!("this copy of maple takes whole packages only"),
+        }
+    }
+
     /// Puts a prepared update in place of the running copy and arranges for the new one to
-    /// start once this process has quit, which the caller does right after. On Windows the
-    /// installer does both, and asks for elevation when Maple was installed for all users.
+    /// start once this process has quit, which the caller does right after. Windows asks for an
+    /// administrator when Maple was installed for all users.
     pub(super) fn swap(&self, prepared: &Path) -> Result<()> {
         match self {
             #[cfg(target_os = "windows")]
-            Self::Setup => setup(prepared),
+            Self::Setup {
+                exe,
+                everyone,
+                file,
+            } => program::swap(prepared, exe, *everyone, *file),
             #[cfg(target_os = "macos")]
             Self::Bundle(bundle) => swap_bundle(prepared, bundle),
             #[cfg(not(any(target_os = "windows", target_os = "macos")))]
@@ -110,12 +171,6 @@ impl Install {
             _ => None,
         }
     }
-
-    /// Prepares the downloaded asset and puts it in place at once.
-    pub(super) fn apply(&self, download: &Path) -> Result<()> {
-        let prepared = self.prepare(download)?;
-        self.swap(&prepared)
-    }
 }
 
 /// Deletes a file or a folder with everything in it. One that is already gone, or that another
@@ -132,16 +187,27 @@ pub(super) fn discard(path: &Path) {
     }
 }
 
+/// An install counts when the list of programs names the folder Maple runs from, for this user or
+/// for everyone. A portable copy is in neither, and a spare version that runs is not the program.
 #[cfg(target_os = "windows")]
 fn detect() -> Install {
-    let installed = std::env::current_exe()
-        .ok()
-        .and_then(|exe| Some(exe.parent()?.join(UNINSTALLER)))
-        .is_some_and(|uninstaller| uninstaller.exists());
-    match installed {
-        true => Install::Setup,
-        false => Install::Managed,
-    }
+    let install = std::env::current_exe().ok().and_then(|exe| {
+        if !exe.file_name()?.eq_ignore_ascii_case(install::APP.exe) {
+            return None;
+        }
+        let folder = exe.parent()?;
+        let everyone = [false, true].into_iter().find(|everyone| {
+            install::installed::installed(*everyone)
+                .is_some_and(|installed| install::place::same(&installed.folder, folder))
+        })?;
+        let file = install::place::id(&exe)?;
+        Some(Install::Setup {
+            exe,
+            everyone,
+            file,
+        })
+    });
+    install.unwrap_or(Install::Managed)
 }
 
 /// A bundle counts when Maple runs from its own `.app` in a folder it can write to. Homebrew's,
@@ -197,126 +263,6 @@ fn writable(folder: &Path) -> bool {
     unsafe { libc::access(path.as_ptr(), libc::W_OK) == 0 }
 }
 
-/// Runs the Inno Setup installer silently. It waits for Maple to quit, upgrades it and starts
-/// it again. It is told which install to upgrade, since left to itself it picks whichever
-/// earlier install it finds first. An install for all users makes the installer ask for
-/// elevation.
-#[cfg(target_os = "windows")]
-fn setup(installer: &Path) -> Result<()> {
-    let scope = match for_everyone() {
-        true => "/ALLUSERS",
-        false => "/CURRENTUSER",
-    };
-    Command::new(installer)
-        .args([
-            "/SILENT",
-            "/SUPPRESSMSGBOXES",
-            "/NORESTART",
-            scope,
-            "/relaunch=1",
-        ])
-        .spawn()
-        .context("cannot start the installer")?;
-    Ok(())
-}
-
-/// Whether the running copy is the one installed for all users. The installer records each
-/// install's folder under the current user or under the machine, so the folder decides. A folder
-/// neither record names counts as shared when it sits under Program Files or this user cannot
-/// write to it.
-#[cfg(target_os = "windows")]
-fn for_everyone() -> bool {
-    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
-
-    let Some(folder) = std::env::current_exe()
-        .ok()
-        .and_then(|exe| Some(exe.parent()?.to_path_buf()))
-    else {
-        return false;
-    };
-    let owns =
-        |root| install_location(root).is_some_and(|location| same_folder(&location, &folder));
-    if owns(HKEY_CURRENT_USER) {
-        return false;
-    }
-    if owns(HKEY_LOCAL_MACHINE) {
-        return true;
-    }
-    let shared = ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"]
-        .into_iter()
-        .filter_map(std::env::var_os)
-        .any(|programs| folder.starts_with(programs));
-    shared || !writable(&folder)
-}
-
-/// The folder the installer recorded for Maple under `root`, read from its uninstall entry.
-#[cfg(target_os = "windows")]
-fn install_location(root: windows_sys::Win32::System::Registry::HKEY) -> Option<PathBuf> {
-    use std::os::windows::ffi::{OsStrExt as _, OsStringExt as _};
-    use windows_sys::Win32::System::Registry::{
-        RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY, RegGetValueW,
-    };
-
-    let wide = |text: &str| -> Vec<u16> {
-        std::ffi::OsStr::new(text)
-            .encode_wide()
-            .chain(Some(0))
-            .collect()
-    };
-    let key = wide(UNINSTALL_KEY);
-    let value = wide("InstallLocation");
-    let mut buffer = vec![0u16; 1024];
-    let mut size = (buffer.len() * 2) as u32;
-    // SAFETY: both names are NUL-terminated and `size` is the buffer's length in bytes.
-    let status = unsafe {
-        RegGetValueW(
-            root,
-            key.as_ptr(),
-            value.as_ptr(),
-            RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
-            std::ptr::null_mut(),
-            buffer.as_mut_ptr().cast(),
-            &mut size,
-        )
-    };
-    if status != 0 {
-        return None;
-    }
-    let length = buffer.iter().position(|&unit| unit == 0)?;
-    Some(PathBuf::from(std::ffi::OsString::from_wide(
-        &buffer[..length],
-    )))
-}
-
-/// Compares two folders the way Windows does, ignoring case and a trailing separator.
-#[cfg(target_os = "windows")]
-fn same_folder(left: &Path, right: &Path) -> bool {
-    let plain = |path: &Path| {
-        path.to_string_lossy()
-            .trim_end_matches(['\\', '/'])
-            .to_lowercase()
-    };
-    plain(left) == plain(right)
-}
-
-/// Whether this user can create files in `folder`, found by making and deleting a probe file.
-#[cfg(target_os = "windows")]
-fn writable(folder: &Path) -> bool {
-    let probe = folder.join(format!(".maple-write-{}", std::process::id()));
-    match std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&probe)
-    {
-        Ok(file) => {
-            drop(file);
-            std::fs::remove_file(&probe).ok();
-            true
-        }
-        Err(_) => false,
-    }
-}
-
 /// Copies Maple.app off the disk image into `staged`, a hidden bundle beside the running one,
 /// and deletes the image. Returns the hidden bundle.
 #[cfg(target_os = "macos")]
@@ -351,13 +297,67 @@ fn unpack_bundle(image: &Path, staged: &Path) -> Result<PathBuf> {
     Ok(staged.to_path_buf())
 }
 
-/// Trades the running bundle for the unpacked one by renaming, so a failure part way leaves the
-/// old one where it was, then schedules the new one to open.
+/// Makes the new Maple.app out of the running `bundle` and the downloaded `difference`, which
+/// goes, into `staged`, a hidden bundle beside the running one. The difference carries the hash of
+/// what comes out, and Apple's seal says whether the files were laid out as they were signed.
+/// Returns the hidden bundle.
+#[cfg(target_os = "macos")]
+fn patch_bundle(difference: &Path, bundle: &Path, staged: &Path) -> Result<PathBuf> {
+    let made = remove(staged).and_then(|()| {
+        let old = delta::pack(bundle).context("cannot read the running version")?;
+        let file = std::fs::File::open(difference).context("cannot open the difference")?;
+        let mut new = Vec::new();
+        delta::apply(&old, file, &mut new).context("cannot apply the difference")?;
+        delta::unpack(&new, staged).context("cannot unpack the new version")?;
+        run(Command::new("/usr/bin/codesign")
+            .args(["--verify", "--strict"])
+            .arg(staged))
+        .context("the new version is not as it was signed")
+    });
+    discard(difference);
+    if made.is_err() {
+        discard(staged);
+    }
+    made.map(|()| staged.to_path_buf())
+}
+
+/// Trades the running bundle for the unpacked one, then schedules the new one to open.
 #[cfg(target_os = "macos")]
 fn swap_bundle(staged: &Path, bundle: &Path) -> Result<()> {
     if !staged.is_dir() {
         anyhow::bail!("the unpacked update is gone");
     }
+    // The old one is under the first name after an exchange, and under the second otherwise.
+    let retired = match exchange(staged, bundle) {
+        Ok(()) => staged.to_path_buf(),
+        Err(error) if error.raw_os_error() == Some(libc::ENOTSUP) => replace(staged, bundle)?,
+        Err(error) => return Err(error).context("cannot put the new version in place"),
+    };
+    if let Err(error) = remove(&retired) {
+        log::warn!("updates: cannot delete the old version: {error:#}");
+    }
+    relaunch(Command::new("/usr/bin/open").arg(bundle))
+}
+
+/// Lets two bundles change places in one step, so there is a whole Maple.app at every moment, even
+/// through a power cut. Fails with `ENOTSUP` on a disk that is not APFS.
+#[cfg(target_os = "macos")]
+fn exchange(staged: &Path, bundle: &Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let staged = std::ffi::CString::new(staged.as_os_str().as_bytes())?;
+    let bundle = std::ffi::CString::new(bundle.as_os_str().as_bytes())?;
+    // SAFETY: both paths are valid NUL-terminated strings that outlive the call.
+    match unsafe { libc::renamex_np(staged.as_ptr(), bundle.as_ptr(), libc::RENAME_SWAP) } {
+        0 => Ok(()),
+        _ => Err(std::io::Error::last_os_error()),
+    }
+}
+
+/// Puts `staged` in the place of `bundle` with two renames, taking the first one back when the
+/// second fails. Returns where the old bundle is.
+#[cfg(target_os = "macos")]
+fn replace(staged: &Path, bundle: &Path) -> Result<PathBuf> {
     let retired = bundle.with_file_name(".Maple.app.old");
     remove(&retired)?;
     std::fs::rename(bundle, &retired).context("cannot move the old version aside")?;
@@ -365,10 +365,7 @@ fn swap_bundle(staged: &Path, bundle: &Path) -> Result<()> {
         std::fs::rename(&retired, bundle).ok();
         return Err(error).context("cannot put the new version in place");
     }
-    if let Err(error) = remove(&retired) {
-        log::warn!("updates: cannot delete the old version: {error:#}");
-    }
-    relaunch(Command::new("/usr/bin/open").arg(bundle))
+    Ok(retired)
 }
 
 /// Copies the new image into `staged`, a hidden, executable file beside the old one, so the

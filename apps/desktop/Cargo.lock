@@ -1709,6 +1709,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "delta"
+version = "1.5.0"
+dependencies = [
+ "rune-patch",
+ "sha2 0.11.1",
+ "zstd",
+]
+
+[[package]]
 name = "deranged"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3556,6 +3565,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "install"
+version = "1.5.0"
+dependencies = [
+ "log",
+ "sha2 0.11.1",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "interpolate_name"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4232,6 +4250,7 @@ dependencies = [
  "icons",
  "image",
  "input",
+ "install",
  "interprocess",
  "ksni",
  "libc",
@@ -4245,6 +4264,7 @@ dependencies = [
  "resvg",
  "router",
  "rustls",
+ "serde_json",
  "sha2 0.11.1",
  "state",
  "storage",
@@ -6500,6 +6520,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-patch"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/rune?rev=32ca207562f0f043d00773373f914f389ac7dc34#32ca207562f0f043d00773373f914f389ac7dc34"
+
+[[package]]
 name = "rusqlite"
 version = "0.43.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6932,6 +6957,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "setup"
+version = "1.5.0"
+dependencies = [
+ "embed",
+ "fluent-bundle",
+ "install",
+ "resvg",
+ "unic-langid",
+ "windows-sys 0.61.2",
+ "winresource",
+]
+
+[[package]]
 name = "sha1"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7191,6 +7229,7 @@ dependencies = [
  "base64 0.23.1",
  "block2 0.6.2",
  "cli",
+ "delta",
  "dirs 7.0.0",
  "discord-rich-presence",
  "embed",
@@ -7200,6 +7239,7 @@ dependencies = [
  "i18n",
  "icons",
  "image",
+ "install",
  "libc",
  "log",
  "logic",
@@ -9981,6 +10021,34 @@ dependencies = [
  "socket2",
  "tracing",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "zstd"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b04655dc7bf4abd8ebe23dac6bef20fceea52a29ad19e37a4101b3951d7e8b45"
+dependencies = [
+ "zstd-safe",
+]
+
+[[package]]
+name = "zstd-safe"
+version = "7.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df2575690b2a3eccad509fe7898cdde32a5afca06a06449ff4dcfb318c7b7281"
+dependencies = [
+ "zstd-sys",
+]
+
+[[package]]
+name = "zstd-sys"
+version = "2.2.1+zstd.1.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f2942abde77c8e89708627091e1001f664c8f50e4979ca99d0d30a4ee5f40127"
+dependencies = [
+ "cc",
+ "pkg-config",
 ]
 
 [[package]]

@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
 use crate::folders::is_audio_file;
@@ -16,7 +17,8 @@ const MAX_READERS: usize = 8;
 
 #[derive(Default)]
 pub struct Scanned {
-    pub tracks: Vec<Track>,
+    /// Shared with the ledger, which lists the files of playlists from it.
+    pub tracks: Arc<Vec<Track>>,
     pub albums: Vec<Album>,
     pub artists: Vec<SavedArtist>,
     pub portraits: HashMap<String, String>,
@@ -121,7 +123,7 @@ pub fn scan(roots: &[PathBuf], cache_dir: &Path, index: &Index) -> Scanned {
     let parsed: Vec<Tagged> = readings.into_iter().map(|reading| reading.tagged).collect();
     scanned.albums = group_albums(&parsed, &looks);
     scanned.artists = group_artists(&parsed, &scanned.portraits, &scanned.albums);
-    scanned.tracks = parsed.into_iter().map(|tagged| tagged.track).collect();
+    scanned.tracks = Arc::new(parsed.into_iter().map(|tagged| tagged.track).collect());
     index.save(&changes);
 
     log::debug!(

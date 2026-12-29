@@ -129,6 +129,9 @@ pub struct Track {
     /// True for a music video rather than a song, as YouTube Music tells them apart. Search
     /// filters on it; local files are never videos.
     pub video: bool,
+    /// For a file, the id of its upload in the listener's streaming account. `None` for any
+    /// other track and for a file that was not uploaded.
+    pub upload: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -150,6 +153,8 @@ pub struct Playlist {
     /// The provider chooses the tracks itself, as for a smart playlist, so none can
     /// be added, removed or moved by hand even by its owner.
     pub read_only: bool,
+    /// The files in the playlist are uploaded to the streaming account it is kept in.
+    pub uploads: bool,
 }
 
 impl Playlist {

@@ -68,7 +68,7 @@ pub(crate) fn import_playlist(cx: &mut App) {
     .detach();
 }
 
-/// Asks where to save a local playlist and writes it there as M3U8.
+/// Asks where to save the files of a playlist and writes them there as M3U8.
 pub(crate) fn export_playlist(playlist: Playlist, cx: &mut App) {
     let name = playlist
         .name

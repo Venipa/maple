@@ -1,6 +1,6 @@
-import { NavMotion } from '@/components/nav-motion';
 import { WindowScrollbar } from '@/components/window-scrollbar';
 import appCss from '@/styles/app.css?url';
+import gabarito from '@fontsource-variable/gabarito/files/gabarito-latin-wght-normal.woff2?url';
 import { createRootRoute, HeadContent, Outlet, Scripts } from '@tanstack/react-router';
 import { RootProvider } from 'fumadocs-ui/provider/tanstack';
 
@@ -29,6 +29,7 @@ export const Route = createRootRoute({
 			{ name: 'twitter:card', content: 'summary_large_image' }
 		],
 		links: [
+			{ rel: 'preload', href: gabarito, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
 			{ rel: 'stylesheet', href: appCss },
 			{ rel: 'icon', href: '/favicon.ico', sizes: '48x48' },
 			{ rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
@@ -44,7 +45,6 @@ export const Route = createRootRoute({
 			<body className="flex min-h-screen flex-col">
 				<RootProvider search={{ options: { type: 'static' } }} theme={{ forcedTheme: 'dark', defaultTheme: 'dark', enableSystem: false }}>
 					<Outlet />
-					<NavMotion />
 					<WindowScrollbar />
 				</RootProvider>
 				<Scripts />

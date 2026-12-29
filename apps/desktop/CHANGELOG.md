@@ -7,6 +7,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- On Windows, Maple has a small setup of its own that installs, updates and removes it.
+- Playlists hold songs from YouTube and files from your PC together, and "Add to playlist" lists all your own playlists.
+- Songs in your YouTube playlists can be put in a new order.
+- A playlist can move between YouTube Music and Maple alone at any time, with its songs, order, cover, pin and downloads.
+- Files in a playlist can be uploaded to YouTube Music, so your phone plays them too.
+- "Merge with playlist…" puts the songs of one playlist into another and deletes the old one once every song arrived.
+- A playlist that is only in Maple works without a music folder.
+- Every playlist of your own can be exported.
+
+### Changed
+- The download chip shows how far a large update is.
+- The sign-in steps have flat buttons and the mark without a disc behind it.
+
+### Fixed
+- A song whose file Maple can't find stays in its playlist, dimmed.
+- Undo brings back every copy of a song that was in a playlist more than once.
+- The menu shows "Remove from playlist" and "Remove from history" for a single song.
+- Adding many songs to a YouTube playlist is much faster.
+- Maple says so when YouTube refuses a playlist change or leaves songs out.
+- Removing a song that is in a YouTube playlist twice removes both.
+- Songs you uploaded to YouTube Music are no longer swapped for a catalogue song.
+- The title bar no longer leaves gaps for hidden buttons, and keeps its search field centred.
+- Title bar buttons keep the same size, spacing and divider on every page and in the expanded player.
+
 ## [1.5.0] - 2026-12-19
 
 ### Added

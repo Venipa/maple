@@ -55,13 +55,13 @@ pub use downloads::{
     Active, Downloads, DownloadsChanged, Pending, Progress, Remaining, Subject, downloaded,
 };
 pub use equalizer::{DeviceRule, Equalizer, RuleDevice, Sound};
-pub use explore::{Explore, Related, Uploads};
+pub use explore::{Explore, Related, Sending, Uploads};
 pub use genre::{GenreDetails, Genres};
 pub use history::{History, HistoryState};
 pub use home::{Home, HomeFilter};
 pub use library::{
-    Addition, CoverEdit, Leaving, Library, LibraryEvent, LibraryPart, LibraryState, Problem, Ready,
-    Shelf, cover_problem,
+    Addition, CoverEdit, Kept, Leaving, Library, LibraryEvent, LibraryPart, LibraryState,
+    MergePlan, Problem, Ready, Shelf, cover_problem, holds_once,
 };
 pub use links::{Links, Opened};
 pub use listening::{
@@ -255,6 +255,7 @@ pub struct Maple {
     pub settings: Entity<AppSettings>,
     pub signal: Entity<Signal>,
     pub updates: Entity<Updates>,
+    pub uploads: Entity<Uploads>,
     pub usage: Entity<Usage>,
     pub video: Entity<Video>,
     pub wake: Entity<Wake>,
@@ -347,6 +348,26 @@ pub fn init(
             cx,
         )
     });
+    // The pins and the open page follow a playlist to its new id by themselves.
+    cx.subscribe(&library, {
+        let (playback, downloads) = (playback.clone(), downloads.clone());
+        move |library, event, cx| {
+            let LibraryEvent::PlaylistMoved { from, to } = event else {
+                return;
+            };
+            let mut origin = Origin::playlist(to.clone());
+            if let Some(playlist) = library.read(cx).playlist(to) {
+                origin = origin.named(playlist.name.clone());
+            }
+            playback.update(cx, |playback, cx| {
+                playback.rename_origin(&Origin::playlist(from.clone()), &origin, cx)
+            });
+            downloads.update(cx, |downloads, cx| downloads.rename_playlist(from, to, cx));
+        }
+    })
+    .detach();
+    let uploads =
+        cx.new(|cx| Uploads::new(session.clone(), library.clone(), &network, io.clone(), cx));
     equalizer.update(cx, |equalizer, cx| {
         equalizer.follow(&playback, &outputs, cx)
     });
@@ -442,6 +463,7 @@ pub fn init(
         settings,
         signal,
         updates,
+        uploads,
         usage,
         video,
         wake,

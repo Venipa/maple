@@ -12,7 +12,7 @@ use music::{Album, AlbumDetail, Arrival, Playlist, ReleaseType, Track};
 use router::{Destination, navigate};
 use state::{
     AppSettings, Collection, Detail, DownloadsChanged, LibraryEvent, Maple, Origin, Outcome,
-    Playback, Progress, Reorder, Shelf, Toasts,
+    Playback, Progress, Shelf, Toasts,
 };
 use ui::{
     ActiveTheme as _, ArrowRing, Button, InlineLink, InlineLinks, Menu, Picker, Popovers, Popup,
@@ -230,6 +230,10 @@ impl DetailView {
         if section == "playlist" {
             let library = Maple::global(cx).library.clone();
             cx.subscribe(&library, |_, _, event, cx| {
+                if let LibraryEvent::PlaylistMoved { from, to } = event {
+                    let page = |id: &String| router::Destination::Playlist(id.clone().into());
+                    router::rename(page(from), page(to), cx);
+                }
                 let LibraryEvent::PlaylistGone(id) = event else {
                     return;
                 };
@@ -297,11 +301,7 @@ impl DetailView {
             TableEvent::Removed => drop_picked(&this.table, cx),
             TableEvent::Moved { from, to } => this.move_track(*from, *to, cx),
             TableEvent::MoveRefused => {
-                let key = match this.detail.read(cx).reorder(cx) {
-                    Reorder::Ruled => "toast-playlist-reorder-ruled",
-                    _ => "toast-playlist-reorder-unsupported",
-                };
-                Toasts::show(Outcome::Info, key, cx)
+                Toasts::show(Outcome::Info, "toast-playlist-reorder-ruled", cx)
             }
             _ => this.persist(cx),
         })
@@ -672,21 +672,24 @@ impl DetailView {
         )
     }
 
-    /// Downloads the album or playlist for offline play, or removes its download. It shows for a
-    /// provider whose tracks can be downloaded, and for one that is offline with this page
-    /// downloaded.
+    /// Downloads the album or playlist for offline play, or removes its download. It shows while
+    /// the page holds a song that can be downloaded, and for a downloaded page offline.
     fn download_button(&self, cx: &App) -> Option<Button> {
         let theme = *cx.theme();
         let maple = Maple::global(cx);
         let downloads = maple.downloads.clone();
         let detail = self.detail.read(cx);
         let id = detail.id()?.to_owned();
-        if music::is_local_id(&id) {
-            return None;
-        }
         let kind = detail.header()?.kind;
         let progress = downloads.read(cx).set(kind, &id);
-        if progress.is_none() && !maple.session.read(cx).capabilities().downloads {
+        let songs = match detail.tracks().is_empty() {
+            true => !music::is_local_id(&id),
+            false => detail
+                .tracks()
+                .iter()
+                .any(|track| !track.id.as_deref().is_some_and(music::is_local_id)),
+        };
+        if progress.is_none() && !(songs && maple.session.read(cx).capabilities().downloads) {
             return None;
         }
         let album = detail.album().cloned();
@@ -900,7 +903,8 @@ impl DetailView {
             Collection::Playlist => {
                 let saved = Maple::global(cx).library.read(cx).playlist(&id).cloned();
                 let playlist = saved.or_else(|| detail.playlist().cloned())?;
-                playlist_menu(playlist, self.playback.clone(), cx)
+                let menus = self.table.read(cx).delegate().source().menu();
+                playlist_menu(playlist, self.playback.clone(), menus, cx)
             }
         })
     }

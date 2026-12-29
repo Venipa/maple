@@ -1,7 +1,7 @@
 //! Putting a playlist in a new order, for the providers that let the listener reorder.
 //!
 //! The listener moves rows of the listing a provider answered, which can leave out entries
-//! the provider still keeps, such as a missing file or an episode. A provider turns the new
+//! the provider still keeps, such as an episode. A provider turns the new
 //! order into single moves with [`moves`] and maps them onto its own full order with
 //! [`placements`] before it writes them.
 
