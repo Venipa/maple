@@ -1,6 +1,5 @@
 use anyhow::{Context as _, Result};
 use base64::Engine as _;
-use sha2::{Digest as _, Sha256};
 
 /// The checksums of a release after their signature was checked. Whatever goes in is compared
 /// with these and with nothing else.
@@ -33,6 +32,7 @@ impl Listed {
     /// Fails unless `bytes` are the release file `name`.
     #[cfg(target_os = "windows")]
     pub fn matches(&self, name: &str, bytes: &[u8]) -> Result<()> {
+        use sha2::{Digest as _, Sha256};
         anyhow::ensure!(
             hex(&Sha256::digest(bytes)) == self.sum(name)?,
             "{name} does not match its checksum"
