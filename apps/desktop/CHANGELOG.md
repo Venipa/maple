@@ -7,6 +7,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Music videos play on Linux too.
+
 ### Fixed
 - Maple stays signed in after a restart when YouTube omits the account header but still lists your account.
 

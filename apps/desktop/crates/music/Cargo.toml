@@ -62,6 +62,8 @@ alsa.workspace = true
 # cpal release sets `node.rate` (upstream commit ec35008, unreleased in 0.18) and CI builds on a
 # distro with libpipewire 0.3.53 or newer.
 cpal = { workspace = true, features = ["pulseaudio"] }
+# The H.264 decoder for music videos.
+ffmpeg-sys-next.workspace = true
 pulseaudio.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]

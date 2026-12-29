@@ -27,6 +27,8 @@ const TAIL_FRAMES: usize = 1024;
 const SPARES: usize = QUEUED_CHUNKS + 2;
 /// How long a blocked write sleeps between looks at the queue.
 const DRAIN_POLL: Duration = Duration::from_millis(10);
+/// What `Cue::latency` holds while the output has not said how long it holds a sample.
+const UNKNOWN_LATENCY: u64 = u64::MAX;
 /// How often a watch looks for an output device to come back once none could be opened.
 const WATCH_POLL: Duration = Duration::from_secs(1);
 
@@ -83,6 +85,9 @@ pub struct Cue {
     held: Arc<AtomicU64>,
     /// Samples the output draws a second, across every channel, as the last chunk queued them.
     pace: Arc<AtomicU32>,
+    /// How long the output holds a drawn sample before it is heard, in nanoseconds, as the last
+    /// chunk queued found it, or `UNKNOWN_LATENCY`.
+    latency: Arc<AtomicU64>,
     /// Where, in `played`, the audio of the last armed write starts being heard.
     boundary: Arc<AtomicU64>,
     written: UnboundedSender<()>,
@@ -98,6 +103,7 @@ impl Cue {
             appended: Arc::default(),
             held: Arc::default(),
             pace: Arc::default(),
+            latency: Arc::new(AtomicU64::new(UNKNOWN_LATENCY)),
             boundary: Arc::default(),
             written,
         };
@@ -133,6 +139,14 @@ impl Cue {
     /// Samples heard since the last clear, across every channel.
     pub fn played(&self) -> u64 {
         self.played.load(Ordering::Relaxed)
+    }
+
+    /// How long the output holds a drawn sample before it is heard, when it says.
+    pub fn latency(&self) -> Option<Duration> {
+        match self.latency.load(Ordering::Relaxed) {
+            UNKNOWN_LATENCY => None,
+            nanos => Some(Duration::from_nanos(nanos)),
+        }
     }
 
     /// Counts `samples` as drawn by the output, as a test stands in for one.
@@ -503,6 +517,11 @@ impl Paced {
             self.cue
                 .pace
                 .store(u32::from(channels) * rate, Ordering::Relaxed);
+            let latency = self.output.latency();
+            self.cue.latency.store(
+                latency.map_or(UNKNOWN_LATENCY, |latency| latency.as_nanos() as u64),
+                Ordering::Relaxed,
+            );
             let format = self.output.format();
             let chunk = Chunk::new(packet, format, &self.cue, &self.live, &self.spares);
             self.output.sink().append(chunk);

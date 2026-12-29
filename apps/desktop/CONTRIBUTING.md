@@ -14,9 +14,10 @@ cargo run --locked --package maple
 ```
 
 Without Nix you need [rustup](https://rustup.rs), which picks up `rust-toolchain.toml`, plus a
-C++ compiler, `cmake`, `pkg-config`, `mold`, and the development packages for ALSA, D-Bus,
-fontconfig, libxkbcommon, libxcb, libX11 and SQLite. Running it also needs a Vulkan driver. Install
-those from your package manager.
+C++ compiler, `cmake`, `pkg-config`, `mold`, libclang, and the development packages for ALSA,
+D-Bus, fontconfig, libxkbcommon, libxcb, libX11, SQLite and, on Linux, FFmpeg's libavcodec, which
+decodes music videos. Running it also needs a Vulkan driver. Install those from your package
+manager.
 
 For hot reload, start Maple through `dx` from the dev shell instead of `cargo run`:
 

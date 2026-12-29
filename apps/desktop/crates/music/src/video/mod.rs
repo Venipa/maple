@@ -6,13 +6,15 @@
 //! held in memory only. The OS decoder turns each H.264 access unit into NV12, which is scaled to
 //! the slot it is drawn in and queued as BGRA for whoever paints it.
 //!
-//! [`VideoDecoder`] is what a backend implements. Windows uses Media Foundation and macOS
-//! VideoToolbox. Other systems have none yet, so [`SUPPORTED`] is false there and the lane never
-//! starts; an ffmpeg backend would plug in behind the same trait.
+//! [`VideoDecoder`] is what a backend implements. Windows uses Media Foundation, macOS
+//! VideoToolbox and Linux the system's FFmpeg. Other systems have none yet, so [`SUPPORTED`] is
+//! false there and the lane never starts.
 
 mod convert;
 mod mp4;
 
+#[cfg(target_os = "linux")]
+mod ffmpeg;
 #[cfg(windows)]
 mod media_foundation;
 #[cfg(target_os = "macos")]
@@ -34,7 +36,7 @@ pub use mp4::{Avc, Sample, Track};
 use crate::{Clock, VideoSource};
 
 /// Whether this system has a video decoder at all.
-pub const SUPPORTED: bool = cfg!(any(windows, target_os = "macos"));
+pub const SUPPORTED: bool = cfg!(any(windows, target_os = "macos", target_os = "linux"));
 
 /// How many segments are held ahead of the one being decoded. YouTube cuts video into segments
 /// of about five seconds, so this is some twenty-five seconds of picture.
@@ -51,8 +53,9 @@ const JUMP_BACK: Duration = Duration::from_millis(1000);
 const SLACK: Duration = Duration::from_millis(40);
 /// How long the decode thread naps when there is nothing for it to do.
 const NAP: Duration = Duration::from_millis(8);
-/// shortcut: a guess at the output's latency between a sample being drawn and being heard;
-/// measure it from cpal's output timestamps once the picture is seen to lead the sound.
+/// The time between a sample being drawn and being heard, where the output does not say its own.
+/// shortcut: a guess; measure it from cpal's output timestamps once the picture is seen to lead
+/// the sound there.
 const OUTPUT_LATENCY: Duration = Duration::from_millis(40);
 
 /// A decoded picture, BGRA, with when it is shown.
@@ -115,7 +118,9 @@ pub fn decoder(track: &Track) -> Result<Box<dyn VideoDecoder>> {
     return Ok(Box::new(media_foundation::Decoder::new(track)?));
     #[cfg(target_os = "macos")]
     return Ok(Box::new(video_toolbox::Decoder::new(track)?));
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    return Ok(Box::new(ffmpeg::Decoder::new(track)?));
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         let _ = track;
         bail!("video is not supported on this system yet")
@@ -126,6 +131,8 @@ pub fn decoder(track: &Track) -> Result<Box<dyn VideoDecoder>> {
 /// pictures between them and the painter. Dropping it stops both.
 pub struct Lane {
     shared: Arc<Shared>,
+    /// The sound's clock, read for how long the output holds what it has drawn.
+    clock: Clock,
     pub width: u32,
     pub height: u32,
 }
@@ -186,7 +193,7 @@ impl Lane {
         if let Some((playing, position)) = clock.now()
             && playing == id
         {
-            held.want = segment_at(&segments, position);
+            held.want = segment_at(&segments, heard(&clock, position));
             held.placed = true;
         }
         let shared = Arc::new(Shared {
@@ -203,6 +210,7 @@ impl Lane {
         tokio::spawn(fetch(shared.clone(), feed.ranges, segments.clone()));
         let lane = Self {
             shared: shared.clone(),
+            clock: clock.clone(),
             width: track.width,
             height: track.height,
         };
@@ -227,7 +235,7 @@ impl Lane {
             .frames
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        pick(&mut frames, position.saturating_sub(OUTPUT_LATENCY))
+        pick(&mut frames, heard(&self.clock, position))
     }
 
     /// The most the picture is drawn at in device pixels. Pictures are scaled down to it.
@@ -343,11 +351,12 @@ fn decode(
     opened: Instant,
 ) {
     log::debug!(
-        "video: {} {}x{} decoding with {}",
+        "video: {} {}x{} decoding with {}, shown {:?} behind what the output draws",
         shared.id,
         track.width,
         track.height,
-        decoder.name()
+        decoder.name(),
+        clock.latency().unwrap_or(OUTPUT_LATENCY)
     );
     let mut next: Option<usize> = None;
     let mut pending: VecDeque<Sample> = VecDeque::new();
@@ -363,7 +372,7 @@ fn decode(
             continue;
         }
         let position = match clock.now() {
-            Some((id, position)) if id == shared.id => position,
+            Some((id, position)) if id == shared.id => heard(&clock, position),
             _ => {
                 thread::sleep(NAP);
                 continue;
@@ -479,6 +488,12 @@ fn decode(
             }
         }
     }
+}
+
+/// Where the sound being heard is when `clock` reads `position`: what the output has drawn, less
+/// what it still holds.
+fn heard(clock: &Clock, position: Duration) -> Duration {
+    position.saturating_sub(clock.latency().unwrap_or(OUTPUT_LATENCY))
 }
 
 /// The newest picture due at `at`, dropping every older one, or `None` when nothing new is due.
