@@ -107,7 +107,7 @@ jobs:
             --disable-swresample --disable-network --enable-decoder=h264
           make -j"$(nproc)"
           make install
-          cp COPYING.LGPLv2.1 "$RUNNER_TEMP/ffmpeg/LICENSE"
+          { echo "FFmpeg $FFMPEG_VERSION, unmodified: https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz"; echo; cat COPYING.LGPLv2.1; } > "$RUNNER_TEMP/ffmpeg/LICENSE"
           # ffmpeg-sys-next links what this names rather than asking pkg-config
           echo "FFMPEG_DIR=$RUNNER_TEMP/ffmpeg" >> "$GITHUB_ENV"
 
