@@ -1729,7 +1729,8 @@ impl Playback {
         };
         let origin = mixes.origin.clone();
         let Some(client) = self.client_for(&origin.id, cx) else {
-            return;
+            // offline mode lets go of the account and keeps the station
+            return Toasts::about(Outcome::Failed, "toast-mix-failed", mix.title, cx);
         };
 
         let seed = origin.id.clone();
