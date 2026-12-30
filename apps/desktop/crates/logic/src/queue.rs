@@ -141,6 +141,13 @@ impl QueueKind {
     }
 }
 
+impl<O: PartialEq> Entry<O> {
+    /// Whether the collection `origin` brought the song, rather than the listener or Autoplay.
+    fn lined_up_by(&self, origin: &O) -> bool {
+        self.kind.is_context() && self.origin.as_ref() == Some(origin)
+    }
+}
+
 impl<O> Entry<O> {
     fn new(track: Track, origin: Option<O>, kind: QueueKind) -> Self {
         Self::with_uid(queue_uid(), track, origin, kind)
@@ -680,6 +687,15 @@ impl<O: Clone + PartialEq> Order<O> {
         self.entry(position).map(|entry| entry.kind)
     }
 
+    /// Whether the song at `position` is still to come and was lined up by the station `origin`,
+    /// which is what `retune` replaces.
+    pub fn lined_up_by(&self, position: QueuePosition, origin: &O) -> bool {
+        position
+            .upcoming()
+            .and_then(|at| self.upcoming.get(at))
+            .is_some_and(|entry| entry.lined_up_by(origin))
+    }
+
     fn entry(&self, position: QueuePosition) -> Option<&Entry<O>> {
         match position {
             QueuePosition::Past(at) => self.past.get(at),
@@ -934,11 +950,7 @@ impl<O: Clone + PartialEq> Order<O> {
             .chain(self.current.as_ref())
             .map(|entry| entry.uid.clone())
             .collect();
-        let stays = |entry: &Entry<O>| {
-            entry.kind != QueueKind::Context
-                || entry.origin.as_ref() != Some(&origin)
-                || played.contains(&entry.uid)
-        };
+        let stays = |entry: &Entry<O>| !entry.lined_up_by(&origin) || played.contains(&entry.uid);
         self.upcoming.retain(stays);
         self.source.retain(stays);
         unheard(&mut tracks, &self.ids());

@@ -1704,6 +1704,13 @@ impl Playback {
         Some((&mixes.all, chosen))
     }
 
+    /// The station whose next mix is on its way. The songs it had lined up make way once that
+    /// lands, and play on until then.
+    pub fn tuning(&self) -> Option<&Origin> {
+        self.tuning.as_ref()?;
+        self.mixes.as_ref().map(|mixes| &mixes.origin)
+    }
+
     /// Tunes the station to the mix at `at` of `mixes`. Its songs replace what the station had
     /// lined up once they arrive; the current track and songs queued by hand stay. When they
     /// cannot be fetched the queue stays as it was, and so does the mix.

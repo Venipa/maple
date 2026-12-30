@@ -16,13 +16,13 @@ use i18n::t;
 use music::{Contributor, Shape, Track, Voice};
 use router::{Destination, LibraryTab, Link as _};
 use state::{
-    AppSettings, Lyrics, LyricsState, Maple, Network, Playback, PlaybackState, Queue,
+    AppSettings, Lyrics, LyricsState, Maple, Network, Origin, Playback, PlaybackState, Queue,
     QueuePosition, QueueSections as Sections, QueueSlot as Slot, QueueView, RomanizationScripts,
     Shelf, SideTab, Whence,
 };
 use ui::{
-    ActiveTheme as _, Avatar, Button, Card, DraggedPin, Edge, Glowing as _, Initials, Motion,
-    Motioned as _, PREFETCH_REACH, Picker, Pin, Pinnable as _, Popovers, Popup, Scrollbar,
+    ActiveTheme as _, Avatar, Button, Card, Cascade, DraggedPin, Edge, Glowing as _, Initials,
+    Motion, Motioned as _, PREFETCH_REACH, Picker, Pin, Pinnable as _, Popovers, Popup, Scrollbar,
     Scroller, Spot, Springs, Switch, TabBar, Tails as _, Text, Vacancy, drop_gap, drop_marker,
     ease_out_cubic, ease_out_expo, eyebrow, faint, mix, prefetch, snapped, vacant,
 };
@@ -239,6 +239,10 @@ pub(crate) struct Aside {
     scroll: UniformListScrollHandle,
     scrollbar: Entity<Scrollbar>,
     past_len: usize,
+    /// The mix the list shows loading rows for and its station, kept until its songs land.
+    awaited: Option<(usize, Origin)>,
+    /// The entrance of a mix's songs as they take the place of the loading rows.
+    surfacing: Cascade,
     /// The id of the track the list was last pinned for. A change pins the now-playing row again.
     queue_track: Option<String>,
     anchor: bool,
@@ -355,6 +359,8 @@ impl Aside {
             scroll,
             scrollbar,
             past_len: 0,
+            awaited: None,
+            surfacing: Cascade::default(),
             queue_track: None,
             anchor: true,
             titled: true,
@@ -1004,6 +1010,28 @@ impl Aside {
                         .items(chips),
                 ),
         )
+    }
+
+    /// Follows the mix being fetched, and has its songs surface once they land. When it could not
+    /// be fetched the old songs are back at once. The songs are noted that one time only, so any
+    /// that join the list later just appear.
+    fn await_mix(&mut self, sections: &Sections, cx: &App) {
+        let playback = self.playback.read(cx);
+        let chosen = playback.mixes().map(|(_, chosen)| chosen);
+        if let Some(origin) = playback.tuning() {
+            self.awaited = chosen.map(|at| (at, origin.clone()));
+            return;
+        }
+        let Some((_, origin)) = self.awaited.take().filter(|(at, _)| chosen == Some(*at)) else {
+            return;
+        };
+        let queue = self.queue.read(cx);
+        self.surfacing.show(
+            (0..sections.upcoming)
+                .map(QueuePosition::Upcoming)
+                .filter(|position| queue.lined_up_by(*position, &origin))
+                .filter_map(|position| Some(SharedString::from(queue.uid(position)?.to_owned()))),
+        );
     }
 
     /// "Playing from NAME", linking to the collection the current track was queued from, or
@@ -2138,6 +2166,7 @@ impl Aside {
         let from = listing
             .origin(cx)
             .and_then(|origin| self.playing_from(&origin, cx));
+        let tuning = self.playback.read(cx).tuning().cloned();
         let drop_gap = self.drop_gap;
         let upcoming = sections.upcoming;
         let ytm = self.ytm;
@@ -2158,12 +2187,14 @@ impl Aside {
         uniform_list(
             "queue-rows",
             sections.len() + extra + under + TAIL_ROWS,
-            cx.processor(move |_, range: Range<usize>, window, cx| {
+            cx.processor(move |this, range: Range<usize>, window, cx| {
                 let reach = (range.len() as f32 * PREFETCH_REACH).ceil() as usize;
                 let near = (range.start.saturating_sub(reach)..range.start)
                     .chain(range.end..(range.end + reach).min(sections.len()));
                 let revision = listing.revision(cx);
-                let row = |index, cx: &mut Context<Self>| match sections.slot(index) {
+                let row = |index, window: &Window, cx: &mut Context<Self>| match sections
+                    .slot(index)
+                {
                     _ if divider_at == Some(index) => {
                         Self::autoplay_row(autoplay.unwrap_or_default(), cx).into_any_element()
                     }
@@ -2189,6 +2220,13 @@ impl Aside {
                             _ => label.into_any_element(),
                         }
                     }
+                    Some(Slot::Track(position))
+                        if tuning.as_ref().is_some_and(|origin| {
+                            this.queue.read(cx).lined_up_by(position, origin)
+                        }) =>
+                    {
+                        Card::skeleton(("queue-loading", index)).into_any_element()
+                    }
                     Some(Slot::Track(position)) => {
                         let Some(track) = listing.track(position, cx) else {
                             return div().into_any_element();
@@ -2210,13 +2248,18 @@ impl Aside {
                                 && sections.kind(position) == Some(state::QueueKind::Suggested),
                         };
                         let place = track_place(&sections, position);
-                        Self::row(track, index, position, revision, look, place, cx)
-                            .into_any_element()
+                        let level = (this.queue.read(cx).uid(position))
+                            .map_or(1., |uid| this.surfacing.level(uid, window, cx));
+                        Cascade::surface(
+                            Self::row(track, index, position, revision, look, place, cx),
+                            level,
+                        )
+                        .into_any_element()
                     }
                 };
-                let rows = range.map(|index| row(index, cx)).collect();
+                let rows = range.map(|index| row(index, window, cx)).collect();
                 for index in near {
-                    prefetch(row(index, cx), window, cx);
+                    prefetch(row(index, window, cx), window, cx);
                 }
                 rows
             }),
@@ -2248,6 +2291,7 @@ impl Render for Aside {
         if self.anchor && self.tab == SideTab::Queue {
             self.pin(&sections, window, cx);
         }
+        self.await_mix(&sections, cx);
 
         div()
             .id("aside")
