@@ -7,6 +7,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- Clicking Home, or a link to any page that is already open behind the player, closes the player and shows it (#20).
+
 ## [1.7.1] - 2026-12-30
 
 ### Fixed

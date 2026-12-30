@@ -4,6 +4,9 @@ use crate::{Destination, SettingsPage};
 
 pub enum NavigationEvent {
     Moved(Destination),
+    /// The page already on show was asked for. Nothing moved, but whatever covers it is in the
+    /// way.
+    Stayed,
 }
 
 pub struct Navigation {
@@ -47,6 +50,10 @@ impl Navigation {
 
     pub fn go(&mut self, destination: Destination, cx: &mut Context<Self>) {
         if self.current() == destination {
+            // settings open over the player, so asking for them again leaves it be
+            if !destination.in_settings() {
+                cx.emit(NavigationEvent::Stayed);
+            }
             return;
         }
 

@@ -192,9 +192,10 @@ impl Root {
 
         let navigation = router::trail(cx);
 
-        cx.subscribe(&navigation, |this, _, event, cx| {
-            let NavigationEvent::Moved(destination) = event;
-            this.transition_to(destination.clone(), cx);
+        cx.subscribe(&navigation, |this, _, event, cx| match event {
+            NavigationEvent::Moved(destination) => this.transition_to(destination.clone(), cx),
+            // the page is right behind the player
+            NavigationEvent::Stayed => Expanded::close(cx),
         })
         .detach();
 
