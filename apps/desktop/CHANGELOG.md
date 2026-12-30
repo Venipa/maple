@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-30
+
 ### Added
 - A song's station comes in mixes, such as Discover, Deep cuts or a genre: pick one above Up next and the songs that follow change to it (#20).
 
