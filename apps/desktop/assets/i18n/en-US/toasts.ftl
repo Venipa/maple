@@ -78,6 +78,7 @@ toast-queue-removed-tracks = { $count ->
 }
 toast-sleep-ended = Sleep timer ended
 toast-radio-failed = Could not start radio for { $name }
+toast-mix-failed = Could not load the { $name } mix
 toast-radio-ran-out = Radio found nothing more to play after { $name }. Press play to try again
 toast-similar-failed = Could not find tracks similar to { $name }
 toast-open-failed = Could not open { $name }

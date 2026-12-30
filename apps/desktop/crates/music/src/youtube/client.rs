@@ -16,8 +16,8 @@ use crate::order;
 use crate::youtube::{explore, genres, radio, subscriptions, wire};
 use crate::{
     Album, AlbumCatalogue, AlbumDetail, Artist, ArtistCatalogue, ArtistProfile, Feed, Fraction,
-    Genre, GenreDetail, GenreSection, HomeFeed, MediaKind, MusicApi, Playlist, PlaylistDetail,
-    SUGGESTIONS, SavedArtist, Track, UserProfile, escape, is_local_id,
+    Genre, GenreDetail, GenreSection, HomeFeed, MediaKind, Mix, MusicApi, Playlist, PlaylistDetail,
+    SUGGESTIONS, SavedArtist, Stretch, Track, UserProfile, escape, is_local_id,
 };
 
 const PORTRAIT_LIMIT: usize = 24;
@@ -878,9 +878,10 @@ impl MusicApi for YouTubeClient {
     async fn track_radio(
         &self,
         track_id: &str,
+        mix: Option<&Mix>,
         from: Option<&str>,
-    ) -> Result<(Vec<Track>, Option<String>)> {
-        radio::station(&self.api, track_id, from).await
+    ) -> Result<Stretch> {
+        radio::station(&self.api, track_id, mix, from).await
     }
 
     async fn search(&self, query: &str) -> Result<Vec<Track>> {

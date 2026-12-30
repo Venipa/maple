@@ -12,6 +12,8 @@ use std::time::Duration;
 use music::{ArtistRef, Track};
 use serde::{Deserialize, Serialize};
 
+use crate::station::unheard;
+
 mod sections;
 pub use sections::{QueuePosition, QueueSections, QueueSlot};
 
@@ -920,6 +922,27 @@ impl<O: Clone + PartialEq> Order<O> {
         self.source.extend(entries.iter().cloned());
         self.insert_entries(at, entries);
         self.changed();
+    }
+
+    /// Tunes the station `origin` the queue was started from to another mix of it: what it had
+    /// lined up after the current song makes way for `tracks`, without those the queue still
+    /// holds. Everything played, songs the listener queued and the suggestions stay.
+    pub fn retune(&mut self, mut tracks: Vec<Track>, origin: O) {
+        let played: HashSet<String> = self
+            .past
+            .iter()
+            .chain(self.current.as_ref())
+            .map(|entry| entry.uid.clone())
+            .collect();
+        let stays = |entry: &Entry<O>| {
+            entry.kind != QueueKind::Context
+                || entry.origin.as_ref() != Some(&origin)
+                || played.contains(&entry.uid)
+        };
+        self.upcoming.retain(stays);
+        self.source.retain(stays);
+        unheard(&mut tracks, &self.ids());
+        self.extend_context(tracks, origin);
     }
 
     /// Inserts `entries` at `at`, keeping their order.

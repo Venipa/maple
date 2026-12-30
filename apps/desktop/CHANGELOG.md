@@ -7,6 +7,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- A song's station comes in mixes, such as Discover, Deep cuts or a genre: pick one above Up next and the songs that follow change to it (#20).
+
 ### Fixed
 - Clicking Home, or a link to any page that is already open behind the player, closes the player and shows it (#20).
 

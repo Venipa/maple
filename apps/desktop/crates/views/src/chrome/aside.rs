@@ -23,7 +23,7 @@ use state::{
 use ui::{
     ActiveTheme as _, Avatar, Button, Card, DraggedPin, Edge, Glowing as _, Initials, Motion,
     Motioned as _, PREFETCH_REACH, Picker, Pin, Pinnable as _, Popovers, Popup, Scrollbar,
-    Scroller, Spot, Springs, Switch, Tails as _, Text, Vacancy, drop_gap, drop_marker,
+    Scroller, Spot, Springs, Switch, TabBar, Tails as _, Text, Vacancy, drop_gap, drop_marker,
     ease_out_cubic, ease_out_expo, eyebrow, faint, mix, prefetch, snapped, vacant,
 };
 use unicode_bidi::{BidiClass, Direction};
@@ -975,6 +975,35 @@ impl Aside {
                         ),
                 )
             })
+    }
+
+    /// The mixes the playing station comes in, as the chips Home narrows its feed with.
+    fn mixes(&self, cx: &Context<Self>) -> Option<Div> {
+        let (mixes, chosen) = self.playback.read(cx).mixes()?;
+        let chips = mixes.iter().enumerate().map(|(at, mix)| {
+            Button::new(SharedString::from(format!("queue-mix-{}", mix.playlist)))
+                .label(mix.title.clone())
+                .small()
+                .selected(at == chosen)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.playback
+                        .update(cx, |playback, cx| playback.tune(at, cx));
+                }))
+        });
+        Some(
+            div()
+                .flex_none()
+                .px_2()
+                .pb_2()
+                .when(self.titled, |this| this.pt_2())
+                .child(
+                    TabBar::new("queue-mixes")
+                        .name(t!("queue-mixes"))
+                        .max_w_full()
+                        .reveal(Some(chosen))
+                        .items(chips),
+                ),
+        )
     }
 
     /// "Playing from NAME", linking to the collection the current track was queued from, or
@@ -2247,6 +2276,9 @@ impl Render for Aside {
             )
             .when(self.titled || self.tab == SideTab::Queue, |this| {
                 this.child(self.header(&sections, window, cx))
+            })
+            .when(self.tab == SideTab::Queue, |this| {
+                this.children(self.mixes(cx))
             })
             .child(
                 div()

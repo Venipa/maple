@@ -10,8 +10,8 @@ use logic::station::{self, unheard};
 use music::Repeat;
 use music::vault::Vault;
 use music::{
-    Analyzer, Meter, MusicApi, PlaybackConfig, PlaybackEvent as BackendEvent, PlaybackEvents,
-    PlaybackFactory, Player, Quality, Spectrum, Track, TrackSignal,
+    Analyzer, Meter, Mix, MusicApi, PlaybackConfig, PlaybackEvent as BackendEvent, PlaybackEvents,
+    PlaybackFactory, Player, Quality, Spectrum, Stretch, Track, TrackSignal,
 };
 use tokio::sync::oneshot;
 use ui::{Pin, PinKind};
@@ -129,8 +129,8 @@ const WARM_TTL: Duration = Duration::from_secs(120);
 /// A collection fetched for a play button, so a press on it need not wait for its tracks.
 struct Warm {
     origin: Origin,
-    /// The tracks, the radio continuation and when they arrived.
-    loaded: Option<(Vec<Track>, Option<String>, Instant)>,
+    /// The tracks, with the rest of a radio, and when they arrived.
+    loaded: Option<(Stretch, Instant)>,
     /// The fetch while it runs unclaimed. A press moves it to the playback's `fetch`.
     fetch: Option<Task<()>>,
 }
@@ -142,7 +142,7 @@ impl Warm {
         let recent = self
             .loaded
             .as_ref()
-            .is_some_and(|(_, _, at)| at.elapsed() < WARM_TTL);
+            .is_some_and(|(_, at)| at.elapsed() < WARM_TTL);
         self.origin == *origin && (self.fetch.is_some() || recent)
     }
 }
@@ -409,27 +409,26 @@ impl Origin {
     /// Loads the collection once for playback or queue placement, retaining radio continuation.
     /// When `stations` is false the provider cannot seed a radio, so a song collection is just
     /// the track itself.
-    pub(crate) async fn load(
-        &self,
-        client: &dyn MusicApi,
-        stations: bool,
-    ) -> Result<(Vec<Track>, Option<String>)> {
+    pub(crate) async fn load(&self, client: &dyn MusicApi, stations: bool) -> Result<Stretch> {
         let tracks = match self.whence {
             Whence::Album => client.album_tracks(&self.id).await?,
             Whence::Playlist => client.playlist_tracks(&self.id).await?,
             Whence::Artist => client.artist_tracks(&self.id).await?,
             Whence::Saved => client.saved_tracks().await?,
             Whence::Radio => {
-                if !stations {
-                    return Ok((vec![client.track(&self.id).await?], None));
+                if stations {
+                    let mut stretch = client.track_radio(&self.id, None, None).await?;
+                    stretch.tracks.retain(|track| track.playable);
+                    return Ok(stretch);
                 }
-                let (mut tracks, next) = client.track_radio(&self.id, None).await?;
-                tracks.retain(|track| track.playable);
-                return Ok((tracks, next));
+                vec![client.track(&self.id).await?]
             }
             Whence::Local => anyhow::bail!("local collections are supplied by the library"),
         };
-        Ok((tracks, None))
+        Ok(Stretch {
+            tracks,
+            ..Default::default()
+        })
     }
 
     fn of(whence: Whence, id: impl Into<String>) -> Self {
@@ -454,21 +453,42 @@ impl From<&Pin> for Origin {
     }
 }
 
-/// A station the queue was started from: the collection its tracks are tagged with, and the
-/// continuation its next stretch is fetched with.
+/// A station the queue was started from: the collection its tracks are tagged with, the mix it is
+/// tuned to, and the continuation its next stretch is fetched with.
 #[derive(Clone, PartialEq)]
 struct Station {
     origin: Origin,
+    mix: Option<Mix>,
     rest: station::Station,
 }
 
 impl Station {
-    /// The station of `origin`, a radio, that the provider continues at `next`.
-    fn of(origin: Origin, next: String) -> Self {
+    /// The station of `origin`, a radio in `mix`, that the provider continues at `next`.
+    fn of(origin: Origin, mix: Option<Mix>, next: String) -> Self {
         Self {
             rest: station::Station::new(origin.id.clone(), next),
+            mix,
             origin,
         }
+    }
+}
+
+/// The mixes the station the queue was started from comes in, and the one it is tuned to. They
+/// outlast the `Station`, which goes once the provider has no more of it.
+struct Mixes {
+    origin: Origin,
+    all: Vec<Mix>,
+    at: usize,
+}
+
+impl Mixes {
+    /// `None` when there is nothing to choose between.
+    fn of(origin: Origin, all: Vec<Mix>) -> Option<Self> {
+        (all.len() > 1).then(|| Self {
+            origin,
+            at: all.iter().position(|mix| mix.default).unwrap_or_default(),
+            all,
+        })
     }
 }
 
@@ -577,6 +597,9 @@ pub struct Playback {
     station: Option<Station>,
     /// The fetch of the station's next stretch; done once it lands, so one runs at a time.
     topping: Option<Task<()>>,
+    mixes: Option<Mixes>,
+    /// The mix the station is being tuned to and its fetch. The old mix plays on until it lands.
+    tuning: Option<(usize, Task<()>)>,
     /// The tracks the listener thumbed down this session, for the thumb to show lit.
     disliked: HashSet<String>,
     /// The rating requests in flight, by track id.
@@ -788,6 +811,8 @@ impl Playback {
             seeded: None,
             station: None,
             topping: None,
+            mixes: None,
+            tuning: None,
             disliked: HashSet::new(),
             ratings: HashMap::new(),
             dry: 0,
@@ -1178,15 +1203,18 @@ impl Playback {
         self.sought = None;
         self.fetch = Some(Io::global(cx).load(
             async move {
-                let (mut tracks, next) = client.track_radio(&id, None).await?;
-                tracks.retain(|track| track.id != seed_id && track.playable);
-                Ok((tracks, next))
+                let mut stretch = client.track_radio(&id, None, None).await?;
+                stretch
+                    .tracks
+                    .retain(|track| track.id != seed_id && track.playable);
+                Ok(stretch)
             },
             move |this, loaded, cx| match loaded {
-                Ok((tracks, next)) if this.origin(cx) == Some(&origin) => {
-                    this.station = next.map(|next| Station::of(origin.clone(), next));
-                    this.queue
-                        .update(cx, |queue, cx| queue.extend_context(tracks, origin, cx));
+                Ok(stretch) if this.origin(cx) == Some(&origin) => {
+                    this.follow_station(&origin, stretch.next, stretch.mixes);
+                    this.queue.update(cx, |queue, cx| {
+                        queue.extend_context(stretch.tracks, origin, cx)
+                    });
                 }
                 Ok(_) => {}
                 Err(error) => {
@@ -1461,7 +1489,7 @@ impl Playback {
                     Some(origin) => origin
                         .load(&*client, stations)
                         .await
-                        .map(|(tracks, _)| tracks),
+                        .map(|stretch| stretch.tracks),
                     None => client.track(&id).await.map(|track| vec![track]),
                 }
             },
@@ -1581,20 +1609,15 @@ impl Playback {
     /// Takes the tracks of `origin` once they arrive. A press that was waiting on them starts
     /// the queue. With no press they are kept for one, and the track a press would open is
     /// fetched ahead too.
-    fn collected(
-        &mut self,
-        origin: Origin,
-        loaded: Result<(Vec<Track>, Option<String>)>,
-        cx: &mut Context<Self>,
-    ) {
+    fn collected(&mut self, origin: Origin, loaded: Result<Stretch>, cx: &mut Context<Self>) {
         let pressed = match self.awaits(&origin) {
             true => self.sought.take().map(|(_, shuffled)| shuffled),
             false => None,
         };
         let held = self.warm.as_ref().is_some_and(|warm| warm.origin == origin);
         match loaded {
-            Ok((tracks, next)) => {
-                let kept = Some((tracks.clone(), next.clone(), Instant::now()));
+            Ok(stretch) => {
+                let kept = Some((stretch.clone(), Instant::now()));
                 match &mut self.warm {
                     Some(warm) if held => {
                         warm.loaded = kept;
@@ -1612,10 +1635,10 @@ impl Playback {
                     }
                 }
                 match pressed {
-                    Some(shuffled) => self.arrive(origin, tracks, next, shuffled, cx),
+                    Some(shuffled) => self.arrive(origin, stretch, shuffled, cx),
                     None if !self.queue.read(cx).shuffle() => {
-                        if let Some(index) = self.opener(&tracks, cx) {
-                            self.preload(&tracks[index]);
+                        if let Some(index) = self.opener(&stretch.tracks, cx) {
+                            self.preload(&stretch.tracks[index]);
                         }
                     }
                     None => {}
@@ -1641,31 +1664,102 @@ impl Playback {
     }
 
     /// Starts the queue from the fetched tracks of `origin`, shuffled when the press asked.
-    fn arrive(
-        &mut self,
-        origin: Origin,
-        tracks: Vec<Track>,
-        next: Option<String>,
-        shuffled: bool,
-        cx: &mut Context<Self>,
-    ) {
+    fn arrive(&mut self, origin: Origin, stretch: Stretch, shuffled: bool, cx: &mut Context<Self>) {
+        let Stretch {
+            tracks,
+            next,
+            mixes,
+        } = stretch;
         if shuffled && !tracks.is_empty() {
             self.queue
                 .update(cx, |queue, cx| queue.set_shuffle(true, cx));
         }
         let index = self.opener(&tracks, cx).unwrap_or_default();
-        let station = next.map(|next| Station::of(origin.clone(), next));
-        if self.begin(tracks, index, Some(origin), cx) {
-            self.station = station;
+        if self.begin(tracks, index, Some(origin.clone()), cx) {
+            self.follow_station(&origin, next, mixes);
         }
     }
 
-    /// Drops the station the queue was playing, continuation and fetch alike, once the queue
-    /// is something else.
+    /// Keeps what goes on from the start of the station `origin` once the queue plays it.
+    fn follow_station(&mut self, origin: &Origin, next: Option<String>, mixes: Vec<Mix>) {
+        self.station = next.map(|next| Station::of(origin.clone(), None, next));
+        self.mixes = Mixes::of(origin.clone(), mixes);
+    }
+
+    /// Drops the station the queue was playing, continuation, mixes and fetches alike, once the
+    /// queue is something else.
     fn leave_station(&mut self) {
         self.station = None;
         self.topping = None;
+        self.mixes = None;
+        self.tuning = None;
         self.dry = 0;
+    }
+
+    /// The mixes the station the queue plays comes in and the one chosen, which counts from the
+    /// press on. `None` when there is no station or nothing to choose between.
+    pub fn mixes(&self) -> Option<(&[Mix], usize)> {
+        let mixes = self.mixes.as_ref()?;
+        let chosen = self.tuning.as_ref().map_or(mixes.at, |(at, _)| *at);
+        Some((&mixes.all, chosen))
+    }
+
+    /// Tunes the station to the mix at `at` of `mixes`. Its songs replace what the station had
+    /// lined up once they arrive; the current track and songs queued by hand stay. When they
+    /// cannot be fetched the queue stays as it was, and so does the mix.
+    pub fn tune(&mut self, at: usize, cx: &mut Context<Self>) {
+        if self.mixes().is_none_or(|(_, chosen)| chosen == at) {
+            return;
+        }
+        // whatever was being tuned to is no longer wanted
+        self.tuning = None;
+        cx.notify();
+        let Some(mixes) = self.mixes.as_ref().filter(|mixes| mixes.at != at) else {
+            return;
+        };
+        let Some(mix) = mixes.all.get(at).cloned() else {
+            return;
+        };
+        let origin = mixes.origin.clone();
+        let Some(client) = self.client_for(&origin.id, cx) else {
+            return;
+        };
+
+        let seed = origin.id.clone();
+        let asked = mix.clone();
+        let fetch = Io::global(cx).load(
+            async move {
+                let stretch = client.track_radio(&seed, Some(&asked), None).await?;
+                anyhow::ensure!(!stretch.tracks.is_empty(), "the mix has no tracks");
+                Ok(stretch)
+            },
+            move |this, loaded, cx| {
+                this.tuning = None;
+                cx.notify();
+                match loaded {
+                    Ok(stretch) => {
+                        if let Some(mixes) = &mut this.mixes {
+                            mixes.at = at;
+                        }
+                        // the old mix's next stretch may be on its way
+                        this.topping = None;
+                        this.dry = 0;
+                        this.station = stretch
+                            .next
+                            .map(|next| Station::of(origin.clone(), Some(mix), next));
+                        this.queue
+                            .update(cx, |queue, cx| queue.retune(stretch.tracks, origin, cx));
+                    }
+                    Err(error) => {
+                        log::warn!("playback: cannot tune the station: {error:#}");
+                        crate::noted(&error, cx);
+                        Toasts::about(Outcome::Failed, "toast-mix-failed", mix.title, cx);
+                    }
+                }
+            },
+            cx,
+        );
+        self.tuning = Some((at, fetch));
     }
 
     /// Hands a fetched collection to the queue, every track tagged with `origin`, and plays the
@@ -1709,10 +1803,10 @@ impl Playback {
             return;
         }
         let warm = self.warm.as_mut().filter(|warm| warm.serves(&origin));
-        if let Some((tracks, next, _)) = warm.as_ref().and_then(|warm| warm.loaded.clone()) {
+        if let Some((stretch, _)) = warm.as_ref().and_then(|warm| warm.loaded.clone()) {
             self.fetch = None;
             self.sought = None;
-            return self.arrive(origin, tracks, next, shuffled, cx);
+            return self.arrive(origin, stretch, shuffled, cx);
         }
         let running = warm.and_then(|warm| warm.fetch.take());
         if !self.has_active_playback() {
@@ -1922,12 +2016,15 @@ impl Playback {
 
         let heard = self.queue.read(cx).ids();
         let seed = station.rest.seed().to_owned();
+        let mix = station.mix.clone();
         let token = station.rest.next().to_owned();
         self.topping = Some(Io::global(cx).load(
             async move {
-                let (mut tracks, next) = client.track_radio(&seed, Some(&token)).await?;
-                unheard(&mut tracks, &heard);
-                anyhow::Ok((tracks, next))
+                let mut stretch = client
+                    .track_radio(&seed, mix.as_ref(), Some(&token))
+                    .await?;
+                unheard(&mut stretch.tracks, &heard);
+                anyhow::Ok(stretch)
             },
             move |this, loaded, cx| {
                 this.topping = None;
@@ -1935,11 +2032,11 @@ impl Playback {
                     return;
                 }
                 match loaded {
-                    Ok((tracks, next)) => {
+                    Ok(Stretch { tracks, next, .. }) => {
                         this.dry = station::dry_after(this.dry, tracks.len());
                         this.station = next
                             .filter(|_| !station::ran_dry(this.dry))
-                            .map(|next| Station::of(station.origin.clone(), next));
+                            .map(|next| Station::of(station.origin.clone(), station.mix, next));
                         let idle = this.track.is_none() && !this.queue.read(cx).has_next();
                         this.queue.update(cx, |queue, cx| {
                             queue.extend_context(tracks, station.origin.clone(), cx)
@@ -2008,7 +2105,7 @@ impl Playback {
         let origin = Origin::radio(id.clone()).named(seed.name);
         self.suggest = Some(Io::global(cx).load(
             async move {
-                let (mut tracks, _) = client.track_radio(&id, None).await?;
+                let mut tracks = client.track_radio(&id, None, None).await?.tracks;
                 unheard(&mut tracks, &queued);
                 tracks.truncate(SIMILAR_LIMIT);
                 anyhow::Ok(tracks)
@@ -2148,7 +2245,7 @@ impl Playback {
         self.sought = None;
         self.fetch = Some(Io::global(cx).load(
             async move {
-                let (mut tracks, _) = client.track_radio(&id, None).await?;
+                let mut tracks = client.track_radio(&id, None, None).await?.tracks;
                 unheard(&mut tracks, &heard);
                 anyhow::Ok(tracks)
             },

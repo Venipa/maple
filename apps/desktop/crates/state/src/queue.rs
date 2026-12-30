@@ -207,6 +207,12 @@ impl Queue {
         self.edit(cx, |order| order.extend_context(tracks, origin));
     }
 
+    /// Puts another mix of the station the queue was started from in place of what it had lined
+    /// up.
+    pub(crate) fn retune(&mut self, tracks: Vec<Track>, origin: Origin, cx: &mut Context<Self>) {
+        self.edit(cx, |order| order.retune(tracks, origin));
+    }
+
     /// Moves a song to `gap`. Landing inside or right after the hand-queued run joins it and
     /// leaving that run leaves it, and a suggestion dragged ahead of the queue's end becomes part
     /// of the queue, so the next radio refill keeps it.

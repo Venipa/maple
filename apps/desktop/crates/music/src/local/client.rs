@@ -11,8 +11,8 @@ use crate::ledger::Ledger;
 use crate::order;
 use crate::{
     Album, AlbumCatalogue, AlbumDetail, Artist, ArtistProfile, GenreItem, GenreSection, HomeFeed,
-    ImportedPlaylist, MediaKind, MusicApi, Playlist, PlaylistDetail, SUGGESTIONS, SavedArtist,
-    Track, TrackTags, UserProfile, distinct_covers, track_ids,
+    ImportedPlaylist, MediaKind, Mix, MusicApi, Playlist, PlaylistDetail, SUGGESTIONS, SavedArtist,
+    Stretch, Track, TrackTags, UserProfile, distinct_covers, track_ids,
 };
 
 use super::index::Index;
@@ -589,9 +589,10 @@ impl MusicApi for LocalClient {
     async fn track_radio(
         &self,
         _track_id: &str,
+        _mix: Option<&Mix>,
         _from: Option<&str>,
-    ) -> Result<(Vec<Track>, Option<String>)> {
-        Ok((Vec::new(), None))
+    ) -> Result<Stretch> {
+        Ok(Stretch::default())
     }
 
     async fn search(&self, query: &str) -> Result<Vec<Track>> {

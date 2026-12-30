@@ -54,9 +54,9 @@ pub use models::{
     Album, AlbumCatalogue, AlbumDetail, Arrival, Artist, ArtistCatalogue, ArtistProfile, ArtistRef,
     Contributor, Counterpart, CoverSize, Credit, Found, Genre, GenreDetail, GenreItem,
     GenreSection, HomeChip, HomeFeed, ImportedPlaylist, Lyrics, LyricsHit, LyricsLane, LyricsLine,
-    LyricsQuery, LyricsWord, PinOutcome, PinTarget, PinTargetKind, Playlist, PlaylistDetail,
-    ReleaseType, RomanizedText, SavedArtist, Track, TrackKey, TrackTags, UserDetail, UserProfile,
-    VideoSource, Voice, WritingSystem,
+    LyricsQuery, LyricsWord, Mix, PinOutcome, PinTarget, PinTargetKind, Playlist, PlaylistDetail,
+    ReleaseType, RomanizedText, SavedArtist, Stretch, Track, TrackKey, TrackTags, UserDetail,
+    UserProfile, VideoSource, Voice, WritingSystem,
 };
 pub use output::{Server as SoundServer, missing_bridge};
 pub use redact::redact;
@@ -453,12 +453,14 @@ pub trait MusicApi: Send + Sync {
     /// The station seeded by `track_id`, from its start or from `from`, a continuation an
     /// earlier call answered with. The continuation that comes back fetches the next stretch,
     /// and `None` means the provider has no more. A provider that serves a station in one go
-    /// ignores `from` and answers `None`, which it is then never handed.
+    /// ignores `from` and answers `None`, which it is then never handed. `mix` is one of the
+    /// mixes the station's start listed, and goes with every continuation of it too.
     async fn track_radio(
         &self,
         track_id: &str,
+        mix: Option<&Mix>,
         from: Option<&str>,
-    ) -> Result<(Vec<Track>, Option<String>)>;
+    ) -> Result<Stretch>;
 
     async fn search(&self, query: &str) -> Result<Vec<Track>>;
 

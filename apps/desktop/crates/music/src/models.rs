@@ -358,6 +358,25 @@ pub struct HomeFeed {
     pub chips: Vec<HomeChip>,
 }
 
+/// A stretch of a station: its tracks, the continuation that fetches the next stretch, `None` once
+/// the provider has no more, and the mixes the station comes in, which only its start lists.
+#[derive(Clone, Debug, Default)]
+pub struct Stretch {
+    pub tracks: Vec<Track>,
+    pub next: Option<String>,
+    pub mixes: Vec<Mix>,
+}
+
+/// One mix a station comes in, such as Discover or Deep cuts: its label, what `track_radio` asks
+/// for it with, and whether it is the one the provider plays unasked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mix {
+    pub title: String,
+    pub playlist: String,
+    pub params: String,
+    pub default: bool,
+}
+
 /// A mood or genre the home feed can be narrowed to: its label and what `home_paged` takes to
 /// ask for the feed narrowed to it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
